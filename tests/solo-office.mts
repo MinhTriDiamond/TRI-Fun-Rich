@@ -116,7 +116,7 @@ assert.equal((index.match(/type="submit" disabled/g)||[]).length,3,'all homepage
 for(const metric of ['Total Invited','Total Registered','Total Connections','Total Gifts','Total Gift Value','Active Connections','Learning Participation','Community Growth']) assert.ok(index.includes(metric),'connector metric '+metric);
 assert.ok(index.includes('/connect-admin.html#hang-doi'),'connector queue link is real');
 for(const page of [index,connect,connectAdmin,admin,agentAdmin]){
-  assert.ok(page.includes('tri-ui-final.css?v=20261227-2'),'final CSS cache bust on every page');
+  assert.ok(page.includes('tri-ui-final.css?v=20261227-3'),'final CSS cache bust on every page');
   assert.ok(page.includes('href="/assets/tri-logo-64.png"'),'TRI favicon on every page');
   assert.ok(!page.includes('<style>')&&!/\sstyle="/.test(page),'no CSP-blocked inline style');
 }
@@ -125,3 +125,6 @@ assert.ok(connect.includes('property="og:url" content="https://tri.fun.rich/conn
 assert.ok(admin.includes('name="robots" content="noindex,nofollow"'),'private area noindex');
 assert.ok(previewGuard.includes('UI ONLY - Chỉ giao diện'),'preview banner states UI ONLY');
 console.log('TRI UI Design Final regression checks passed');
+
+assert.ok(triFinalCss.includes('white-space:nowrap')&&triFinalCss.includes('clamp(28px,2.55vw,42px)')&&triFinalCss.includes('width:min(680px,52vw)'),'desktop motto stays on one line at 1536 and 1920');
+assert.ok(triFinalCss.includes('min-height:clamp(540px,calc(100svh - 176px),730px)'),'hero leaves room for six missions to peek into first screen');

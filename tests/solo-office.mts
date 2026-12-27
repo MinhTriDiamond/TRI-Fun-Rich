@@ -95,7 +95,7 @@ assert.equal((index.match(/KIÊN TRÌ · BỀN BỈ · TRÍ TUỆ/g)||[]).length
 const sidebar=index.slice(index.indexOf('tri-sidebar'),index.indexOf('tri-chat-main'));
 for(const item of ['Trò chuyện mới','Nhiệm vụ','Thư viện mẫu','Không gian làm việc','Văn phòng TRI','12 phòng','Dịch vụ','FUN Connector','Đối tác','Khu vực riêng tư']) assert.ok(sidebar.includes(item),'sidebar '+item);
 for(const href of ['href="#command"','href="#office"','href="#departments"','href="#services"','href="#connector"','href="#partners"','href="/admin.html"']) assert.ok(sidebar.includes(href),'sidebar link '+href);
-for(const text of ['Xin chào! Tôi là TRI - Triumph.','Hôm nay, bạn muốn TRI cùng kiến tạo điều gì?','Trò chuyện, đặt câu hỏi hoặc giao nhiệm vụ cho TRI...','Sắp ra mắt']) assert.ok(index.includes(text),'chat hero '+text);
+for(const text of ['Xin chào! Tôi là TRI - Triumph.','Hôm nay, bạn muốn TRI cùng kiến tạo điều gì?','Trò chuyện, đặt câu hỏi hoặc giao nhiệm vụ cho TRI...']) assert.ok(index.includes(text),'chat hero '+text);
 for(const chip of ['Trò chuyện','Nghiên cứu','Sáng tạo','Giao nhiệm vụ','Tệp','Hình ảnh']) assert.ok(index.includes(chip),'chat chip '+chip);
 assert.ok(index.includes('id="triChatInput" type="text" disabled'),'chat input locked');
 assert.ok(index.includes('class="tri-chat-send" type="submit" disabled'),'chat send locked');
@@ -115,7 +115,7 @@ assert.ok(triFinalCss.includes('@media(max-width:820px)'),'mobile chat rules pre
 assert.ok(triFinalCss.includes('grid-template-columns:64px 1fr'),'mobile sidebar collapses to icons');
 assert.ok(triFinalCss.includes('prefers-reduced-motion'),'reduced motion respected');
 for(const text of ['DEMO - Dữ liệu mẫu','NOT CONNECTED - Chưa đấu nối','UI ONLY - Chỉ giao diện','DISABLED - Thực thi thật đã khóa','READ ONLY - Chỉ đọc','Gửi nhiệm vụ - DISABLED']) assert.ok(!index.includes(text)&&!connect.includes(text),'public pages clean of warning '+text);
-assert.ok(index.includes('aria-label="Tiếp nhận nhiệm vụ sắp ra mắt"')&&index.includes('>Sắp ra mắt</button>'),'coming-soon submit is honest and disabled');
+assert.ok(index.includes('aria-label="Gửi nhiệm vụ tới TRI"')&&index.includes('>Gửi nhiệm vụ</button>'),'intake submit labelled and disabled until brain connected');
 assert.equal((index.match(/type="submit" disabled/g)||[]).length,4,'chat send plus three homepage submit buttons disabled');
 for(const metric of ['Total Invited','Total Registered','Total Connections','Total Gifts','Total Gift Value','Active Connections','Learning Participation','Community Growth']) assert.ok(index.includes(metric),'connector metric '+metric);
 assert.ok(index.includes('/connect-admin.html#hang-doi'),'connector queue link is real');
@@ -145,8 +145,8 @@ for(const [name,text] of [['index',index],['connect',connect],['app',app],['samp
   for(const warning of publicWarnings) assert.ok(!text.includes(warning),name+' public content clean of '+warning);
 }
 assert.ok(app.includes('Mỗi nhiệm vụ được TRI lắng nghe, phân loại và chăm sóc tận tâm'),'12 room cards use positive companionship copy');
-assert.ok(index.includes('Cảm ơn bạn đã quan tâm. TRI sẽ mở khu vực tiếp nhận khi chương trình sẵn sàng.')&&app.includes('Khu vực tiếp nhận sắp ra mắt.'),'honest coming-soon public form copy');
-assert.ok(connect.includes('TRI sẽ mở kênh tiếp nhận nguyện vọng khi chương trình sẵn sàng.')&&sampleActions.includes('TRI sẽ mở kênh tiếp nhận nguyện vọng khi chương trình sẵn sàng.'),'honest connect coming-soon copy');
+assert.ok(index.includes('Cảm ơn bạn đã quan tâm và đồng hành cùng TRI.')&&app.includes('Cảm ơn bạn đã quan tâm và đồng hành cùng TRI.'),'warm public form copy, no coming-soon label per Tri 01:23');
+assert.ok(connect.includes('Cảm ơn bạn đã quan tâm và đồng hành cùng TRI.')&&sampleActions.includes('Cảm ơn bạn đã quan tâm và đồng hành cùng TRI.'),'warm connect copy, no coming-soon label');
 assert.equal((index.match(/<input disabled|<select disabled|<textarea disabled|<button[^>]*disabled/g)||[]).length,32,'homepage form fields and submits remain disabled');
 assert.equal((connect.match(/<input disabled|<select disabled|<textarea disabled|<button[^>]*disabled/g)||[]).length,5,'connect form fields and submit remain disabled');
 assert.ok(previewGuard.includes('isAdminPage&&!document.querySelector("[data-preview-banner]")'),'status banner remains admin-only');
@@ -159,8 +159,8 @@ assert.ok(index.indexOf('id="command"')<index.indexOf('id="office"')&&index.inde
 assert.ok(index.includes('<textarea id="taskPrompt" disabled'),'natural task box locked in markup');
 assert.ok(app.includes('template-chip')&&app.includes('Mẫu đã chọn'),'template selection is local interactive UI');
 assert.ok(app.includes('Giao việc cho phòng'),'room capability cards link to command center');
-assert.ok(index.includes('Giao nhiệm vụ cho TRI - Triumph <span class="coming-soon-badge">Sắp ra mắt</span>'),'command center carries subtle coming-soon label');
-assert.equal((app.match(/Giao việc cho phòng - Sắp ra mắt/g)||[]).length,2,'both room assign buttons carry coming-soon label');
+assert.ok(index.includes('id="commandTitle">Giao nhiệm vụ cho TRI - Triumph</h2>'),'command center has no coming-soon label per Tri 01:23');
+assert.equal((app.match(/>Giao việc cho phòng<\/a>/g)||[]).length,2,'both room assign buttons plain, no coming-soon label');
 assert.ok(triFinalCss.includes('.tri-command')&&triFinalCss.includes('.mission-board')&&triFinalCss.includes('.zone-grid'),'office redesign CSS present');
 console.log('TRI office redesign regression checks passed');
 
@@ -259,9 +259,9 @@ console.log('Official TRI office artwork regression checks passed');
 // A07 honesty remediation - 28/12/2026, warm coming-soon presentation.
 assert.ok(index.includes('Xin chào! Tôi là TRI - Triumph.'),'honest chat greeting');
 assert.ok(index.includes('href="#services"><span aria-hidden="true">⬡</span>Dịch vụ'),'sidebar service link is internal navigation');
-assert.ok(index.includes('Đón đầu cơ hội đồng sáng tạo cùng TRI')&&index.includes('coming-soon-badge'),'coming-soon opportunity form heading');
-assert.equal((index.match(/>Sắp ra mắt<\/button>/g)||[]).length,3,'all homepage intake buttons say coming soon');
-assert.ok(connect.includes('Chương trình quà đang được chuẩn bị và sắp ra mắt.')&&connect.includes('Cách tham gia khi chương trình mở'),'gift program is explicitly preparing');
+assert.ok(index.includes('Đón đầu cơ hội đồng sáng tạo cùng TRI'),'opportunity form heading');
+assert.equal((index.match(/Sắp ra mắt|sắp ra mắt/g)||[]).length,0,'homepage has no coming-soon label per Tri 01:23');assert.equal((connect.match(/Sắp ra mắt|sắp ra mắt/g)||[]).length,0,'connect has no coming-soon label per Tri 01:23');assert.ok(!app.includes('sắp ra mắt'),'public script has no coming-soon label');
+assert.ok(connect.includes('Chương trình quà được chuẩn bị theo quy trình minh bạch, có phê duyệt.'),'gift program transparent approval wording');
 assert.ok(connect.includes('Kênh hỗ trợ đăng ký, dừng nhận thông tin và khiếu nại')&&connect.includes('đang được chuẩn bị để mở cùng chương trình'),'support and complaint channel is explicitly preparing');
 for(const [name,text] of [['index',index],['connect',connect],['app',app],['sample-actions',sampleActions]]){
   for(const promise of ['đón nhận và thực hiện nhiệm vụ của bạn','Đội ngũ sẽ xem xét và phản hồi','Đã gửi thành công','TRI đã ghi nhận yêu cầu','Nguyện vọng của bạn được TRI trân trọng lắng nghe','Gửi yêu cầu hỗ trợ']) assert.ok(!text.includes(promise),name+' honest copy removes '+promise);

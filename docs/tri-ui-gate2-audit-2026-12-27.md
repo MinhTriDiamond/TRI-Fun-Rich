@@ -367,3 +367,18 @@ Angel GPT kiểm toán e5715a3 kết luận A07 FAIL trung thực, GATE 2 HOLD. 
   typecheck, toàn bộ test đạt local. Commit chứa mục này là SHA cuối
   cần kiểm toán lại và Tri xác nhận GATE 1 phiên bản cuối. Chưa merge,
   production hay backend.
+
+## Tri gỡ Sắp ra mắt, gắn bộ não ngay sau giao diện - 01:23 ngày 28/12/2026
+
+Tri quyết định không cần nhãn Sắp ra mắt vì xong giao diện gắn bộ
+não ngay. Đã gỡ toàn bộ Sắp ra mắt trang công khai Hero, chat, biểu
+mẫu, Connect, Command Center, nút phòng và script công khai, không
+cảnh báo kỹ thuật thay thế. Nút biểu mẫu mang nhãn hành động thật,
+trường và nút vẫn khóa kỹ thuật tới khi bộ não bật. Không giả lập
+TRI trả lời khi backend chưa bật. Kế hoạch đấu nối bộ não tốc độ
+cao tại docs/tri-ke-hoach-dau-noi-bo-nao-2026-12-28.md, một phương
+án tối ưu, Tri quyết nhà cung cấp, khóa, ngân sách trước bật thật.
+Chưa khóa, chi tiền, Run, MCP hay dữ liệu thật. Build, typecheck,
+toàn bộ test đạt local. Commit chứa mục này là SHA cuối cần kiểm
+toán lại và Tri xác nhận GATE 1 phiên bản cuối. Chưa merge,
+production hay backend.

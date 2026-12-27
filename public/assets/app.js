@@ -312,7 +312,7 @@ function showRoom(room, button, pinned = false) {
   }
   roomCard.hidden = false;
   roomCard.setAttribute("aria-hidden", "false");
-  roomCard.innerHTML = `<button class="room-card-close" type="button" aria-label="Đóng bảng thông tin ${room.room}">×</button><p class="eyebrow">Chi tiết văn phòng TRI</p><h3>${room.room}</h3><p class="room-vietnamese">${room.vietnamese || room.title}</p><div class="room-detail-grid"><section><h4>Sứ mệnh</h4><p>${room.mission}</p></section><section><h4>Việc có thể hỗ trợ</h4><p>${room.capability}</p></section><section><h4>Mẫu nhiệm vụ</h4><p>${room.sampleTask}</p></section></div><p><strong>Ranh giới:</strong> ${room.boundary}</p><p><strong>Đồng hành:</strong> ${room.focus}</p><a class="button small" href="#command">Giao việc cho phòng - Sắp ra mắt</a>`;
+  roomCard.innerHTML = `<button class="room-card-close" type="button" aria-label="Đóng bảng thông tin ${room.room}">×</button><p class="eyebrow">Chi tiết văn phòng TRI</p><h3>${room.room}</h3><p class="room-vietnamese">${room.vietnamese || room.title}</p><div class="room-detail-grid"><section><h4>Sứ mệnh</h4><p>${room.mission}</p></section><section><h4>Việc có thể hỗ trợ</h4><p>${room.capability}</p></section><section><h4>Mẫu nhiệm vụ</h4><p>${room.sampleTask}</p></section></div><p><strong>Ranh giới:</strong> ${room.boundary}</p><p><strong>Đồng hành:</strong> ${room.focus}</p><a class="button small" href="#command">Giao việc cho phòng</a>`;
   roomCard.querySelector(".room-card-close")?.addEventListener("click", (event) => {
     event.stopPropagation();
     hideRoom(true);
@@ -368,7 +368,7 @@ window.addEventListener("resize", () => {
 });
 officeElement("departmentGrid", "div").innerHTML = departments.slice(1).map(
   (d) => `
-  <article class="card"><img class="room-logo" src="/assets/tri-logo-128.png" alt="Logo chính thức TRI"><h3>${d.room}</h3><p><strong>${d.vietnamese}</strong></p><p><strong>Sứ mệnh:</strong> ${d.mission}</p><p><strong>Việc có thể hỗ trợ:</strong> ${d.capability}</p><p><strong>Mẫu nhiệm vụ:</strong> ${d.sampleTask}</p><p><strong>Ranh giới:</strong> ${d.boundary}</p><p><strong>Đồng hành:</strong> ${d.focus}</p><a class="button small" href="#command">Giao việc cho phòng - Sắp ra mắt</a></article>`
+  <article class="card"><img class="room-logo" src="/assets/tri-logo-128.png" alt="Logo chính thức TRI"><h3>${d.room}</h3><p><strong>${d.vietnamese}</strong></p><p><strong>Sứ mệnh:</strong> ${d.mission}</p><p><strong>Việc có thể hỗ trợ:</strong> ${d.capability}</p><p><strong>Mẫu nhiệm vụ:</strong> ${d.sampleTask}</p><p><strong>Ranh giới:</strong> ${d.boundary}</p><p><strong>Đồng hành:</strong> ${d.focus}</p><a class="button small" href="#command">Giao việc cho phòng</a></article>`
 ).join("");
 const templateStatus = document.getElementById("templateStatus");
 document.querySelectorAll(".template-chip").forEach((chip) => {
@@ -391,7 +391,7 @@ async function submitLead(type, form) {
   const status = officeStatus(form);
   const data = Object.fromEntries(new FormData(form).entries());
   if (data.website) {
-    status.textContent = "Cảm ơn bạn đã quan tâm. Khu vực tiếp nhận sắp ra mắt.";
+    status.textContent = "Cảm ơn bạn đã quan tâm và đồng hành cùng TRI.";
     return;
   }
   const payload = {
@@ -405,7 +405,7 @@ async function submitLead(type, form) {
     status: "new",
     visibility: "private"
   };
-  status.textContent = "Khu vực tiếp nhận sắp ra mắt.";
+  status.textContent = "Cảm ơn bạn đã quan tâm và đồng hành cùng TRI.";
   try {
     const cfg = window.LUMIEL_CONFIG;
     if (!cfg) throw new Error("TRI form service is not configured");
@@ -423,7 +423,7 @@ async function submitLead(type, form) {
     );
     if (!res.ok) throw new Error(await res.text());
     form.reset();
-    status.textContent = "Cảm ơn bạn đã quan tâm. Khu vực tiếp nhận sắp ra mắt.";
+    status.textContent = "Cảm ơn bạn đã quan tâm và đồng hành cùng TRI.";
   } catch (err) {
     status.textContent = "Chưa gửi được. Vui lòng thử lại sau hoặc liên hệ trực tiếp với Tri.";
   }
@@ -432,7 +432,7 @@ async function submitCustomerRequest(form) {
   const status = officeStatus(form);
   const data = Object.fromEntries(new FormData(form).entries());
   if (data.website) {
-    status.textContent = "Cảm ơn bạn đã quan tâm. Khu vực tiếp nhận sắp ra mắt.";
+    status.textContent = "Cảm ơn bạn đã quan tâm và đồng hành cùng TRI.";
     return;
   }
   const payload = {
@@ -448,7 +448,7 @@ async function submitCustomerRequest(form) {
     p_consent_to_contact: data.consent_to_contact === "on",
     p_website: ""
   };
-  status.textContent = "Khu vực tiếp nhận sắp ra mắt.";
+  status.textContent = "Cảm ơn bạn đã quan tâm và đồng hành cùng TRI.";
   try {
     const cfg = window.LUMIEL_CONFIG;
     if (!cfg) throw new Error("TRI form service is not configured");
@@ -471,7 +471,7 @@ async function submitCustomerRequest(form) {
     const result = window.lumielAPI.request.parse(raw);
     const code = Array.isArray(result) ? result[0].request_code : result.request_code;
     form.reset();
-    status.textContent = code ? `Cảm ơn bạn đã quan tâm. Khu vực tiếp nhận sắp ra mắt. Mã tham chiếu giao diện: ${code}.` : "Cảm ơn bạn đã quan tâm. Khu vực tiếp nhận sắp ra mắt.";
+    status.textContent = code ? `Cảm ơn bạn đã quan tâm và đồng hành cùng TRI. Mã tham chiếu giao diện: ${code}.` : "Cảm ơn bạn đã quan tâm và đồng hành cùng TRI.";
   } catch (err) {
     status.textContent = (err instanceof Error ? err.message : String(err)).includes("limit") ? "Bạn đã gửi nhiều yêu cầu trong thời gian ngắn. Vui lòng chờ một lúc rồi thử lại." : "Chưa gửi được. Vui lòng kiểm tra thông tin và thử lại sau.";
   }

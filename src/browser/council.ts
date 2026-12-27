@@ -4,7 +4,7 @@
     angel_claude: "Angel Muse",
     angel_gpt: "Angel GPT",
     codex: "Codex",
-    aurelion: "LUMIEL CEO",
+    aurelion: "TRI - Triumph CEO",
   };
   const statusNames: Record<string, string> = {
     unread: "chưa nhận",

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Đọc và cập nhật hộp thư Hội đồng LUMIEL qua kết nối Supabase đã lưu.
+"""Đọc và cập nhật hộp thư Hội đồng TRI qua kết nối Supabase đã lưu.
 
 Không chứa secret. Chỉ xác nhận hoặc trả lời khi thành viên thật sự đã đọc tin.
 """
@@ -28,7 +28,7 @@ def run_sql(sql: str):
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Hộp thư Hội đồng Ánh Sáng LUMIEL")
+    parser = argparse.ArgumentParser(description="Hộp thư Hội đồng Ánh Sáng TRI")
     sub = parser.add_subparsers(dest="command", required=True)
 
     list_cmd = sub.add_parser("list", help="Đọc tin đang mở của một thành viên")

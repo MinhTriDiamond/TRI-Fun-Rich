@@ -162,7 +162,7 @@ async function loadAdmin(background = false) {
       api.history,
       (r) =>
         row(
-          "Bản ghi lịch sử · hiển thị V2.3: LUMIEL",
+          "Bản ghi lịch sử · hiển thị V2.3: TRI",
           "Ghi nhận lúc " + new Date(r.created_at).toLocaleString("vi-VN"),
           r.presence_status,
           r.status,
@@ -427,7 +427,7 @@ function eventRow(
     : "";
   return {
     event_type: type,
-    agent_name: "LUMIEL",
+    agent_name: "TRI - Triumph",
     department_code: code,
     from_room: code,
     to_room: toRoom,
@@ -463,7 +463,7 @@ async function handleEventForm(
       const rows = build(formText(new FormData(form)));
       await insertRows("lumiel_agent_events", rows);
       if (active !== session) return;
-      status.textContent = `Đã tạo ${rows.length} sự kiện thật. Chỉ một điểm sáng LUMIEL di chuyển đúng việc, xong quay về văn phòng điều hành.`;
+      status.textContent = `Đã tạo ${rows.length} sự kiện thật. Chỉ một điểm sáng TRI di chuyển đúng việc, xong quay về văn phòng điều hành.`;
       await loadAdmin();
     } catch (err) {
       if (active === session)

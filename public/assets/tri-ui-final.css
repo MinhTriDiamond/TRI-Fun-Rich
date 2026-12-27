@@ -32,6 +32,7 @@ body.tri-page .topbar nav .private-link{color:#9a6411!important;border:1px solid
 .tri-final .hero-final .actions{justify-content:flex-start;margin-top:32px;gap:16px}
 .tri-final .hero-final .button{min-height:54px;padding:14px 28px;font-size:16px;font-weight:750;border-radius:999px;background:linear-gradient(180deg,#f3d68a,#e8bd62);color:#173f86;border:1px solid #d9b86f;box-shadow:0 10px 24px rgba(169,111,22,.22)}
 .tri-final .hero-final .button.ghost{background:rgba(255,253,248,.94);border:1px solid #d4af63;color:var(--tri-sapphire);box-shadow:none}
+.tri-final .hero-action-note{margin:14px 0 0;color:#6a5a35;font-size:13px;font-weight:700;letter-spacing:.01em;text-shadow:0 1px 10px rgba(255,253,248,.9)}
 .tri-final .hero-corner-label{position:absolute;z-index:3;right:16px;bottom:12px;margin:0;padding:4px 10px;border-radius:999px;background:rgba(255,253,248,.72);color:#6a5a35;font-size:11px;font-weight:750;letter-spacing:.06em}
 /* Below hero: bilingual lines + six missions on pearl */
 .tri-final .mission-strip{padding:26px 0 8px;text-align:left}

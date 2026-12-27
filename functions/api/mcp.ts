@@ -1,74 +1,45 @@
-// Cloudflare Pages Function: POST /api/mcp - TRI - Triumph MCP server qua HTTP JSON-RPC.
-// Ten bien moi truong LUMIEL_* giu nguyen de tuong thich cau hinh lich su.
-// Mac dinh tat: chi chay khi LUMIEL_MCP_ENABLED=true va co khoa rieng dung.
-// Chi phoi bay cong cu doc va soan nhap; cong cu nhay cam khong phoi bay.
-
-import { handleMcpRequest, type JsonRpcRequest } from "../../src/agent/mcp.ts";
+// Cloudflare Pages Function: POST /api/mcp
+// TRI-AUD-002 (GATE 2, 27/12/2026): UI ONLY release. Hard-locked in code:
+// always returns NOT CONNECTED, independent of LUMIEL_MCP_ENABLED, any API
+// key or request body. No MCP handler or tool is imported or executed.
+// Research code under src/agent is preserved untouched for a future
+// backend round approved separately by Tri.
 
 export interface McpEnv {
-  LUMIEL_MCP_ENABLED?: string;
-  LUMIEL_MCP_API_KEY?: string;
+  [key: string]: string | undefined;
 }
 
-const MAX_BODY_BYTES = 16_384;
+function locked(): Response {
+  return Response.json(
+    {
+      ok: false,
+      status: "NOT_CONNECTED",
+      statusVi: "Chưa đấu nối - bản UI ONLY không mở MCP",
+      error: "MCP cua TRI - Triumph chua duoc dau noi trong ban UI ONLY.",
+    },
+    { status: 503 },
+  );
+}
 
 export async function handleMcpHttp(
-  request: Request,
-  env: McpEnv,
+  _request: Request,
+  _env: McpEnv,
 ): Promise<Response> {
-  if (env.LUMIEL_MCP_ENABLED !== "true" || !env.LUMIEL_MCP_API_KEY) {
-    return Response.json(
-      { ok: false, error: "MCP cua TRI - Triumph chua duoc bat." },
-      { status: 503 },
-    );
-  }
-  const header = request.headers.get("authorization") ?? "";
-  const token = header.toLowerCase().startsWith("bearer ")
-    ? header.slice(7).trim()
-    : "";
-  if (!token || token !== env.LUMIEL_MCP_API_KEY) {
-    return Response.json(
-      { ok: false, error: "Khoa MCP khong hop le." },
-      { status: 401 },
-    );
-  }
-  const length = Number(request.headers.get("content-length") ?? 0);
-  if (length > MAX_BODY_BYTES) {
-    return Response.json(
-      { ok: false, error: "Noi dung gui qua lon." },
-      { status: 413 },
-    );
-  }
-  let body: JsonRpcRequest;
-  try {
-    body = (await request.json()) as JsonRpcRequest;
-  } catch {
-    return Response.json(
-      { jsonrpc: "2.0", id: null, error: { code: -32700, message: "JSON khong hop le." } },
-      { status: 400 },
-    );
-  }
-  const result = handleMcpRequest(body);
-  if (result === null) return new Response(null, { status: 202 });
-  return Response.json(result);
+  return locked();
 }
 
-export async function onRequestPost(context: {
-  request: Request;
-  env: McpEnv;
-}): Promise<Response> {
-  return handleMcpHttp(context.request, context.env);
+export async function onRequestPost(): Promise<Response> {
+  return locked();
 }
 
 export async function onRequest(context: {
   request: Request;
-  env: McpEnv;
 }): Promise<Response> {
   if (context.request.method !== "POST") {
     return Response.json(
-      { ok: false, error: "Chi ho tro POST." },
+      { ok: false, status: "NOT_CONNECTED", error: "Chi ho tro POST." },
       { status: 405 },
     );
   }
-  return onRequestPost(context);
+  return locked();
 }

@@ -8,7 +8,7 @@
 <meta name="description" content="Trang quản trị mẫu cách ly của TRI - Triumph Agent trong công ty TRI: bộ não, ngân sách, kết nối, MCP, hàng đợi phê duyệt và nhật ký, toàn bộ là dữ liệu mẫu.">
 <link rel="icon" type="image/png" sizes="64x64" href="/assets/tri-logo-64.png">
 <link rel="stylesheet" href="/assets/agent-admin.css">
-<link rel="stylesheet" href="/assets/tri-ui-final.css?v=20261227-6">
+<link rel="stylesheet" href="/assets/tri-ui-final.css?v=20261227-7">
 <link rel="canonical" href="https://tri.fun.rich/agent-admin">
 </head>
 <body class="tri-page">
@@ -30,8 +30,8 @@
     <h2>Bộ não và ngân sách <span class="tag">MẪU</span></h2>
     <div class="grid">
       <article class="card"><h3>Chế độ bộ não</h3><div class="value">Mock</div><p class="note">Chưa bật Gemini thật. Bật khi có khóa riêng phía server và trần ngân sách dương.</p></article>
-      <article class="card"><h3>Trần ngân sách ngày</h3><div class="value">0 USD</div><p class="note">Mặc định 0 chặn API trả phí. Đề xuất thử nghiệm 0,5 USD/ngày, 10 USD/tháng, chờ Tri chốt.</p></article>
-      <article class="card"><h3>Đã dùng hôm nay</h3><div class="value">0 USD</div><p class="note">Số mẫu. Sổ chi tiêu thật lưu ở trí nhớ Supabase khi được bật.</p></article>
+      <article class="card"><h3>Trần ngân sách ngày</h3><div class="value">0 USD</div><p class="note">Đây là ngân sách cấu hình bằng 0, chặn API trả phí, không phải chi tiêu đã đo. Đề xuất thử nghiệm 0,5 USD/ngày, 10 USD/tháng, chờ Tri chốt.</p></article>
+      <article class="card"><h3>Đã dùng hôm nay</h3><div class="value">-</div><p class="note">Chưa có nguồn dữ liệu - chưa đo, không hiển thị số 0. Chi tiêu thật chỉ ghi khi backend được duyệt và đấu nối.</p></article>
       <article class="card"><h3>Kho kiến thức</h3><div class="value">Mock</div><p class="note">Hai đường: hỏi kho ANGEL AI qua cổng nội bộ chỉ đọc, và kho riêng của TRI - Triumph chỉ chứa nguồn đã duyệt, luôn kèm trích nguồn.</p></article>
     </div>
   </section>

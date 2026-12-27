@@ -1,8 +1,38 @@
-// Preview isolation: behavior, not only hidden buttons. Default Deny real execution outside production hosts.
+// UI ONLY guard - Default Deny real execution on EVERY hostname.
+// TRI-AUD-001 (GATE 2, 27/12/2026): no production-host exception. The UI-only
+// release locks forms and business actions identically on Preview and on
+// production until a separate backend round is approved by Tri.
 (function(){
-  var prod=["tri.fun.rich","lumiel999.pages.dev"];
-  if(prod.indexOf(location.hostname)!==-1) return;
-  var m=document.createElement("meta");m.name="robots";m.content="noindex,nofollow";document.head.appendChild(m);
+  "use strict";
+  window.TRI_UI_ONLY = true;
+  // Preview deployments stay out of search indexes. This only decides the
+  // robots meta; the execution lock below never depends on hostname.
+  if(/(^|\.)pages\.dev$/.test(location.hostname)||location.hostname==="localhost"||location.hostname==="127.0.0.1"){
+    var m=document.createElement("meta");m.name="robots";m.content="noindex,nofollow";document.head.appendChild(m);
+  }
+  // Block business network calls at runtime, not only hidden buttons:
+  // same-origin static GETs may pass; /api/ and cross-origin calls are denied.
+  function denied(url){
+    try{
+      var u=new URL(url,location.href);
+      if(u.origin!==location.origin) return true;
+      return u.pathname.indexOf("/api/")===0;
+    }catch(e){ return true; }
+  }
+  if(window.fetch){
+    var realFetch=window.fetch.bind(window);
+    window.fetch=function(input,init){
+      var url=typeof input==="string"?input:(input&&input.url)||"";
+      var method=((init&&init.method)||(input&&input.method)||"GET").toUpperCase();
+      if(denied(url)||method!=="GET"){
+        return Promise.reject(new TypeError("UI ONLY - Chức năng chưa đấu nối, yêu cầu mạng nghiệp vụ đã bị khóa."));
+      }
+      return realFetch(input,init);
+    };
+  }
+  if(navigator.sendBeacon){
+    navigator.sendBeacon=function(){ return false; };
+  }
   document.addEventListener("DOMContentLoaded",function(){
     if(!document.querySelector("[data-preview-banner]")){
       var b=document.createElement("div");
@@ -15,7 +45,7 @@
     }
     document.querySelectorAll("form").forEach(function(f){
       f.addEventListener("submit",function(e){e.preventDefault();var s=f.querySelector(".form-status");if(s)s.textContent="DEMO - Mô phỏng nội bộ, không gửi dữ liệu thật.";});
-      f.querySelectorAll("button[type=submit],input[type=submit]").forEach(function(x){x.disabled=true;x.title="DISABLED - Đã khóa ở Preview";});
+      f.querySelectorAll("button[type=submit],input[type=submit]").forEach(function(x){x.disabled=true;x.title="DISABLED - UI ONLY, chức năng chưa đấu nối";});
     });
   });
 })();

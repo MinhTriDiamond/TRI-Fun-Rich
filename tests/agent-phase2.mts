@@ -198,28 +198,21 @@ const identity = await verifyAdminRequest(
 );
 assert.equal(identity.email, "tri@example.com");
 {
-  const noToken = await handleAgentRun(
+  // TRI-AUD-002: UI ONLY release hard-locks run in code. Even with
+  // AGENT_API_ENABLED=true and a valid admin token it stays NOT CONNECTED.
+  const lockedRun = await handleAgentRun(
     new Request("https://x/run", {
       method: "POST",
-      body: JSON.stringify({ title: "Doc trang thai", description: "" }),
-    }),
-    adminEnv,
-    authFetch.fn,
-  );
-  assert.equal(noToken.status, 401);
-  const okRun = await handleAgentRun(
-    new Request("https://x/run", {
-      method: "POST",
-      headers: { authorization: "Bearer good-token", "content-type": "application/json" },
+      headers: { authorization: "Bearer admin-good", "content-type": "application/json" },
       body: JSON.stringify({ title: "Doc trang thai cong ty", description: "kiem tra" }),
     }),
     adminEnv,
     authFetch.fn,
   );
-  assert.equal(okRun.status, 200);
-  const payload = (await okRun.json()) as { ok: boolean; run: { status: string } };
-  assert.equal(payload.ok, true);
-  assert.equal(payload.run.status, "completed");
+  assert.equal(lockedRun.status, 503);
+  const lockedPayload = (await lockedRun.json()) as { ok: boolean; status: string };
+  assert.equal(lockedPayload.ok, false);
+  assert.equal(lockedPayload.status, "NOT_CONNECTED");
   const disabled = await handleAgentRun(
     new Request("https://x/run", { method: "POST", body: "{}" }),
     { ...adminEnv, AGENT_API_ENABLED: "false" },
@@ -396,6 +389,7 @@ assert.equal(identity.email, "tri@example.com");
   assert.equal(blocked.error.code, -32602);
 
   const mcpEnv = { LUMIEL_MCP_ENABLED: "true", LUMIEL_MCP_API_KEY: "mcp-test-key" };
+  // TRI-AUD-002: MCP hard-locked in UI ONLY release even with enabled env and valid key.
   const noKey = await handleMcpHttp(
     new Request("https://x/api/mcp", {
       method: "POST",
@@ -403,7 +397,7 @@ assert.equal(identity.email, "tri@example.com");
     }),
     mcpEnv,
   );
-  assert.equal(noKey.status, 401);
+  assert.equal(noKey.status, 503);
   const withKey = await handleMcpHttp(
     new Request("https://x/api/mcp", {
       method: "POST",
@@ -412,7 +406,9 @@ assert.equal(identity.email, "tri@example.com");
     }),
     mcpEnv,
   );
-  assert.equal(withKey.status, 200);
+  assert.equal(withKey.status, 503);
+  const mcpPayload = (await withKey.json()) as { status: string };
+  assert.equal(mcpPayload.status, "NOT_CONNECTED");
 
   const clientFetch = fakeFetch(() => ({
     jsonrpc: "2.0",

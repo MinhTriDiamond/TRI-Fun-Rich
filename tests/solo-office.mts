@@ -124,7 +124,7 @@ assert.equal((index.match(/type="submit" disabled/g)||[]).length,3,'all homepage
 for(const metric of ['Total Invited','Total Registered','Total Connections','Total Gifts','Total Gift Value','Active Connections','Learning Participation','Community Growth']) assert.ok(index.includes(metric),'connector metric '+metric);
 assert.ok(index.includes('/connect-admin.html#hang-doi'),'connector queue link is real');
 for(const page of [index,connect,connectAdmin,admin,agentAdmin]){
-  assert.ok(page.includes('tri-ui-final.css?v=20261227-6'),'final CSS cache bust on every page');
+  assert.ok(page.includes('tri-ui-final.css?v=20261227-7'),'final CSS cache bust on every page');
   assert.ok(page.includes('href="/assets/tri-logo-64.png"'),'TRI favicon on every page');
   assert.ok(!page.includes('<style>')&&!/\sstyle="/.test(page),'no CSP-blocked inline style');
 }
@@ -142,3 +142,64 @@ assert.ok(!connect.includes('<script>')&&connect.includes('/assets/sample-action
 assert.ok(agentAdmin.includes('data-sample-action')&&agentAdmin.includes('data-sample-status')&&agentAdmin.includes('/assets/sample-actions.js'),'agent admin sample buttons have real sample handlers');
 assert.ok(sampleActions.includes('data-sample-form')&&sampleActions.includes('data-sample-action'),'sample actions wired for form and buttons');
 console.log('TRI whole-site audit regression checks passed');
+
+// GATE 2 audit remediation TRI-AUD-001..004 - 27/12/2026
+const configJs=read('public/assets/config.js');
+const headers=read('public/_headers');
+assert.ok(!previewGuard.includes('tri.fun.rich')&&!previewGuard.includes('lumiel999'),'guard has no production-host exception');
+assert.ok(previewGuard.includes('window.TRI_UI_ONLY = true'),'guard marks UI ONLY on every hostname');
+assert.ok(previewGuard.includes('/api/')&&previewGuard.includes('sendBeacon'),'guard blocks business network calls at runtime');
+assert.ok(configJs.includes('window.LUMIEL_CONFIG = null'),'config disabled on every hostname');
+assert.ok(!configJs.includes('supabase'),'config carries no backend values');
+assert.ok(headers.includes("connect-src 'self';"),'CSP connect-src self only');
+assert.ok(!headers.includes('supabase')&&!headers.includes('wss://'),'CSP has no backend connect allowance');
+for(const page of [index,connect,connectAdmin,admin,agentAdmin]) assert.ok(!page.includes('supabase.co'),'no backend host in page');
+assert.ok(index.includes('Giao diện trải nghiệm - Chức năng gửi nhiệm vụ chưa đấu nối'),'hero states mission sending not connected beside the button');
+assert.ok(agentAdmin.includes('ngân sách cấu hình bằng 0')&&agentAdmin.includes('Chưa có nguồn dữ liệu - chưa đo'),'configured zero budget distinguished from unmeasured spend shown as dash');
+assert.ok(connectAdmin.includes('Giá trị thật hiện tại: - Chưa có nguồn dữ liệu'),'unmeasured real metric values shown as dash, demo numbers labelled');
+assert.ok(connectAdmin.includes('TRI Acquisition Attribution')&&connectAdmin.includes('TRI Service Relationship')&&connectAdmin.includes('FUN Official Connector'),'three attribution records separated');
+const healthFn=read('functions/api/agent/health.ts');
+const runFn=read('functions/api/agent/run.ts');
+const mcpFn=read('functions/api/mcp.ts');
+for(const [name,fn] of [['health',healthFn],['run',runFn],['mcp',mcpFn]]){
+  assert.ok(!/from\s+"[^"]*src\/agent/.test(fn),'functions '+name+' imports no agent runtime');
+  assert.ok(!/from\s+"/.test(fn),'functions '+name+' has no imports at all');
+}
+assert.ok(healthFn.includes('UI_ONLY')&&healthFn.includes('dailyBudgetCapUsd: 0'),'health reports UI ONLY and zero budget only');
+assert.ok(runFn.includes('NOT_CONNECTED')&&mcpFn.includes('NOT_CONNECTED'),'run and mcp always NOT CONNECTED in UI ONLY release');
+console.log('GATE 2 audit remediation regression checks passed');
+
+// TRI-AUD-001: simulate the guard on production and preview hostnames.
+import {runInNewContext} from 'node:vm';
+for(const hostname of ['tri.fun.rich','feature-tri-ui-2026-12-27.tri-fun-rich.pages.dev','lumiel999.pages.dev','localhost']){
+  const listeners:Record<string,Function[]>={};
+  const submitBtn:any={disabled:false,title:''};
+  const form:any={addEventListener:(ev:string,fn:Function)=>{(listeners['form:'+ev]??=[]).push(fn)},querySelector:()=>null,querySelectorAll:()=>[submitBtn]};
+  const bannerSlot:any={appendChild:(b:any)=>{bannerSlot.child=b}};
+  const sandbox:any={
+    URL, Promise, TypeError,
+    location:{hostname,href:'https://'+hostname+'/',origin:'https://'+hostname},
+    navigator:{sendBeacon:()=>true},
+    document:{
+      head:{appendChild:()=>{}},
+      body:{prepend:()=>{}},
+      createElement:()=>({setAttribute:()=>{},className:'',textContent:''}),
+      addEventListener:(ev:string,fn:Function)=>{(listeners[ev]??=[]).push(fn)},
+      querySelector:(sel:string)=>sel==='[data-preview-slot]'?bannerSlot:null,
+      querySelectorAll:(sel:string)=>sel==='form'?[form]:[],
+    },
+  };
+  sandbox.window=sandbox;
+  sandbox.fetch=async()=>({ok:true});
+  runInNewContext(previewGuard,sandbox);
+  assert.equal(sandbox.TRI_UI_ONLY,true,'UI ONLY on '+hostname);
+  assert.equal(sandbox.navigator.sendBeacon('https://example.com','x'),false,'beacon blocked on '+hostname);
+  await assert.rejects(sandbox.fetch('/api/agent/run',{method:'POST'}),/UI ONLY/,'api fetch blocked on '+hostname);
+  await assert.rejects(sandbox.fetch('https://example.com/x'),/UI ONLY/,'cross-origin fetch blocked on '+hostname);
+  const okRes=await sandbox.fetch('/assets/tri-logo-64.png');
+  assert.equal(okRes.ok,true,'same-origin static GET allowed on '+hostname);
+  for(const fn of listeners['DOMContentLoaded']||[]) fn();
+  assert.equal(submitBtn.disabled,true,'submit locked on '+hostname);
+  assert.ok(bannerSlot.child,'banner inserted on '+hostname);
+}
+console.log('TRI-AUD-001 hostname simulation checks passed');

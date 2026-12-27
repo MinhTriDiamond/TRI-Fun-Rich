@@ -345,3 +345,25 @@ Angel GPT kiểm toán e5715a3 kết luận A07 FAIL trung thực, GATE 2 HOLD. 
   repo công khai.
 - GATE 2 chưa PASS, GATE 3 chưa duyệt, merge, production và backend
   vẫn khóa.
+
+## TRI UI UPDATE CHAT AREA INTEGRATED WITH TRI - Tri chốt 01:09 ngày 28/12/2026
+
+- Triển khai HTML CSS thật theo mockup
+  tri-chat-area-integrated-mockup-2026-12-28.png, không dùng nguyên
+  ảnh mockup làm website. Đầu trang logo tròn nhỏ TRI, slogan duy
+  nhất TENACITY RESILIENCE INTELLIGENCE và KIÊN TRÌ BỀN BỈ TRÍ TUỆ.
+- Sidebar ngọc trai mềm mười mục điều hướng thật. Chat cực rộng trung
+  tâm trái hòa nền ảnh TRI, không box border cứng, widget tách hay
+  đường ngăn dọc. TRI toàn thân sát mép phải trọn mặt cánh chân vạt,
+  lâu đài hồ thác mây. Lời chào, ô nhập rộng, nút gửi vàng, sáu chips,
+  nhãn Sắp ra mắt tinh tế gần chips, trường và nút khóa, không cảnh
+  báo kỹ thuật hay cảm giác đã gửi.
+- Sáu sứ mệnh, Văn phòng chính thức, mười hai phòng, Mission Library,
+  Mission Control, kết quả, dịch vụ, Connector, đối tác giữ nguyên
+  phía dưới. Responsive sidebar thu gọn biểu tượng mobile, chat trọng
+  tâm, TRI không che chữ, focus, tương phản, reduced motion.
+- Khóa UI ONLY giữ nguyên: guard mọi hostname, config null, CSP
+  connect-src same-origin, Agent Run và MCP khóa cứng. Build,
+  typecheck, toàn bộ test đạt local. Commit chứa mục này là SHA cuối
+  cần kiểm toán lại và Tri xác nhận GATE 1 phiên bản cuối. Chưa merge,
+  production hay backend.

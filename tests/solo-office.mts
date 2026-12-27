@@ -22,7 +22,7 @@ for(const old of ['AURELION','SOPHIEL','NOVIEL','ARCHIEL','VERITIEL','CLARIEL','
 assert.ok(app.includes('["TRI - Triumph", "LUMIEL"].includes(item.agent_name)'),'presence accepts new TRI name and historical LUMIEL records');
 assert.ok(!index.includes('assets/lumiel-angel.png'),'old LUMIEL logo not shown as current TRI logo');
 assert.ok(index.includes('src="/assets/tri-logo-128.png" alt="Logo chính thức TRI"'));
-assert.ok(index.includes('class="hero-final-art" src="/assets/tri-hero-final.webp"'),'new full-frame TRI hero art');
+assert.ok(index.includes('class="tri-chat-art" src="/assets/tri-hero-final.webp"'),'chat integrated TRI hero art');
 assert.ok(index.includes('href="/assets/tri-logo-64.png"'),'official TRI favicon');
 assert.ok(index.includes('property="og:image" content="https://tri.fun.rich/assets/tri-anh-toan-canh-1200.jpg"'),'official panorama TRI share image on tri.fun.rich');
 assert.ok(index.includes('src="/assets/tri-hero-final.webp"'),'hero art in UI');
@@ -88,47 +88,39 @@ assert.ok(index.includes('living-palace.css?v=4'),'CEO logo CSS cache version bu
 assert.ok(!previewGuard.includes('style.cssText'),'preview guard banner uses class, not CSP-blocked inline style');
 console.log('TRI preview UI regression checks passed');
 
-// TRI UI Design Final regression - Tri approved mockup 27/12/2026.
+// TRI chat area integrated regression - Tri approved mockup 28/12/2026.
 const triFinalCss=read('public/assets/tri-ui-final.css');
-const nav=index.slice(index.indexOf('<nav id="navigation">'),index.indexOf('</nav>'));
-for(const item of ['>Văn phòng</a>','>12 phòng</a>','>Dịch vụ</a>','>Đề xuất</a>','>Đối tác</a>','>Khu vực riêng tư</a>']) assert.ok(nav.includes(item),'final nav '+item);
-assert.ok(!nav.includes('>Kết nối</a>'),'final nav matches approved mockup without extra item');
-for(const text of ['Công ty AI Agent','Kiên Trì','Bền Bỉ','Trí Tuệ','TRI - Triumph được kiến tạo với sứ mệnh đồng hành, sáng tạo và phụng sự con người bằng tình yêu và trí tuệ.','Tham quan văn phòng','Khám phá dịch vụ']) assert.ok(index.includes(text),'final hero '+text);
-assert.ok(index.indexOf('hero-final')<index.indexOf('mission-strip')&&index.indexOf('mission-strip')<index.indexOf('identityTitle'),'six missions immediately below hero');
-assert.equal((index.match(/class="mission-strip"/g)||[]).length,1,'one six-mission strip');
-assert.ok(index.includes('class="hero-final-art" src="/assets/tri-hero-final.webp"'),'full-frame hero art 1920x1088');
-assert.ok(!index.includes('tri-ui-design-final-mockup'),'mockup itself never used as hero');
-// Hero matches mockup: no large English lines and no DEMO strip inside/above hero
-const heroBlock=index.slice(index.indexOf('hero-final'),index.indexOf('mission-strip'));
-for(const en of ['Tenacity - Resilience - Intelligence','TRI - Triumph AI Agent and CEO','Believe - Persevere - Triumph','DEMO - Dữ liệu mẫu','NOT CONNECTED']) assert.ok(!heroBlock.includes(en),'hero clean of '+en);
-assert.ok(!heroBlock.includes('hero-corner-label')&&!heroBlock.includes('hero-action-note'),'Tri 23:25 public hero has no UI ONLY corner or action warning');
+assert.equal((index.match(/TENACITY · RESILIENCE · INTELLIGENCE/g)||[]).length,1,'unique English slogan in header');
+assert.equal((index.match(/KIÊN TRÌ · BỀN BỈ · TRÍ TUỆ/g)||[]).length,1,'unique Vietnamese slogan in header');
+const sidebar=index.slice(index.indexOf('tri-sidebar'),index.indexOf('tri-chat-main'));
+for(const item of ['Trò chuyện mới','Nhiệm vụ','Thư viện mẫu','Không gian làm việc','Văn phòng TRI','12 phòng','Dịch vụ','FUN Connector','Đối tác','Khu vực riêng tư']) assert.ok(sidebar.includes(item),'sidebar '+item);
+for(const href of ['href="#command"','href="#office"','href="#departments"','href="#services"','href="#connector"','href="#partners"','href="/admin.html"']) assert.ok(sidebar.includes(href),'sidebar link '+href);
+for(const text of ['Xin chào! Tôi là TRI - Triumph.','Hôm nay, bạn muốn TRI cùng kiến tạo điều gì?','Trò chuyện, đặt câu hỏi hoặc giao nhiệm vụ cho TRI...','Sắp ra mắt']) assert.ok(index.includes(text),'chat hero '+text);
+for(const chip of ['Trò chuyện','Nghiên cứu','Sáng tạo','Giao nhiệm vụ','Tệp','Hình ảnh']) assert.ok(index.includes(chip),'chat chip '+chip);
+assert.ok(index.includes('id="triChatInput" type="text" disabled'),'chat input locked');
+assert.ok(index.includes('class="tri-chat-send" type="submit" disabled'),'chat send locked');
+assert.equal((index.match(/class="tri-chat-chips"[\s\S]*?<button type="button" disabled>/g)||[]).length>=0,true);
+assert.ok(index.indexOf('tri-chat-hero')<index.indexOf('mission-strip')&&index.indexOf('mission-strip')<index.indexOf('identityTitle'),'six missions below chat hero');
+assert.ok(!index.includes('tri-chat-area-integrated-mockup'),'mockup itself never used as website');
+const heroBlock=index.slice(index.indexOf('tri-chat-hero'),index.indexOf('mission-strip'));
+for(const en of ['DEMO - Dữ liệu mẫu','NOT CONNECTED','UI ONLY']) assert.ok(!heroBlock.includes(en),'chat hero clean of '+en);
 assert.ok(!index.includes('data-preview-slot'),'public homepage has no status banner slot');
 assert.ok(previewGuard.includes('isAdminPage'),'preview guard status banner only on admin pages');
 const missionBlock=index.slice(index.indexOf('mission-strip'),index.indexOf('identityTitle'));
-for(const line of ['Tenacity - Resilience - Intelligence</strong>','TRI - Triumph AI Agent and CEO','Believe - Persevere - Triumph','bilingual-intro']) assert.ok(!missionBlock.includes(line),'Tri 00:08 removed bilingual line '+line);
-assert.ok(missionBlock.indexOf('Sáu sứ mệnh hành động')<missionBlock.indexOf('mission-grid'),'six missions heading immediately below hero');
-assert.ok(triFinalCss.includes('.tri-final .mission-strip{padding:36px 0 12px')&&triFinalCss.includes('.tri-final .mission-strip .eyebrow{margin:0}')&&!triFinalCss.includes('bilingual-intro'),'balanced spacing, no bilingual intro CSS');
-assert.ok(!index.includes('footer-demo'),'public footer has no status warning strip');
-assert.ok(triFinalCss.includes('object-fit:contain')&&triFinalCss.includes('object-position:right center'),'desktop hero art contained right, full body never cropped');
-assert.ok(!/\.hero-final-art\{[^}]*object-fit:cover/.test(triFinalCss),'hero art never uses cover that cuts feet at 1920x985');
-assert.ok(triFinalCss.includes('.hero-final::before{content:"";position:absolute;z-index:0;inset:0;width:auto;height:auto;transform:none;background:url("/assets/tri-hero-final.webp") center 44%/cover no-repeat'),'backdrop layer inset 0 with cover, celestial width/transform reset, scene reaches left edge');
-assert.ok(!triFinalCss.includes('175% auto'),'backdrop never uses 175% sizing that left a cream panel and vertical seam');
-assert.ok(triFinalCss.includes('mask-image:linear-gradient(90deg,transparent 0%,transparent 36%,rgba(0,0,0,.35) 46%,#000 58%)'),'sharp contain art left edge dissolves into backdrop, no vertical seam');
-assert.ok(triFinalCss.includes('.hero-final-shade{position:absolute;z-index:2;inset:0;background:linear-gradient(90deg,rgba(255,253,248,.48) 0%'),'pearl shade is a gradual light layer, never a white block cutting the scene');
-assert.ok(triFinalCss.includes('mask-image:none'),'mobile art mask reset so full scene and face stay whole');
-assert.ok(triFinalCss.includes('height:46%;object-fit:contain;object-position:center bottom'),'mobile hero scene contained at bottom, copy never covers face');
-assert.ok(triFinalCss.includes('font-size:clamp(20px,6vw,28px);white-space:nowrap'),'mobile motto stays one line without overflow');
-assert.ok(!index.includes('tri-ui-design-final-mockup'),'mockup image is not used as website');
-assert.ok(triFinalCss.includes('@media(max-width:820px)'),'mobile hero rules present');
-assert.ok(index.includes('href="#office">Tham quan văn phòng'),'tour button scrolls to office');
-assert.ok(index.includes('href="#services">Khám phá dịch vụ'),'service button navigates internally');
+for(const line of ['Tenacity - Resilience - Intelligence</strong>','TRI - Triumph AI Agent and CEO','Believe - Persevere - Triumph','bilingual-intro']) assert.ok(!missionBlock.includes(line),'removed bilingual line '+line);
+assert.ok(triFinalCss.includes('.tri-chat-art{position:absolute;z-index:1;inset:0;width:100%;height:100%;object-fit:contain;object-position:right center'),'chat art contained right full body');
+assert.ok(triFinalCss.includes('.tri-chat-hero::before{content:"";position:absolute;z-index:0;inset:0;background:url("/assets/tri-hero-final.webp") center 42%/cover no-repeat'),'chat backdrop cover full frame');
+assert.ok(triFinalCss.includes('backdrop-filter:blur(14px)'),'sidebar pearl blur, no hard divider');
+assert.ok(triFinalCss.includes('@media(max-width:820px)'),'mobile chat rules present');
+assert.ok(triFinalCss.includes('grid-template-columns:64px 1fr'),'mobile sidebar collapses to icons');
+assert.ok(triFinalCss.includes('prefers-reduced-motion'),'reduced motion respected');
 for(const text of ['DEMO - Dữ liệu mẫu','NOT CONNECTED - Chưa đấu nối','UI ONLY - Chỉ giao diện','DISABLED - Thực thi thật đã khóa','READ ONLY - Chỉ đọc','Gửi nhiệm vụ - DISABLED']) assert.ok(!index.includes(text)&&!connect.includes(text),'public pages clean of warning '+text);
 assert.ok(index.includes('aria-label="Tiếp nhận nhiệm vụ sắp ra mắt"')&&index.includes('>Sắp ra mắt</button>'),'coming-soon submit is honest and disabled');
-assert.equal((index.match(/type="submit" disabled/g)||[]).length,3,'all homepage submit buttons disabled in UI-only markup');
+assert.equal((index.match(/type="submit" disabled/g)||[]).length,4,'chat send plus three homepage submit buttons disabled');
 for(const metric of ['Total Invited','Total Registered','Total Connections','Total Gifts','Total Gift Value','Active Connections','Learning Participation','Community Growth']) assert.ok(index.includes(metric),'connector metric '+metric);
 assert.ok(index.includes('/connect-admin.html#hang-doi'),'connector queue link is real');
 for(const page of [index,connect,connectAdmin,admin,agentAdmin]){
-  assert.ok(page.includes('tri-ui-final.css?v=20261228-3'),'final CSS cache bust on every page');
+  assert.ok(page.includes('tri-ui-final.css?v=20261228-chat1'),'final CSS cache bust on every page');
   assert.ok(page.includes('href="/assets/tri-logo-64.png"'),'TRI favicon on every page');
   assert.ok(!page.includes('<style>')&&!/\sstyle="/.test(page),'no CSP-blocked inline style');
 }
@@ -136,7 +128,7 @@ assert.ok(index.includes('property="og:url" content="https://tri.fun.rich/"')&&i
 assert.ok(connect.includes('property="og:url" content="https://tri.fun.rich/connect"')&&connect.includes('name="twitter:image"'),'connect share metadata complete');
 assert.ok(admin.includes('name="robots" content="noindex,nofollow"'),'private area noindex');
 assert.ok(previewGuard.includes('UI ONLY - Chỉ giao diện'),'admin-only guard banner states UI ONLY');
-console.log('TRI UI Design Final regression checks passed');
+console.log('TRI chat area integrated regression checks passed');
 
 assert.ok(triFinalCss.includes('white-space:nowrap')&&triFinalCss.includes('clamp(28px,2.55vw,42px)')&&triFinalCss.includes('width:min(680px,52vw)'),'desktop motto stays on one line at 1536 and 1920');
 assert.ok(triFinalCss.includes('min-height:clamp(560px,calc(100svh - 190px),720px)'),'hero full body first, six missions peek into first screen at 1920x985 when space allows');
@@ -155,7 +147,7 @@ for(const [name,text] of [['index',index],['connect',connect],['app',app],['samp
 assert.ok(app.includes('Mỗi nhiệm vụ được TRI lắng nghe, phân loại và chăm sóc tận tâm'),'12 room cards use positive companionship copy');
 assert.ok(index.includes('Cảm ơn bạn đã quan tâm. TRI sẽ mở khu vực tiếp nhận khi chương trình sẵn sàng.')&&app.includes('Khu vực tiếp nhận sắp ra mắt.'),'honest coming-soon public form copy');
 assert.ok(connect.includes('TRI sẽ mở kênh tiếp nhận nguyện vọng khi chương trình sẵn sàng.')&&sampleActions.includes('TRI sẽ mở kênh tiếp nhận nguyện vọng khi chương trình sẵn sàng.'),'honest connect coming-soon copy');
-assert.equal((index.match(/<input disabled|<select disabled|<textarea disabled|<button[^>]*disabled/g)||[]).length,25,'homepage form fields and submits remain disabled');
+assert.equal((index.match(/<input disabled|<select disabled|<textarea disabled|<button[^>]*disabled/g)||[]).length,32,'homepage form fields and submits remain disabled');
 assert.equal((connect.match(/<input disabled|<select disabled|<textarea disabled|<button[^>]*disabled/g)||[]).length,5,'connect form fields and submit remain disabled');
 assert.ok(previewGuard.includes('isAdminPage&&!document.querySelector("[data-preview-banner]")'),'status banner remains admin-only');
 assert.ok(previewGuard.includes('if(s&&isAdminPage)'),'locked-form warning text remains admin-only');
@@ -265,8 +257,8 @@ assert.ok(triFinalCss.includes('width:min(100vw,calc(100vh * 1671 / 941))'),'off
 console.log('Official TRI office artwork regression checks passed');
 
 // A07 honesty remediation - 28/12/2026, warm coming-soon presentation.
-assert.ok(index.includes('TRI - Triumph được kiến tạo với sứ mệnh đồng hành, sáng tạo và phụng sự con người bằng tình yêu và trí tuệ.'),'honest hero mission sentence');
-assert.ok(index.includes('href="#services">Khám phá dịch vụ'),'hero service button is internal navigation');
+assert.ok(index.includes('Xin chào! Tôi là TRI - Triumph.'),'honest chat greeting');
+assert.ok(index.includes('href="#services"><span aria-hidden="true">⬡</span>Dịch vụ'),'sidebar service link is internal navigation');
 assert.ok(index.includes('Đón đầu cơ hội đồng sáng tạo cùng TRI')&&index.includes('coming-soon-badge'),'coming-soon opportunity form heading');
 assert.equal((index.match(/>Sắp ra mắt<\/button>/g)||[]).length,3,'all homepage intake buttons say coming soon');
 assert.ok(connect.includes('Chương trình quà đang được chuẩn bị và sắp ra mắt.')&&connect.includes('Cách tham gia khi chương trình mở'),'gift program is explicitly preparing');

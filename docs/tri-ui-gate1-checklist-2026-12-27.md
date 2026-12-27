@@ -431,3 +431,31 @@ production hay backend.
   360, không tràn ngang. Commit chứa mục này là SHA cuối cần Tri xác
   nhận GATE 1 phiên bản cuối và Angel GPT kiểm toán lại cổng bị ảnh
   hưởng. Chưa merge, production hay backend.
+
+## Chat đầu tiên, nội dung ẩn vào thanh bên - Tri 02:26 ngày 28/12/2026
+
+- Trang đầu chỉ còn thanh trên logo và slogan, thanh bên, chat tích hợp
+  TRI toàn thân sát phải và chữ gọn. Sáu sứ mệnh, danh tính, nguyên
+  tắc, Nhiệm vụ, Thư viện mẫu, Không gian làm việc, Mission Control,
+  kết quả, Văn phòng TRI, 12 phòng, Dịch vụ, đề xuất, FUN Connector,
+  Đối tác, Khu vực riêng tư và footer đều ẩn khỏi luồng đầu.
+- Thanh bên đủ Trò chuyện mới, Nhiệm vụ, Thư viện mẫu, Không gian làm
+  việc, Sáu sứ mệnh, Văn phòng TRI, 12 phòng, Dịch vụ, FUN Connector,
+  Đối tác, Khu vực riêng tư. Mỗi mục mở một panel dialog bên phải
+  thanh bên, cuộn trong panel, có quay lại, đóng, Escape, focus vào nút
+  đóng, bẫy Tab, aria-expanded và aria-current. Đóng panel giữ nguyên
+  DOM và trạng thái chat phía dưới.
+- Mobile thanh bên thu gọn biểu tượng với aria-label đầy đủ, panel toàn
+  màn hình 100dvh, nút quay lại và đóng 44px.
+- Không nhãn Sắp ra mắt, không giả lập TRI trả lời, ô chat, nút gửi và
+  chips vẫn khóa kỹ thuật. Guard mọi hostname, config null, CSP
+  connect-src same-origin, Agent Run và MCP khóa cứng giữ nguyên.
+- Kiểm thử Chromium thật: bấm đủ mười panel, mỗi panel có nội dung,
+  chỉ một panel mở, focus đóng đúng, đóng bằng nút đóng, quay lại và
+  Escape, trạng thái chat giữ nguyên. Responsive 1920, 1440, 1024,
+  768, 390, 360 không tràn ngang, trang đầu đúng một màn hình, không
+  panel nào hiện ban đầu. Bằng chứng tại
+  docs/evidence/sidebar-chat-first-2026-12-28/.
+- CSS và script cache bust 20261228-sidebar1. Commit chứa mục này là
+  SHA cuối cần Tri xác nhận GATE 1 phiên bản cuối và Angel GPT kiểm
+  toán lại cổng bị ảnh hưởng. Chưa merge, production hay backend.

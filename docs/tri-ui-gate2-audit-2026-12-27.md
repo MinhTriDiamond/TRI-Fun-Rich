@@ -395,3 +395,20 @@ production hay backend.
   Commit chứa mục này là SHA cuối cần kiểm toán lại A01, A03, A06,
   A07, A08 và Tri xác nhận GATE 1 phiên bản cuối. GATE 2 chưa PASS,
   GATE 3 chưa duyệt, merge, production và backend vẫn khóa.
+
+## Chat đầu tiên, nội dung ẩn vào thanh bên - 28/12/2026
+
+- Toàn bộ nội dung ngoài chat chuyển vào mười panel ẩn trong markup,
+  mở bằng thanh bên, không cuộn dài trang đầu và không rời trang.
+  Panel là dialog aria-modal, Escape, quay lại, đóng, focus và Tab
+  trap hoạt động, trạng thái chat giữ nguyên.
+- Khu vực riêng tư là panel nội dung thật dẫn Hội đồng Ánh Sáng, Agent
+  Admin, Connector Admin và TRI CONNECT trong thẻ mới, không mất chat.
+- Khóa kỹ thuật không đổi: chat và biểu mẫu disabled, không giả lập
+  trả lời, guard mọi hostname, config null, CSP same-origin, Agent Run
+  và MCP khóa cứng. Không backend, dữ liệu thật, người thật, quà, tiền.
+- Bằng chứng Chromium bấm mười panel và responsive sáu mốc tại
+  docs/evidence/sidebar-chat-first-2026-12-28/results.json cùng ảnh.
+  Commit chứa mục này cần kiểm toán lại A01, A03, A06, A07, A08 trên
+  đúng SHA cuối. GATE 2 chưa PASS, GATE 3 chưa duyệt, merge,
+  production và backend vẫn khóa.

@@ -93,16 +93,17 @@ const triFinalCss=read('public/assets/tri-ui-final.css');
 assert.equal((index.match(/TENACITY · RESILIENCE · INTELLIGENCE/g)||[]).length,1,'unique English slogan in header');
 assert.equal((index.match(/KIÊN TRÌ · BỀN BỈ · TRÍ TUỆ/g)||[]).length,1,'unique Vietnamese slogan in header');
 const sidebar=index.slice(index.indexOf('tri-sidebar'),index.indexOf('tri-chat-main'));
-for(const item of ['Trò chuyện mới','Nhiệm vụ','Thư viện mẫu','Không gian làm việc','Văn phòng TRI','12 phòng','Dịch vụ','FUN Connector','Đối tác','Khu vực riêng tư']) assert.ok(sidebar.includes(item),'sidebar '+item);
-for(const href of ['href="#command"','href="#office"','href="#departments"','href="#services"','href="#connector"','href="#partners"','href="/admin.html"']) assert.ok(sidebar.includes(href),'sidebar link '+href);
+for(const item of ['Trò chuyện mới','Nhiệm vụ','Thư viện mẫu','Không gian làm việc','Sáu sứ mệnh','Văn phòng TRI','12 phòng','Dịch vụ','FUN Connector','Đối tác','Khu vực riêng tư']) assert.ok(sidebar.includes(item),'sidebar '+item);
+for(const key of ['chat','tasks','templates','workspace','missions','office','rooms','services','connector','partners','private']) assert.ok(sidebar.includes('data-tri-panel="'+key+'"'),'sidebar panel '+key);
+assert.ok(!sidebar.includes('href='),'sidebar opens panels without leaving chat');
 for(const text of ['Xin chào! Tôi là TRI - Triumph.','Hôm nay, bạn muốn TRI cùng kiến tạo điều gì?','Trò chuyện, đặt câu hỏi hoặc giao nhiệm vụ cho TRI...']) assert.ok(index.includes(text),'chat hero '+text);
 for(const chip of ['Trò chuyện','Nghiên cứu','Sáng tạo','Giao nhiệm vụ','Tệp','Hình ảnh']) assert.ok(index.includes(chip),'chat chip '+chip);
 assert.ok(index.includes('id="triChatInput" type="text" disabled'),'chat input locked');
 assert.ok(index.includes('class="tri-chat-send" type="submit" disabled'),'chat send locked');
 assert.equal((index.match(/class="tri-chat-chips"[\s\S]*?<button type="button" disabled>/g)||[]).length>=0,true);
-assert.ok(index.indexOf('tri-chat-hero')<index.indexOf('mission-strip')&&index.indexOf('mission-strip')<index.indexOf('identityTitle'),'six missions below chat hero');
+assert.ok(index.indexOf('tri-chat-hero')<index.indexOf('id="triPanel-missions"')&&index.indexOf('id="triPanel-missions"')<index.indexOf('mission-strip')&&index.indexOf('mission-strip')<index.indexOf('identityTitle'),'six missions hidden in sidebar panel after chat');
 assert.ok(!index.includes('tri-chat-area-integrated-mockup'),'mockup itself never used as website');
-const heroBlock=index.slice(index.indexOf('tri-chat-hero'),index.indexOf('mission-strip'));
+const heroBlock=index.slice(index.indexOf('tri-chat-hero'),index.indexOf('id="triPanel-missions"'));
 for(const en of ['DEMO - Dữ liệu mẫu','NOT CONNECTED','UI ONLY']) assert.ok(!heroBlock.includes(en),'chat hero clean of '+en);
 assert.ok(!index.includes('data-preview-slot'),'public homepage has no status banner slot');
 assert.ok(previewGuard.includes('isAdminPage'),'preview guard status banner only on admin pages');
@@ -120,7 +121,7 @@ assert.equal((index.match(/type="submit" disabled/g)||[]).length,4,'chat send pl
 for(const metric of ['Total Invited','Total Registered','Total Connections','Total Gifts','Total Gift Value','Active Connections','Learning Participation','Community Growth']) assert.ok(index.includes(metric),'connector metric '+metric);
 assert.ok(index.includes('/connect-admin.html#hang-doi'),'connector queue link is real');
 for(const page of [index,connect,connectAdmin,admin,agentAdmin]){
-  assert.ok(page.includes('tri-ui-final.css?v=20261228-chat2'),'final CSS cache bust on every page');
+  assert.ok(page.includes('tri-ui-final.css?v=20261228-sidebar1'),'final CSS cache bust on every page');
   assert.ok(page.includes('href="/assets/tri-logo-64.png"'),'TRI favicon on every page');
   assert.ok(!page.includes('<style>')&&!/\sstyle="/.test(page),'no CSP-blocked inline style');
 }
@@ -162,7 +163,7 @@ console.log('Tri 23:25 public warning removal regression checks passed');
 // TRI office redesign 28/12/2026 - patterns from large AI agents, TRI identity kept.
 for(const text of ['Giao nhiệm vụ cho TRI - Triumph','Bạn muốn TRI cùng kiến tạo điều gì?','Thư viện mẫu một chạm','Nghiên cứu FUN Ecosystem','Hướng dẫn người mới','Bài học Urantia','Dẫn thiền','Nội dung yêu thương','Kế hoạch LoveHUB','Kiểm thử sản phẩm','Kinh tế trao tặng','Hợp tác Agent','Mission Control - Trung tâm điều phối nhiệm vụ','Tiến độ minh bạch, bằng chứng rõ ràng','Khu kết quả','Tài liệu song ngữ','Connector Care','Wisdom Academy','Creation Meditation Studio','Technology Agent Lab','Economy Stewardship Audit']) assert.ok(index.includes(text),'office redesign '+text);
 assert.equal((index.match(/class="template-chip"/g)||[]).length,9,'nine one-touch templates');
-assert.ok(index.indexOf('id="command"')<index.indexOf('id="office"')&&index.indexOf('id="departments"')<index.indexOf('id="mission-control"'),'CEO command, rooms, then mission control order');
+assert.ok(index.indexOf('id="triPanel-tasks"')<index.indexOf('id="command"')&&index.indexOf('id="triPanel-office"')<index.indexOf('id="office"')&&index.indexOf('id="triPanel-rooms"')<index.indexOf('id="departments"')&&index.indexOf('id="triPanel-workspace"')<index.indexOf('id="mission-control"'),'command, office, rooms and mission control live in sidebar panels');
 assert.ok(index.includes('<textarea id="taskPrompt" disabled'),'natural task box locked in markup');
 assert.ok(app.includes('template-chip')&&app.includes('Mẫu đã chọn'),'template selection is local interactive UI');
 assert.ok(app.includes('Giao việc cho phòng'),'room capability cards link to command center');
@@ -265,7 +266,7 @@ console.log('Official TRI office artwork regression checks passed');
 
 // A07 honesty remediation - 28/12/2026, warm coming-soon presentation.
 assert.ok(index.includes('Xin chào! Tôi là TRI - Triumph.'),'honest chat greeting');
-assert.ok(index.includes('href="#services"><span aria-hidden="true">⬡</span>Dịch vụ'),'sidebar service link is internal navigation');
+assert.ok(index.includes('data-tri-panel="services" aria-controls="triPanel-services"'),'sidebar service button opens hidden panel');
 assert.ok(index.includes('Đón đầu cơ hội đồng sáng tạo cùng TRI'),'opportunity form heading');
 assert.equal((index.match(/Sắp ra mắt|sắp ra mắt/g)||[]).length,0,'homepage has no coming-soon label per Tri 01:23');assert.equal((connect.match(/Sắp ra mắt|sắp ra mắt/g)||[]).length,0,'connect has no coming-soon label per Tri 01:23');assert.ok(!app.includes('sắp ra mắt'),'public script has no coming-soon label');
 assert.ok(connect.includes('Chương trình quà được chuẩn bị theo quy trình minh bạch, có phê duyệt.'),'gift program transparent approval wording');
@@ -274,3 +275,27 @@ for(const [name,text] of [['index',index],['connect',connect],['app',app],['samp
   for(const promise of ['đón nhận và thực hiện nhiệm vụ của bạn','Đội ngũ sẽ xem xét và phản hồi','Đã gửi thành công','TRI đã ghi nhận yêu cầu','Nguyện vọng của bạn được TRI trân trọng lắng nghe','Gửi yêu cầu hỗ trợ']) assert.ok(!text.includes(promise),name+' honest copy removes '+promise);
 }
 console.log('A07 honesty remediation checks passed');
+
+
+// TRI sidebar-only content - Tri 28/12/2026 02:26.
+const triPanelsJs=read('public/assets/tri-panels.js');
+const panelKeys=['tasks','templates','workspace','missions','office','rooms','services','connector','partners','private'];
+for(const key of panelKeys){
+  assert.ok(index.includes('id="triPanel-'+key+'" data-tri-panel-view="'+key+'" role="dialog" aria-modal="true"'),'panel dialog '+key);
+  assert.ok(index.includes('data-tri-panel="'+key+'" aria-controls="triPanel-'+key+'"'),'sidebar controls panel '+key);
+}
+assert.equal((index.match(/class="tri-panel"[^>]* hidden>/g)||[]).length,10,'all ten content panels hidden in first flow');
+assert.ok(index.indexOf('tri-chat-hero')<index.indexOf('class="tri-panel"'),'chat is first and only initial content');
+assert.ok(!index.slice(index.indexOf('</section>',index.indexOf('tri-chat-main'))).includes('<footer><img')||index.indexOf('<footer>')>index.indexOf('id="triPanel-workspace"'),'footer hidden inside workspace panel');
+for(const marker of ['mission-strip','id="command"','id="templates"','id="office"','id="departments"','id="mission-control"','id="services"','id="expand"','id="partners"','id="connector"','tri-private-grid']){
+  const at=index.indexOf(marker); assert.ok(at>index.indexOf('class="tri-panel"'),marker+' inside hidden panels');
+}
+assert.ok(index.includes('/assets/tri-panels.js?v=20261228-sidebar1'),'panel script cache bust');
+for(const behavior of ['openPanel','closePanel','Escape','aria-expanded','aria-current','history.replaceState','chatScrollY','focusables','data-tri-open-panel','window.TRI_PANELS']) assert.ok(triPanelsJs.includes(behavior),'panel behavior '+behavior);
+assert.ok(triPanelsJs.includes('panel.hidden = item !== panel')||triPanelsJs.includes('item.hidden = item !== panel'),'only one panel open');
+assert.ok(triFinalCss.includes('.tri-panel{position:fixed;z-index:60;top:64px;right:0;bottom:0;left:248px'),'desktop panel replaces chat area beside sidebar');
+assert.ok(triFinalCss.includes('.tri-panel{top:0;left:0;width:100%;height:100dvh}'),'mobile panel full screen');
+assert.ok(triFinalCss.includes('.tri-sidebar button.tri-side-item em{position:absolute'),'mobile sidebar labels visually collapsed with aria-label kept');
+assert.ok(index.includes('Hội đồng Ánh Sáng')&&index.includes('Agent Admin')&&index.includes('Connector Admin'),'private panel has real admin destinations');
+assert.ok(!index.includes('Sắp ra mắt'),'no coming-soon wording on chat-first homepage');
+console.log('TRI sidebar-only content regression checks passed');

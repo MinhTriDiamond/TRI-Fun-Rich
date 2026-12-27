@@ -108,7 +108,10 @@ assert.ok(index.indexOf('Tenacity - Resilience - Intelligence')>index.indexOf('m
 assert.ok(index.includes('footer-demo')&&index.includes('READ ONLY - Chỉ đọc</span></footer>'),'footer carries full demo labels');
 assert.ok(triFinalCss.includes('object-fit:contain')&&triFinalCss.includes('object-position:right center'),'desktop hero art contained right, full body never cropped');
 assert.ok(!/\.hero-final-art\{[^}]*object-fit:cover/.test(triFinalCss),'hero art never uses cover that cuts feet at 1920x985');
-assert.ok(triFinalCss.includes('.hero-final::before')&&triFinalCss.includes('blur(24px)')&&triFinalCss.includes('background:url("/assets/tri-hero-final.webp")'),'blurred pearl backdrop fills hero frame without stretching art');
+assert.ok(triFinalCss.includes('.hero-final::before')&&triFinalCss.includes('background:url("/assets/tri-hero-final.webp") 0% 44%/175% auto')&&triFinalCss.includes('opacity:1'),'continuous sky mountain river backdrop covers hero from left edge to right edge');
+assert.ok(triFinalCss.includes('mask-image:linear-gradient(90deg,transparent 0%,transparent 32%,rgba(0,0,0,.35) 42%,#000 52%)'),'sharp contain art left edge dissolves into backdrop, no vertical seam');
+assert.ok(triFinalCss.includes('.hero-final-shade{position:absolute;z-index:2;inset:0;background:linear-gradient(90deg,rgba(255,253,248,.48) 0%'),'pearl shade is a gradual light layer, never a white block cutting the scene');
+assert.ok(triFinalCss.includes('mask-image:none'),'mobile art mask reset so full scene and face stay whole');
 assert.ok(triFinalCss.includes('height:46%;object-fit:contain;object-position:center bottom'),'mobile hero scene contained at bottom, copy never covers face');
 assert.ok(triFinalCss.includes('font-size:clamp(20px,6vw,28px);white-space:nowrap'),'mobile motto stays one line without overflow');
 assert.ok(!index.includes('tri-ui-design-final-mockup'),'mockup image is not used as website');
@@ -120,7 +123,7 @@ assert.equal((index.match(/type="submit" disabled/g)||[]).length,3,'all homepage
 for(const metric of ['Total Invited','Total Registered','Total Connections','Total Gifts','Total Gift Value','Active Connections','Learning Participation','Community Growth']) assert.ok(index.includes(metric),'connector metric '+metric);
 assert.ok(index.includes('/connect-admin.html#hang-doi'),'connector queue link is real');
 for(const page of [index,connect,connectAdmin,admin,agentAdmin]){
-  assert.ok(page.includes('tri-ui-final.css?v=20261227-4'),'final CSS cache bust on every page');
+  assert.ok(page.includes('tri-ui-final.css?v=20261227-5'),'final CSS cache bust on every page');
   assert.ok(page.includes('href="/assets/tri-logo-64.png"'),'TRI favicon on every page');
   assert.ok(!page.includes('<style>')&&!/\sstyle="/.test(page),'no CSP-blocked inline style');
 }

@@ -12,19 +12,22 @@ body.tri-page .topbar nav a{color:var(--tri-sapphire);font-size:16px;font-weight
 body.tri-page .topbar nav .private-link{color:#9a6411!important;border:1px solid #d4af63;border-radius:999px;background:#fffdf8;padding:9px 20px}
 .tri-final main{max-width:none;padding:0 0 64px}
 .tri-final main>.section,.tri-final main>.mission-strip{width:min(1240px,calc(100% - 40px));margin-inline:auto}
-/* Hero: full-body TRI never cropped. Sharp art uses contain anchored right so
-   face, wings, robe hem, legs and shoes stay whole at 1920x985; a blurred
-   pearl backdrop of the same scene fills the remaining frame, no stretching. */
-.tri-final .hero-final{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;min-height:clamp(560px,calc(100svh - 190px),720px);padding:48px max(5vw,(100vw - 1320px)/2);background:linear-gradient(90deg,var(--tri-pearl) 0%,#f4f8ff 52%,#e3efff 100%);border-bottom:1px solid #eddfc4;text-align:left}
-.tri-final .hero-final::before{content:"";position:absolute;z-index:0;inset:-28px;background:url("/assets/tri-hero-final.webp") 62% center/cover no-repeat;filter:blur(24px) saturate(1.04);opacity:.42}
-.tri-final .hero-final-art{position:absolute;z-index:1;inset:0;width:100%;height:100%;object-fit:contain;object-position:right center}
-.tri-final .hero-final-shade{position:absolute;z-index:2;inset:0;background:linear-gradient(90deg,rgba(255,253,248,.94) 0%,rgba(255,250,238,.72) 28%,rgba(255,250,238,.28) 46%,rgba(255,250,238,0) 60%)}
+/* Hero: full-body TRI never cropped. A continuous sky, cloud, mountain and
+   river backdrop covers the whole frame from the left edge to the right edge.
+   Sharp art uses contain anchored right so face, wings, robe hem, legs and
+   shoes stay whole; its left scene edge dissolves into the backdrop by mask,
+   so there is no white block and no vertical image seam. */
+.tri-final .hero-final{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;min-height:clamp(560px,calc(100svh - 190px),720px);padding:48px max(5vw,(100vw - 1320px)/2);background:linear-gradient(180deg,#8ec9f2 0%,#dcefff 48%,#f7ead0 100%);border-bottom:1px solid #eddfc4;text-align:left}
+.tri-final .hero-final::before{content:"";position:absolute;z-index:0;inset:-18px;background:url("/assets/tri-hero-final.webp") 0% 44%/175% auto no-repeat;filter:blur(6px) saturate(1.08) brightness(1.03);opacity:1}
+.tri-final .hero-final-art{position:absolute;z-index:1;inset:0;width:100%;height:100%;object-fit:contain;object-position:right center;-webkit-mask-image:linear-gradient(90deg,transparent 0%,transparent 32%,rgba(0,0,0,.35) 42%,#000 52%);mask-image:linear-gradient(90deg,transparent 0%,transparent 32%,rgba(0,0,0,.35) 42%,#000 52%)}
+.tri-final .hero-final-shade{position:absolute;z-index:2;inset:0;background:linear-gradient(90deg,rgba(255,253,248,.48) 0%,rgba(255,250,238,.28) 27%,rgba(255,250,238,.08) 47%,rgba(255,250,238,0) 62%)}
 .tri-final .hero-final-copy{position:relative;z-index:3;width:min(680px,52vw)}
 .tri-final .hero-final .eyebrow,.tri-final .mission-strip .eyebrow{display:flex;align-items:center;gap:14px;color:#9a6411;font-size:14px;font-weight:800;letter-spacing:.24em;text-transform:uppercase}
 .tri-final .hero-final .eyebrow::before,.tri-final .mission-strip .eyebrow::before{content:"";width:44px;height:2px;background:linear-gradient(90deg,#c58b24,#e8bd62);flex:none}
 .tri-final .hero-final h1{font-family:Georgia,'Times New Roman',serif;font-size:clamp(120px,11vw,190px);font-weight:700;letter-spacing:.02em;line-height:.95;margin:10px 0 16px;background:linear-gradient(180deg,#8a570f 0%,#d9a83f 34%,#a96f16 62%,#e8c877 100%);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none}
 .tri-final .hero-final .motto{font-family:Georgia,'Times New Roman',serif;font-style:italic;font-size:clamp(28px,2.55vw,42px);line-height:1.2;white-space:nowrap;color:var(--tri-sapphire);font-weight:600}
 .tri-final .hero-final .motto i{color:#c58b24;font-size:.55em;vertical-align:.35em;font-style:normal}
+.tri-final .hero-final .motto,.tri-final .hero-final .lead{text-shadow:0 1px 14px rgba(255,253,248,.85),0 0 3px rgba(255,253,248,.9)}
 .tri-final .hero-final .lead{max-width:540px;margin:26px 0 0;color:#24416f;font-size:clamp(19px,1.6vw,23px);line-height:1.65}
 .tri-final .hero-final .actions{justify-content:flex-start;margin-top:32px;gap:16px}
 .tri-final .hero-final .button{min-height:54px;padding:14px 28px;font-size:16px;font-weight:750;border-radius:999px;background:linear-gradient(180deg,#f3d68a,#e8bd62);color:#173f86;border:1px solid #d9b86f;box-shadow:0 10px 24px rgba(169,111,22,.22)}
@@ -49,11 +52,11 @@ body.tri-page .topbar nav .private-link{color:#9a6411!important;border:1px solid
 @media(max-width:820px){
  body.tri-page .topbar{min-height:60px;padding:6px 16px}body.tri-page .brand{font-size:23px}body.tri-page .brand-logo{width:42px;height:42px}
  .tri-final .hero-final{align-items:flex-start;min-height:min(720px,calc(100svh - 60px));padding:34px 20px 56px}
- .tri-final .hero-final::before{opacity:.3}
+ .tri-final .hero-final::before{background-position:18% 42%;background-size:cover;opacity:.72}
  /* Mobile: copy on pearl above, whole scene contained along the bottom,
     so text never covers TRI face and nothing overflows sideways. */
- .tri-final .hero-final-art{inset:auto 0 0 0;width:100%;height:46%;object-fit:contain;object-position:center bottom}
- .tri-final .hero-final-shade{background:linear-gradient(180deg,rgba(255,253,248,.9) 0%,rgba(255,250,238,.55) 40%,rgba(255,250,238,0) 62%)}
+ .tri-final .hero-final-art{inset:auto 0 0 0;width:100%;height:46%;object-fit:contain;object-position:center bottom;-webkit-mask-image:none;mask-image:none}
+ .tri-final .hero-final-shade{background:linear-gradient(180deg,rgba(255,253,248,.82) 0%,rgba(255,250,238,.48) 38%,rgba(255,250,238,.08) 58%,rgba(255,250,238,0) 68%)}
  .tri-final .hero-final-copy{width:min(430px,88vw)}
  .tri-final .hero-final h1{font-size:clamp(84px,24vw,120px)}
  .tri-final .hero-final .motto{font-size:clamp(20px,6vw,28px);white-space:nowrap}

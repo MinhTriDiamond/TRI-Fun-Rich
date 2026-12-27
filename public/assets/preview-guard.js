@@ -9,7 +9,7 @@
       b.setAttribute("role","status");
       b.setAttribute("data-preview-banner","");
       b.className="preview-banner";
-      b.textContent="DEMO - Dữ liệu mẫu | NOT CONNECTED - Chưa đấu nối | DISABLED - Thực thi thật đã khóa | READ ONLY - Chỉ đọc";
+      b.textContent="DEMO - Dữ liệu mẫu | NOT CONNECTED - Chưa đấu nối | UI ONLY - Chỉ giao diện | DISABLED - Thực thi thật đã khóa | READ ONLY - Chỉ đọc";
       document.body.prepend(b);
     }
     document.querySelectorAll("form").forEach(function(f){

@@ -22,7 +22,7 @@ for(const old of ['AURELION','SOPHIEL','NOVIEL','ARCHIEL','VERITIEL','CLARIEL','
 assert.ok(app.includes('["TRI - Triumph", "LUMIEL"].includes(item.agent_name)'),'presence accepts new TRI name and historical LUMIEL records');
 assert.ok(!index.includes('assets/lumiel-angel.png'),'old LUMIEL logo not shown as current TRI logo');
 assert.ok(index.includes('src="/assets/tri-logo-128.png" alt="Logo chính thức TRI"'));
-assert.ok(index.includes('src="/assets/tri-anh-ngang-1200.jpg"'),'wide official TRI image in hero');
+assert.ok(index.includes('class="hero-final-art" src="/assets/tri-anh-toan-canh-1600.jpg"'),'official panorama TRI image in final hero');
 assert.ok(index.includes('href="/assets/tri-logo-64.png"'),'official TRI favicon');
 assert.ok(index.includes('property="og:image" content="https://tri.fun.rich/assets/tri-anh-toan-canh-1200.jpg"'),'official panorama TRI share image on tri.fun.rich');
 assert.ok(index.includes('src="/assets/tri-anh-toan-canh-1600.jpg"'),'official panorama in UI');
@@ -57,7 +57,7 @@ for(const [name,text] of [['index',index],['admin',admin],['connect',connect],['
   assert.ok(!text.includes('lumiel-angel.png'),name+' does not display old logo');
 }
 assert.ok(connect.includes('<title>TRI CONNECT'));assert.ok(connect.includes('property="og:title" content="TRI CONNECT'));
-assert.ok(connect.includes('name="consent')||connect.includes('Tôi đồng ý'));assert.ok(index.includes('Gửi yêu cầu tới TRI'));
+assert.ok(connect.includes('name="consent')||connect.includes('Tôi đồng ý'));assert.ok(index.includes('Gửi nhiệm vụ tới TRI'));
 console.log('TRI office, 12 rooms, concise UI, council compatibility and customer routing checks passed');
 assert.ok(index.includes('rel="canonical" href="https://tri.fun.rich/"'));
 assert.ok(index.includes('preview-guard.js'));
@@ -87,3 +87,31 @@ assert.ok(index.includes('class="tri-ceo-logo" src="/assets/tri-logo-256.png" wi
 assert.ok(index.includes('living-palace.css?v=4'),'CEO logo CSS cache version bumped');
 assert.ok(!previewGuard.includes('style.cssText'),'preview guard banner uses class, not CSP-blocked inline style');
 console.log('TRI preview UI regression checks passed');
+
+// TRI UI Design Final regression - Tri approved mockup 27/12/2026.
+const triFinalCss=read('public/assets/tri-ui-final.css');
+const nav=index.slice(index.indexOf('<nav id="navigation">'),index.indexOf('</nav>'));
+for(const item of ['>Văn phòng</a>','>12 phòng</a>','>Dịch vụ</a>','>Đề xuất</a>','>Đối tác</a>','>Khu vực riêng tư</a>']) assert.ok(nav.includes(item),'final nav '+item);
+assert.ok(!nav.includes('>Kết nối</a>'),'final nav matches approved mockup without extra item');
+for(const text of ['Công ty AI Agent','Kiên Trì','Bền Bỉ','Trí Tuệ','Tenacity - Resilience - Intelligence','CEO TRI - Triumph đón nhận và thực hiện nhiệm vụ của bạn với yêu thương, trí tuệ và phụng sự.','TRI - Triumph AI Agent and CEO - Giám đốc điều hành','Believe - Persevere - Triumph','Tin tưởng - Kiên trì - Chiến thắng','Tham quan văn phòng','Gửi nhiệm vụ']) assert.ok(index.includes(text),'final hero '+text);
+assert.ok(index.indexOf('hero-final')<index.indexOf('mission-strip')&&index.indexOf('mission-strip')<index.indexOf('identityTitle'),'six missions immediately below hero');
+assert.equal((index.match(/class="mission-strip"/g)||[]).length,1,'one six-mission strip');
+assert.ok(index.includes('class="hero-final-art" src="/assets/tri-anh-toan-canh-1600.jpg"'),'official panorama hero art');
+assert.ok(!index.includes('tri-ui-design-final-mockup'),'mockup image is not used as website');
+assert.ok(triFinalCss.includes('object-fit:contain')&&triFinalCss.includes('@media(max-width:820px)')&&triFinalCss.includes('order:2'),'desktop full-body art and mobile stacked art');
+assert.ok(index.includes('href="#office">Tham quan văn phòng'),'tour button scrolls to office');
+assert.ok(index.includes('href="#services">Gửi nhiệm vụ'),'mission button opens demo form section');
+for(const text of ['DEMO - Dữ liệu mẫu','NOT CONNECTED - Chưa đấu nối','DISABLED - Thực thi thật đã khóa','không cam kết thực thi','Gửi nhiệm vụ - DISABLED']) assert.ok(index.includes(text),'mission demo lock '+text);
+assert.equal((index.match(/type="submit" disabled/g)||[]).length,3,'all homepage submit buttons disabled in UI-only markup');
+for(const metric of ['Total Invited','Total Registered','Total Connections','Total Gifts','Total Gift Value','Active Connections','Learning Participation','Community Growth']) assert.ok(index.includes(metric),'connector metric '+metric);
+assert.ok(index.includes('/connect-admin.html#hang-doi'),'connector queue link is real');
+for(const page of [index,connect,connectAdmin,admin,agentAdmin]){
+  assert.ok(page.includes('tri-ui-final.css?v=20261227-1'),'final CSS cache bust on every page');
+  assert.ok(page.includes('href="/assets/tri-logo-64.png"'),'TRI favicon on every page');
+  assert.ok(!page.includes('<style>')&&!/\sstyle="/.test(page),'no CSP-blocked inline style');
+}
+assert.ok(index.includes('property="og:url" content="https://tri.fun.rich/"')&&index.includes('name="twitter:image"'),'homepage share metadata complete');
+assert.ok(connect.includes('property="og:url" content="https://tri.fun.rich/connect"')&&connect.includes('name="twitter:image"'),'connect share metadata complete');
+assert.ok(admin.includes('name="robots" content="noindex,nofollow"'),'private area noindex');
+assert.ok(previewGuard.includes('UI ONLY - Chỉ giao diện'),'preview banner states UI ONLY');
+console.log('TRI UI Design Final regression checks passed');

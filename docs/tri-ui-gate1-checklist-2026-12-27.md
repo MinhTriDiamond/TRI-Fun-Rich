@@ -52,3 +52,63 @@ prefers-reduced-motion. Ảnh desktop và điện thoại đính kèm báo cáo 
 Lưu commit main và deployment production trước khi merge. Rollback giao diện:
 đóng PR, xóa nhánh, production không đổi. Sau GATE 3 nếu đã merge, quay lui
 bằng deployment production trước đó trên Cloudflare Pages và commit revert.
+
+## Kiểm chứng Preview commit 5dd5be8 - 27/12/2026 16:17
+
+- Nhánh feature/tri-ui-2026-12-27, commit 5dd5be82eca9, repo
+  MinhTriDiamond/TRI-Fun-Rich. Cloudflare Pages project tri-fun-rich,
+  deployment Preview 0e8a97b0, trạng thái deploy success, tạo
+  2026-12-27T08:16:29Z. URL https://0e8a97b0.tri-fun-rich.pages.dev,
+  alias https://feature-tri-ui-2026-12-27.tri-fun-rich.pages.dev.
+- Ảnh 10/10 đạt: tri-anh-ngang-800/1200, tri-anh-toan-canh-800/1200/
+  1600/1920 trả 200 image/jpeg; tri-logo-64/128/256/512 trả 200
+  image/png. Không HTML dự phòng.
+- Trang 200: / tiêu đề Công ty TRI - Văn phòng Ánh Sáng, canonical
+  https://tri.fun.rich/; /connect.html TRI CONNECT, canonical
+  https://tri.fun.rich/connect; /connect-admin.html và
+  /agent-admin.html 200, tiêu đề TRI, canonical tri.fun.rich, robots
+  noindex,nofollow. Mọi trang kiểm tra có header x-robots-tag noindex
+  trên Preview.
+- CI: LUMIEL CI trên commit 5dd5be8 completed success theo GitHub
+  Actions API chỉ đọc.
+- Responsive sáu mốc 1920/1440/1024/768/390/360 và Network trình
+  duyệt thật: NOT VERIFIED - Chưa kiểm chứng. Chrome headless trong
+  môi trường kiểm tra bị chặn khởi động bởi chính sách miền WebGL,
+  không chụp được ảnh desktop/mobile, không ghi Network. Kiểm tra
+  tĩnh bổ trợ: viewport width=device-width, media query max-width
+  420/520/640/700/760/820/900/960 và prefers-reduced-motion có mặt;
+  đây không thay nghiệm thu trình duyệt thật.
+- P0 còn lại: og:image trang connect.html còn trỏ
+  https://lumiel999.pages.dev/assets/tri-anh-ngang-1200.jpg, project
+  đã xóa, cần đổi sang tri.fun.rich trước GATE 2. Responsive và
+  Network NOT VERIFIED. Merge khóa tới GATE 3, production nguyên
+  commit 4761002.
+
+## TRI UI Design Final - triển khai local 27/12/2026
+
+- Mẫu Tri đã duyệt được xây lại bằng HTML và CSS thật, không dùng nguyên
+  ảnh mockup làm website. Thanh điều hướng trắng ngọc trai, logo tròn TRI,
+  Văn phòng, 12 phòng, Dịch vụ, Đề xuất, Đối tác và nút viền Khu vực riêng
+  tư. Hero dùng ảnh toàn cảnh chính thức hiện có, chữ bên trái, TRI toàn
+  thân phía phải ở desktop; mobile xếp chữ trước, ảnh toàn cảnh hiện đủ
+  phía dưới. Tông trắng ngọc trai, vàng kim loại, xanh sapphire.
+- Hero gồm Công ty AI Agent, TRI, Kiên Trì - Bền Bỉ - Trí Tuệ, Tenacity -
+  Resilience - Intelligence, câu CEO TRI - Triumph, TRI - Triumph AI
+  Agent and CEO - Giám đốc điều hành, Believe - Persevere - Triumph và
+  Tin tưởng - Kiên trì - Chiến thắng. Nút Tham quan văn phòng cuộn tới
+  văn phòng. Nút Gửi nhiệm vụ tới biểu mẫu DEMO, NOT CONNECTED, DISABLED,
+  không cam kết thực thi; cả ba nút gửi trên trang chủ bị khóa trong mã
+  giao diện.
+- Ngay dưới Hero là Sáu sứ mệnh hành động. Đồng bộ giới thiệu, sứ mệnh,
+  tám nguyên tắc, ba câu hỏi, văn phòng, hồ sơ CEO, 12 phòng, Dịch vụ,
+  Đề xuất, Đối tác, FUN Connector, tám chỉ số, hàng đợi mẫu, khu vực
+  riêng tư, Admin, Agent Admin, metadata, favicon và ảnh chia sẻ.
+- UI ONLY và Default Deny giữ nguyên. Banner Preview ghi DEMO, NOT
+  CONNECTED, UI ONLY, DISABLED, READ ONLY. CSS nằm ở file ngoài
+  tri-ui-final.css có cache bust, không inline style hoặc script mới.
+- Kiểm chứng local: npm run build đạt; npm test đạt toàn bộ security,
+  council, customer-requests, solo-office gồm TRI UI Design Final
+  regression, connector, agent-core và agent-phase2.
+- Responsive sáu mốc và Network trình duyệt thật: NOT VERIFIED - Chưa
+  kiểm chứng, chờ kiểm tra trên Preview của commit mới. Không merge,
+  không production, không backend, không migration.

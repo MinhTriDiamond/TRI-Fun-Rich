@@ -59,3 +59,7 @@ for(const [name,text] of [['index',index],['admin',admin],['connect',connect],['
 assert.ok(connect.includes('<title>TRI CONNECT'));assert.ok(connect.includes('property="og:title" content="TRI CONNECT'));
 assert.ok(connect.includes('name="consent')||connect.includes('Tôi đồng ý'));assert.ok(index.includes('Gửi yêu cầu tới TRI'));
 console.log('TRI office, 12 rooms, concise UI, council compatibility and customer routing checks passed');
+assert.ok(index.includes('rel="canonical" href="https://tri.fun.rich/"'));
+assert.ok(index.includes('preview-guard.js'));
+assert.ok(connectAdmin.includes('NOT CONNECTED - Chưa đấu nối'));
+assert.ok(agentAdmin.includes('UI Only'));

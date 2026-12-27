@@ -32,6 +32,7 @@
   .note{color:#333;font-size:.92rem}
 .agent-logo{width:112px;height:112px;object-fit:contain}
 </style>
+<link rel="canonical" href="https://tri.fun.rich/agent-admin">
 </head>
 <body>
 <div class="banner">MẪU - Trang quản trị cách ly. Toàn bộ số liệu là dữ liệu mẫu, không ghi production, không gọi API thật, nút bấm không thực thi việc thật.</div>
@@ -101,6 +102,12 @@
     </div>
     <p class="note">Khi dừng một phạm vi, kiểm toán, đối soát giao dịch treo, rút đồng ý và bảo vệ dữ liệu vẫn tiếp tục. Trang mẫu không ghi production.</p>
   </section>
+<section><h2>Trạng thái đấu nối</h2><table><tr><th>Hạng mục</th><th>Trạng thái</th></tr>
+<tr><td>AI runtime - Bộ não AI</td><td>UI Only - Chỉ giao diện, NOT CONNECTED - Chưa đấu nối</td></tr>
+<tr><td>Database - Cơ sở dữ liệu</td><td>NOT CONNECTED - Chưa đấu nối</td></tr>
+<tr><td>Connector thực thi, gửi ngoài, quà, tài chính</td><td>DISABLED - Đã khóa</td></tr>
+<tr><td>Phân quyền</td><td>READ ONLY - Chỉ đọc mẫu</td></tr></table></section>
 </main>
+<script src="/assets/preview-guard.js"></script>
 </body>
 </html>

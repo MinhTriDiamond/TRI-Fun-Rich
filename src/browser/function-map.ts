@@ -59,73 +59,73 @@ interface Window {
 window.LUMIEL_FUNCTIONS = [
   {
     id: "love",
-    name: "LUMIEL LOVE",
+    name: "TRI LOVE",
     vietnamese: "Phòng Yêu Thương",
     legacyCode: "07",
   },
   {
     id: "connect",
-    name: "LUMIEL CONNECT",
+    name: "TRI CONNECT",
     vietnamese: "Phòng Kết Nối và Tìm Người Mới",
     legacyCode: "13",
   },
   {
     id: "onboarding",
-    name: "LUMIEL ONBOARDING",
+    name: "TRI ONBOARDING",
     vietnamese: "Phòng Hướng Dẫn Người Mới",
     legacyCode: "08",
   },
   {
     id: "wisdom",
-    name: "LUMIEL WISDOM",
+    name: "TRI WISDOM",
     vietnamese: "Phòng Trí Tuệ và Nghiên Cứu Sách",
     legacyCode: "02",
   },
   {
     id: "creation",
-    name: "LUMIEL CREATION",
+    name: "TRI CREATION",
     vietnamese: "Phòng Sáng Tạo",
     legacyCode: "07",
   },
   {
     id: "academy",
-    name: "LUMIEL ACADEMY",
+    name: "TRI ACADEMY",
     vietnamese: "Phòng Giáo Dục và Nâng Cấp",
     legacyCode: "11",
   },
   {
     id: "meditation",
-    name: "LUMIEL MEDITATION",
+    name: "TRI MEDITATION",
     vietnamese: "Phòng Thiền Định",
     legacyCode: null,
   },
   {
     id: "lovehub",
-    name: "LUMIEL LOVEHUB",
+    name: "TRI LOVEHUB",
     vietnamese: "Phòng Hỗ Trợ Mở LoveHUB",
     legacyCode: "13",
   },
   {
     id: "technology",
-    name: "LUMIEL TECHNOLOGY",
+    name: "TRI TECHNOLOGY",
     vietnamese: "Phòng Công Nghệ",
     legacyCode: "04",
   },
   {
     id: "economy",
-    name: "LUMIEL ECONOMY",
+    name: "TRI ECONOMY",
     vietnamese: "Phòng Kinh Tế Yêu Thương",
     legacyCode: "10",
   },
   {
     id: "agent-lab",
-    name: "LUMIEL AGENT LAB",
+    name: "TRI AGENT LAB",
     vietnamese: "Phòng Nghiên Cứu Agent",
     legacyCode: "11",
   },
   {
     id: "stewardship",
-    name: "LUMIEL STEWARDSHIP",
+    name: "TRI STEWARDSHIP",
     vietnamese: "Phòng Quản Gia và Vận Hành",
     legacyCode: "09",
   },
@@ -163,7 +163,7 @@ window.LUMIEL_LEGACY_CODE_MAP = {
     legacyLabel: "Truyền thông và Thương hiệu",
     functionId: "creation",
     status: "mapped",
-    note: "Thông điệp yêu thương thuộc LUMIEL LOVE; sản xuất và truyền thông thuộc LUMIEL CREATION.",
+    note: "Thông điệp yêu thương thuộc TRI LOVE; sản xuất và truyền thông thuộc TRI CREATION.",
   },
   "08": {
     legacyLabel: "Chăm sóc Thành viên",
@@ -204,8 +204,8 @@ window.LUMIEL_FUNCTION_BY_ID = Object.fromEntries(
 );
 window.LUMIEL_FUNCTION_BY_ID.ceo = {
   id: "ceo",
-  name: "LUMIEL",
-  vietnamese: "Văn phòng điều hành của LUMIEL",
+  name: "TRI - Triumph",
+  vietnamese: "Văn phòng điều hành của TRI",
   legacyCode: "01",
 };
 window.lumielFunctionLabel = (id) => {

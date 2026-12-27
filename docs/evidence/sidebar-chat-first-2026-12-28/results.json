@@ -1,0 +1,226 @@
+{
+  "panels": [
+    {
+      "key": "tasks",
+      "visible": true,
+      "title": "Nhiệm vụ",
+      "textLength": 353,
+      "visiblePanels": 1,
+      "focusClose": true,
+      "state": "giu-nguyen",
+      "overflowX": false,
+      "closed": {
+        "visiblePanels": 0,
+        "active": "chat",
+        "state": "giu-nguyen"
+      }
+    },
+    {
+      "key": "templates",
+      "visible": true,
+      "title": "Thư viện mẫu",
+      "textLength": 209,
+      "visiblePanels": 1,
+      "focusClose": true,
+      "state": "giu-nguyen",
+      "overflowX": false,
+      "closed": {
+        "visiblePanels": 0,
+        "active": "chat",
+        "state": "giu-nguyen"
+      }
+    },
+    {
+      "key": "workspace",
+      "visible": true,
+      "title": "Không gian làm việc",
+      "textLength": 1785,
+      "visiblePanels": 1,
+      "focusClose": true,
+      "state": "giu-nguyen",
+      "overflowX": false,
+      "closed": {
+        "visiblePanels": 0,
+        "active": "chat",
+        "state": "giu-nguyen"
+      }
+    },
+    {
+      "key": "missions",
+      "visible": true,
+      "title": "Sáu sứ mệnh",
+      "textLength": 1134,
+      "visiblePanels": 1,
+      "focusClose": true,
+      "state": "giu-nguyen",
+      "overflowX": false,
+      "closed": {
+        "visiblePanels": 0,
+        "active": "chat",
+        "state": "giu-nguyen"
+      }
+    },
+    {
+      "key": "office",
+      "visible": true,
+      "title": "Văn phòng TRI",
+      "textLength": 816,
+      "visiblePanels": 1,
+      "focusClose": true,
+      "state": "giu-nguyen",
+      "overflowX": false,
+      "closed": {
+        "visiblePanels": 0,
+        "active": "chat",
+        "state": "giu-nguyen"
+      }
+    },
+    {
+      "key": "rooms",
+      "visible": true,
+      "title": "12 phòng",
+      "textLength": 7463,
+      "visiblePanels": 1,
+      "focusClose": true,
+      "state": "giu-nguyen",
+      "overflowX": false,
+      "closed": {
+        "visiblePanels": 0,
+        "active": "chat",
+        "state": "giu-nguyen"
+      }
+    },
+    {
+      "key": "services",
+      "visible": true,
+      "title": "Dịch vụ",
+      "textLength": 1595,
+      "visiblePanels": 1,
+      "focusClose": true,
+      "state": "giu-nguyen",
+      "overflowX": false,
+      "closed": {
+        "visiblePanels": 0,
+        "active": "chat",
+        "state": "giu-nguyen"
+      }
+    },
+    {
+      "key": "connector",
+      "visible": true,
+      "title": "FUN Connector",
+      "textLength": 636,
+      "visiblePanels": 1,
+      "focusClose": true,
+      "state": "giu-nguyen",
+      "overflowX": false,
+      "closed": {
+        "visiblePanels": 0,
+        "active": "chat",
+        "state": "giu-nguyen"
+      }
+    },
+    {
+      "key": "partners",
+      "visible": true,
+      "title": "Đối tác",
+      "textLength": 432,
+      "visiblePanels": 1,
+      "focusClose": true,
+      "state": "giu-nguyen",
+      "overflowX": false,
+      "closed": {
+        "visiblePanels": 0,
+        "active": "chat",
+        "state": "giu-nguyen"
+      }
+    },
+    {
+      "key": "private",
+      "visible": true,
+      "title": "Khu vực riêng tư",
+      "textLength": 406,
+      "visiblePanels": 1,
+      "focusClose": true,
+      "state": "giu-nguyen",
+      "overflowX": false,
+      "closed": {
+        "visiblePanels": 0,
+        "active": "chat",
+        "state": "giu-nguyen"
+      }
+    }
+  ],
+  "responsive": [
+    {
+      "width": 1920,
+      "scrollW": 1920,
+      "innerW": 1920,
+      "scrollH": 985,
+      "innerH": 985,
+      "visiblePanels": 0,
+      "chatVisible": true,
+      "sidebarItems": 11
+    },
+    {
+      "width": 1440,
+      "scrollW": 1440,
+      "innerW": 1440,
+      "scrollH": 985,
+      "innerH": 985,
+      "visiblePanels": 0,
+      "chatVisible": true,
+      "sidebarItems": 11
+    },
+    {
+      "width": 1024,
+      "scrollW": 1024,
+      "innerW": 1024,
+      "scrollH": 985,
+      "innerH": 985,
+      "visiblePanels": 0,
+      "chatVisible": true,
+      "sidebarItems": 11
+    },
+    {
+      "width": 768,
+      "scrollW": 768,
+      "innerW": 768,
+      "scrollH": 844,
+      "innerH": 844,
+      "visiblePanels": 0,
+      "chatVisible": true,
+      "sidebarItems": 11
+    },
+    {
+      "width": 390,
+      "scrollW": 390,
+      "innerW": 390,
+      "scrollH": 844,
+      "innerH": 844,
+      "visiblePanels": 0,
+      "chatVisible": true,
+      "sidebarItems": 11
+    },
+    {
+      "width": 360,
+      "scrollW": 360,
+      "innerW": 360,
+      "scrollH": 844,
+      "innerH": 844,
+      "visiblePanels": 0,
+      "chatVisible": true,
+      "sidebarItems": 11
+    }
+  ],
+  "errors": [],
+  "mobilePanel": {
+    "x": 0,
+    "y": 0,
+    "width": 390,
+    "height": 844,
+    "innerW": 390,
+    "innerH": 844,
+    "overflowX": false
+  }
+}

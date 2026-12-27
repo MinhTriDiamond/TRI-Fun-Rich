@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>TRI CONNECT - Quản trị Preview mẫu</title>
+<meta name="description" content="Khu quản trị Preview cách ly của TRI CONNECT với dữ liệu mẫu, chỉ số kết nối, pipeline, hàng đợi duyệt, ngân sách và nhật ký kiểm toán.">
+<link rel="icon" type="image/png" sizes="64x64" href="/assets/tri-logo-64.png">
+<link rel="stylesheet" href="/assets/style.css">
+<link rel="stylesheet" href="/assets/connector.css">
+<link rel="stylesheet" href="/assets/tri-ui-final.css?v=20261228-sidebar2">
+<link rel="canonical" href="https://tri.fun.rich/connect-admin">
+</head>
+<body class="tri-page">
+<div class="sample-banner">MẪU - Preview cách ly Phase 1. Toàn bộ số liệu trên trang này là dữ liệu mẫu, không phải người thật, không ghi dữ liệu production, không gửi lời mời và không trao quà thật.</div>
+<header class="topbar">
+  <a class="brand" href="/"><img class="brand-logo" src="/assets/tri-logo-128.png" alt="Logo chính thức TRI"><span>TRI</span></a>
+  <nav aria-label="Điều hướng quản trị mẫu">
+    <a href="/connect.html">Trang CONNECT công khai</a><a href="#chi-so">Chỉ số</a><a href="#pipeline">Pipeline</a>
+    <a href="#hang-doi">Hàng đợi duyệt</a><a href="#ngan-sach">Ngân sách</a><a href="#bao-cao">Báo cáo</a>
+  </nav>
+</header>
+<main>
+  <section class="hero connector-hero">
+    <p class="eyebrow">TRI CONNECT - Quản trị Preview</p>
+    <h1>Bảng điều hành <span>kết nối</span></h1>
+    <p class="lead">Theo dõi mời, đăng ký, Connection, quà chào mừng, học tập và tăng trưởng cộng đồng bằng dữ liệu mẫu cách ly, sẵn sàng cho pilot có con người phê duyệt khi Tri quyết định.</p>
+    <p><span class="sample-tag">DỮ LIỆU MẪU</span> <span class="sample-tag">NOT CONNECTED - Chưa đấu nối</span> <span class="sample-tag">DISABLED - Thực thi thật đã khóa</span> <span class="sample-tag">READ ONLY - Chỉ đọc</span></p>
+  </section>
+
+  <section id="chi-so" class="section">
+    <p class="eyebrow">Tám chỉ số bắt buộc - số mẫu</p><h2>Chỉ số kết nối</h2>
+    <p class="note">Giá trị thật hiện tại: - Chưa có nguồn dữ liệu. Các số dưới đây là DEMO minh họa định nghĩa, không phải số đo thật và không thay dấu gạch ngang của giá trị chưa đo.</p>
+    <div class="metric-grid">
+      <article class="metric"><span class="sample-tag">DEMO - Dữ liệu mẫu</span><div class="value">20</div><div class="name">Total Invited - Tổng số người được mời</div><p class="def">Số người duy nhất đã được gửi lời mời hợp lệ qua nguồn tiếp cận được phép, chống đếm trùng theo người và chiến dịch. Lời mời không đồng nghĩa đã đồng ý hay đã thành Connection.</p></article>
+      <article class="metric"><span class="sample-tag">DEMO - Dữ liệu mẫu</span><div class="value">14</div><div class="name">Total Registered - Tổng số đăng ký</div><p class="def">Số tài khoản Fun.Rich mới duy nhất được FUN xác nhận, có TRI Acquisition Attribution hợp lệ. Không tự xác nhận chỉ từ email hoặc dữ liệu người dùng nhập.</p></article>
+      <article class="metric"><span class="sample-tag">DEMO - Dữ liệu mẫu</span><div class="value">11</div><div class="name">Total Connections - Tổng số Connections</div><p class="def">Connection hợp lệ hiện tại: tài khoản đã xác minh và chủ động đồng ý quan hệ hỗ trợ với TRI.<br><span class="sample-tag">Lũy kế lịch sử mẫu: 12</span> Thông tin bổ trợ dưới KPI, gồm 1 Connection đã chấm dứt không tính vào số hiện tại và không thành KPI thứ chín.</p></article>
+      <article class="metric"><span class="sample-tag">DEMO - Dữ liệu mẫu</span><div class="value">9</div><div class="name">Total Gifts - Tổng số quà</div><p class="def">Số lượt quà đã được duyệt, chuyển thành công, có bằng chứng và đối soát đầy đủ. Đề xuất, chờ duyệt, đã duyệt chưa chuyển, đang chờ, từ chối, thất bại hoặc chưa đối soát không tính.</p></article>
+      <article class="metric"><span class="sample-tag">DEMO - Dữ liệu mẫu</span><div class="value">2.700.000 VNĐ</div><div class="name">Total Gift Value - Tổng giá trị quà</div><p class="def">Tổng giá trị thực tế đã trao thành công sau điều chỉnh đối soát, VNĐ nguyên. Không tính đề xuất chưa duyệt, chưa chuyển hoặc chưa đối soát. Quy đổi tham khảo mẫu khoảng 108 USD theo tỷ giá mẫu 25.000 VNĐ/USD, không dùng để quyết toán.</p></article>
+      <article class="metric"><span class="sample-tag">DEMO - Dữ liệu mẫu</span><div class="value">8</div><div class="name">Active Connections - Connections đang hoạt động</div><p class="def">Số Connection hợp lệ, chưa rút đồng ý, có ít nhất một hoạt động đủ điều kiện được nguồn thẩm quyền xác nhận trong 30 ngày gần nhất.</p></article>
+      <article class="metric"><span class="sample-tag">DEMO - Dữ liệu mẫu</span><div class="value">7</div><div class="name">Learning Participation - Tham gia học tập</div><p class="def">Số Connection duy nhất có ít nhất một hoạt động học tập đủ điều kiện được nguồn có thẩm quyền xác nhận trong kỳ báo cáo.</p></article>
+      <article class="metric"><span class="sample-tag">DEMO - Dữ liệu mẫu</span><div class="value">+10</div><div class="name">Community Growth - Tăng trưởng cộng đồng</div><p class="def">Số Connection mới trừ số Connection chấm dứt trong kỳ báo cáo. Retained 7D/30D là chỉ số đo lường riêng, không phải trạng thái vĩnh viễn.</p></article>
+    </div>
+    <p class="note">Quản trị chỉ số mẫu: định nghĩa phiên bản metrics-v1-draft, nguồn là sự kiện nghiệp vụ đã xác thực, khóa chống đếm trùng theo FUN User ID, chiến dịch, đợt và sự kiện, sự kiện gốc lưu UTC, báo cáo và hiển thị theo Asia/Kuala_Lumpur, kỳ báo cáo ghi rõ ngày bắt đầu và kết thúc, sự kiện đến muộn được tái tính theo thời điểm xảy ra và thời điểm ghi nhận. connector_daily_metrics là bảng tổng hợp tái tạo được, không sửa tay số tổng và không phải nguồn gốc duy nhất.</p>
+    <p class="note">Chỉ số quản trị bổ sung mẫu: mời thành đăng ký 70%, đăng ký thành Connection 79%, Connection thành học tập 64%, chi phí quà mỗi Connection đã xác minh khoảng 245.455 VNĐ, chi phí quà mỗi người học tập khoảng 385.714 VNĐ, từ chối nhận tin 1, khiếu nại 0, quà bị từ chối 1, trùng lặp bị chặn 2. Không chấm điểm đức tin, phẩm chất tinh thần hay giá trị con người.</p>
+  </section>
+
+  <section id="tieu-chi" class="section">
+    <p class="eyebrow">Đại sứ được giao nhiệm vụ đặc biệt - mẫu</p>
+    <h2>Tìm kiếm người phù hợp, tặng quà</h2>
+    <p class="lead">TRI CONNECT điều phối nhiệm vụ cốt lõi: tìm kiếm người phù hợp và tặng quà năm mới 100.000 đến 1.000.000 VNĐ theo quy trình giới thiệu không áp lực, tự đăng ký Fun.Rich, xác minh, đề xuất mức trong ngân sách, phê duyệt trước khi chuyển, ghi nhận mã giao dịch và cập nhật dashboard. Preview dùng dữ liệu mẫu. GATE 3 của vòng giao diện, nếu được Tri duyệt, chỉ cho phép merge và deploy giao diện UI ONLY; không cấp quyền tiếp cận người thật, gửi tin, tặng quà hay chi tiền. Nghiệp vụ thật cần phê duyệt backend và vận hành riêng.</p>
+    <div class="queue-grid">
+      <article class="queue"><h3>Tiêu chí phù hợp</h3><ul>
+        <li>Khó khăn cần sẻ chia.</li>
+        <li>Ham học hỏi, mong phát triển bản thân.</li>
+        <li>Yêu công nghệ và AI.</li>
+        <li>Mong cuộc sống hạnh phúc, yêu thương, thịnh vượng.</li>
+        <li>Thiện chí học tập, kết nối và đón nhận cơ hội.</li>
+      </ul><p class="note">Không phân biệt quốc gia, tôn giáo hay hoàn cảnh.</p></article>
+      <article class="queue"><h3>Nguồn tiếp cận được phép</h3><ul>
+        <li>Người công khai bày tỏ quan tâm tới FUN, học tập, công nghệ hoặc cộng đồng.</li>
+        <li>Người được giới thiệu với sự đồng ý của họ.</li>
+        <li>Người đã đồng ý nhận thông tin chương trình.</li><li>Pilot đầu chỉ người trưởng thành chủ động đăng ký hoặc đã đồng ý nhận thông tin; chưa tự động tìm kiếm và gửi lời mời hàng loạt ra bên ngoài.</li><li>Nguồn hợp lệ gồm biểu mẫu tự nguyện, người chủ động liên hệ, sự kiện cộng đồng được phép, giới thiệu có đồng ý, bài đăng công khai có lời mời kết nối phù hợp ngữ cảnh và quy định nền tảng.</li>
+      </ul><p class="note">Không suy đoán thông tin riêng tư, đức tin hay tài chính. Không spam, không mua dữ liệu, không cào dữ liệu cá nhân, không gửi lạnh hàng loạt.</p></article>
+      <article class="queue"><h3>Service Priority - Ưu tiên phục vụ mẫu</h3><ul>
+        <li>MAU-P01 - quan tâm học tập, đã đồng ý nhận tin - ưu tiên xem xét mẫu</li>
+        <li>MAU-P02 - được giới thiệu có đồng ý, yêu công nghệ - chờ bổ sung nguyện vọng mẫu</li>
+        <li>MAU-P03 - hỏi về LoveHub, thiện chí kết nối - chờ xác nhận đồng ý mẫu</li>
+      </ul><p class="note">Service Priority chỉ sắp xếp hàng đợi theo nhu cầu tự nguyện chia sẻ, mức phù hợp chương trình và khả năng hỗ trợ thực tế, để con người xét duyệt. Không dùng Lead Value hay Conversion Potential, không chấm giá trị con người, không ưu tiên người giàu, nhiều người theo dõi hay khả năng lợi nhuận, không dùng tín ngưỡng làm điều kiện, không tự loại trừ.</p></article>
+    </div>
+  </section>
+
+  <section id="pipeline" class="section">
+    <p class="eyebrow">Sáu vòng đời độc lập - mẫu</p><h2>State Machines - Máy trạng thái nghiệp vụ</h2>
+    <p class="note">Không dùng một chuỗi trạng thái tuyến tính duy nhất. Một người có thể là Connection Active mà không nhận quà, hoặc đã nhận quà rồi rút đồng ý kết nối mà lịch sử tài chính vẫn được bảo toàn. Gift Delivered chỉ xác lập khi Payment Settled, có bằng chứng giao dịch và đối soát hoàn tất. Retained 7D/30D là đo lường theo thời gian.</p>
+    <div class="queue-grid">
+      <article class="queue"><h3>01 Outreach Lifecycle - Tiếp cận</h3><p>Prospect → Invited → Interested</p><p class="note">Ngoại lệ: Declined, Suppressed. Mẫu: Prospect 24, Invited 20, Interested 18.</p></article>
+      <article class="queue"><h3>02 Consent Lifecycle - Đồng ý</h3><p>Pending → Granted → Revoked</p><p class="note">Ngoại lệ: Expired, Withdrawn. Chưa Granted thì không tính Total Connections; Revoked chặn tiếp cận tiếp theo.</p></article>
+      <article class="queue"><h3>03 Identity Lifecycle - Danh tính</h3><p>Registered → Review → Verified</p><p class="note">Ngoại lệ: Ineligible, Duplicate Review. Trùng ví, IP hoặc thiết bị chỉ đưa vào review, không tự kết luận gian lận hay loại trừ.</p></article>
+      <article class="queue"><h3>04 Gift Lifecycle - Quà</h3><p>Proposed → Pending → Approved</p><p class="note">Ngoại lệ: Rejected, Expired, Cancelled. Mẫu quà chờ duyệt 3, đã duyệt 9, bị từ chối 1.</p></article>
+      <article class="queue"><h3>05 Payment Lifecycle - Thanh toán</h3><p>Pending → Submitted → Settled</p><p class="note">Ngoại lệ: Unknown, Failed, Reversed. Timeout chưa rõ kết quả không tự gửi lại; chỉ Failed đã xác minh mới release hoặc retry theo quy trình.</p></article>
+      <article class="queue"><h3>06 Connection Lifecycle - Kết nối</h3><p>Established → Active → Inactive</p><p class="note">Ngoại lệ: Opt-out, Closed. Mẫu hiện tại 11, Active 8, đo lường Retained 7D 8 và Retained 30D 6.</p></article>
+    </div>
+  </section>
+
+  <section class="section two-col">
+    <div>
+      <p class="eyebrow">Chiến dịch mẫu</p><h2>Pilot kết nối yêu thương</h2>
+      <div class="table-wrap"><table class="admin-table">
+        <tr><th>Hạng mục</th><th>Giá trị mẫu</th></tr>
+        <tr><td>Chương trình</td><td>QUÀ TẶNG NĂM MỚI TỪ CỘNG ĐỒNG FUN - mã mẫu MAU-CONNECT-001</td></tr>
+        <tr><td>Kênh</td><td>Người đã quan tâm hoặc đồng ý nhận thông tin</td></tr>
+        <tr><td>Pilot 001 đề xuất, chưa phê duyệt</td><td>Tối đa 5 người trưởng thành tự nguyện, 7 ngày, 100.000 VNĐ/người, tổng quà 500.000 VNĐ, phí dự phòng giả định 50.000 VNĐ, trần 550.000 VNĐ. Dry Run, Canary 1 người, rồi tối đa 4 người; theo dõi D7/D30.</td></tr>
+        <tr><td>Trần mỗi người mỗi đợt</td><td>100.000 đến 1.000.000 VNĐ tùy hoàn cảnh, nhu cầu, điều kiện</td></tr>
+        <tr><td>Ngân sách được cấp</td><td>Chưa cấp - chờ Tri chốt tổng trần VNĐ, nguồn quỹ, người duyệt, phương thức chuyển</td></tr>
+        <tr><td>Trạng thái</td><td>Chờ GATE 1, chưa tiếp cận người thật</td></tr>
+      </table></div>
+      <p class="note">Ba ghi nhận tách riêng, không mặc định chuyển đổi thành nhau: TRI Acquisition Attribution - TRI là nguồn giới thiệu; TRI Service Relationship - TRI hỗ trợ và chăm sóc; FUN Official Connector - quan hệ chính thức do FUN Profile xác lập theo Round 26. Không ghi đè hay chiếm Official Connector hiện có, không tự tạo bằng quà, mã mời không phải bằng chứng đầy đủ về đồng ý hay quan hệ chính thức, không tự tạo quyền thưởng, hoa hồng, Love Score hay lợi ích kinh tế từ attribution nội bộ, không tự đổi nguồn để nâng thành tích.</p>
+    </div>
+    <div class="queue qr-box">
+      <h3>Liên kết mời và QR mẫu</h3>
+      <svg viewBox="0 0 168 168" role="img" aria-label="Mã QR mẫu minh họa, không dùng để quét đăng ký thật"><rect width="168" height="168" fill="#fff"/><rect x="72" y="0" width="8" height="8" fill="#0b2f7a"/><rect x="64" y="8" width="8" height="8" fill="#0b2f7a"/><rect x="80" y="8" width="8" height="8" fill="#0b2f7a"/><rect x="64" y="16" width="8" height="8" fill="#0b2f7a"/><rect x="80" y="16" width="8" height="8" fill="#0b2f7a"/><rect x="88" y="16" width="8" height="8" fill="#0b2f7a"/><rect x="72" y="24" width="8" height="8" fill="#0b2f7a"/><rect x="96" y="24" width="8" height="8" fill="#0b2f7a"/><rect x="72" y="32" width="8" height="8" fill="#0b2f7a"/><rect x="80" y="32" width="8" height="8" fill="#0b2f7a"/><rect x="88" y="32" width="8" height="8" fill="#0b2f7a"/><rect x="72" y="40" width="8" height="8" fill="#0b2f7a"/><rect x="88" y="40" width="8" height="8" fill="#0b2f7a"/><rect x="64" y="56" width="8" height="8" fill="#0b2f7a"/><rect x="96" y="56" width="8" height="8" fill="#0b2f7a"/><rect x="0" y="64" width="8" height="8" fill="#0b2f7a"/><rect x="16" y="64" width="8" height="8" fill="#0b2f7a"/><rect x="32" y="64" width="8" height="8" fill="#0b2f7a"/><rect x="48" y="64" width="8" height="8" fill="#0b2f7a"/><rect x="72" y="64" width="8" height="8" fill="#0b2f7a"/><rect x="96" y="64" width="8" height="8" fill="#0b2f7a"/><rect x="104" y="64" width="8" height="8" fill="#0b2f7a"/><rect x="120" y="64" width="8" height="8" fill="#0b2f7a"/><rect x="136" y="64" width="8" height="8" fill="#0b2f7a"/><rect x="144" y="64" width="8" height="8" fill="#0b2f7a"/><rect x="16" y="72" width="8" height="8" fill="#0b2f7a"/><rect x="64" y="72" width="8" height="8" fill="#0b2f7a"/><rect x="72" y="72" width="8" height="8" fill="#0b2f7a"/><rect x="80" y="72" width="8" height="8" fill="#0b2f7a"/><rect x="96" y="72" width="8" height="8" fill="#0b2f7a"/><rect x="120" y="72" width="8" height="8" fill="#0b2f7a"/><rect x="160" y="72" width="8" height="8" fill="#0b2f7a"/><rect x="0" y="80" width="8" height="8" fill="#0b2f7a"/><rect x="16" y="80" width="8" height="8" fill="#0b2f7a"/><rect x="32" y="80" width="8" height="8" fill="#0b2f7a"/><rect x="48" y="80" width="8" height="8" fill="#0b2f7a"/><rect x="64" y="80" width="8" height="8" fill="#0b2f7a"/><rect x="88" y="80" width="8" height="8" fill="#0b2f7a"/><rect x="96" y="80" width="8" height="8" fill="#0b2f7a"/><rect x="152" y="80" width="8" height="8" fill="#0b2f7a"/><rect x="160" y="80" width="8" height="8" fill="#0b2f7a"/><rect x="16" y="88" width="8" height="8" fill="#0b2f7a"/><rect x="32" y="88" width="8" height="8" fill="#0b2f7a"/><rect x="48" y="88" width="8" height="8" fill="#0b2f7a"/><rect x="72" y="88" width="8" height="8" fill="#0b2f7a"/><rect x="80" y="88" width="8" height="8" fill="#0b2f7a"/><rect x="128" y="88" width="8" height="8" fill="#0b2f7a"/><rect x="136" y="88" width="8" height="8" fill="#0b2f7a"/><rect x="152" y="88" width="8" height="8" fill="#0b2f7a"/><rect x="160" y="88" width="8" height="8" fill="#0b2f7a"/><rect x="0" y="96" width="8" height="8" fill="#0b2f7a"/><rect x="8" y="96" width="8" height="8" fill="#0b2f7a"/><rect x="24" y="96" width="8" height="8" fill="#0b2f7a"/><rect x="56" y="96" width="8" height="8" fill="#0b2f7a"/><rect x="96" y="96" width="8" height="8" fill="#0b2f7a"/><rect x="128" y="96" width="8" height="8" fill="#0b2f7a"/><rect x="64" y="104" width="8" height="8" fill="#0b2f7a"/><rect x="72" y="104" width="8" height="8" fill="#0b2f7a"/><rect x="80" y="104" width="8" height="8" fill="#0b2f7a"/><rect x="88" y="104" width="8" height="8" fill="#0b2f7a"/><rect x="112" y="104" width="8" height="8" fill="#0b2f7a"/><rect x="144" y="104" width="8" height="8" fill="#0b2f7a"/><rect x="160" y="104" width="8" height="8" fill="#0b2f7a"/><rect x="64" y="112" width="8" height="8" fill="#0b2f7a"/><rect x="96" y="112" width="8" height="8" fill="#0b2f7a"/><rect x="112" y="112" width="8" height="8" fill="#0b2f7a"/><rect x="144" y="112" width="8" height="8" fill="#0b2f7a"/><rect x="152" y="112" width="8" height="8" fill="#0b2f7a"/><rect x="64" y="120" width="8" height="8" fill="#0b2f7a"/><rect x="88" y="120" width="8" height="8" fill="#0b2f7a"/><rect x="96" y="120" width="8" height="8" fill="#0b2f7a"/><rect x="128" y="120" width="8" height="8" fill="#0b2f7a"/><rect x="136" y="120" width="8" height="8" fill="#0b2f7a"/><rect x="144" y="120" width="8" height="8" fill="#0b2f7a"/><rect x="152" y="120" width="8" height="8" fill="#0b2f7a"/><rect x="64" y="128" width="8" height="8" fill="#0b2f7a"/><rect x="88" y="128" width="8" height="8" fill="#0b2f7a"/><rect x="120" y="128" width="8" height="8" fill="#0b2f7a"/><rect x="152" y="128" width="8" height="8" fill="#0b2f7a"/><rect x="160" y="128" width="8" height="8" fill="#0b2f7a"/><rect x="64" y="136" width="8" height="8" fill="#0b2f7a"/><rect x="112" y="136" width="8" height="8" fill="#0b2f7a"/><rect x="120" y="136" width="8" height="8" fill="#0b2f7a"/><rect x="128" y="136" width="8" height="8" fill="#0b2f7a"/><rect x="144" y="136" width="8" height="8" fill="#0b2f7a"/><rect x="64" y="144" width="8" height="8" fill="#0b2f7a"/><rect x="88" y="144" width="8" height="8" fill="#0b2f7a"/><rect x="96" y="144" width="8" height="8" fill="#0b2f7a"/><rect x="120" y="144" width="8" height="8" fill="#0b2f7a"/><rect x="128" y="144" width="8" height="8" fill="#0b2f7a"/><rect x="136" y="144" width="8" height="8" fill="#0b2f7a"/><rect x="144" y="144" width="8" height="8" fill="#0b2f7a"/><rect x="80" y="152" width="8" height="8" fill="#0b2f7a"/><rect x="104" y="152" width="8" height="8" fill="#0b2f7a"/><rect x="112" y="152" width="8" height="8" fill="#0b2f7a"/><rect x="120" y="152" width="8" height="8" fill="#0b2f7a"/><rect x="136" y="152" width="8" height="8" fill="#0b2f7a"/><rect x="160" y="152" width="8" height="8" fill="#0b2f7a"/><rect x="64" y="160" width="8" height="8" fill="#0b2f7a"/><rect x="72" y="160" width="8" height="8" fill="#0b2f7a"/><rect x="80" y="160" width="8" height="8" fill="#0b2f7a"/><rect x="88" y="160" width="8" height="8" fill="#0b2f7a"/><rect x="112" y="160" width="8" height="8" fill="#0b2f7a"/><rect x="120" y="160" width="8" height="8" fill="#0b2f7a"/><rect x="160" y="160" width="8" height="8" fill="#0b2f7a"/><rect x="0" y="0" width="56" height="56" fill="#0b2f7a"/><rect x="8" y="8" width="40" height="40" fill="#fff"/><rect x="16" y="16" width="24" height="24" fill="#0b2f7a"/><rect x="112" y="0" width="56" height="56" fill="#0b2f7a"/><rect x="120" y="8" width="40" height="40" fill="#fff"/><rect x="128" y="16" width="24" height="24" fill="#0b2f7a"/><rect x="0" y="112" width="56" height="56" fill="#0b2f7a"/><rect x="8" y="120" width="40" height="40" fill="#fff"/><rect x="16" y="128" width="24" height="24" fill="#0b2f7a"/></svg>
+      <p class="invite-link">https://example.com/lumiel-connect-mau?ref=MAU-CONNECT-001</p>
+      <p class="note">QR MẪU minh họa, không quét đăng ký thật. Liên kết mời thật chỉ tạo sau phê duyệt pilot, mã mời lưu dạng băm, có hạn dùng và chống trùng.</p>
+    </div>
+  </section>
+
+  <section id="hang-doi" class="section">
+    <p class="eyebrow">Hàng đợi duyệt - mẫu</p><h2>Con người phê duyệt từng bước quan trọng</h2>
+    <div class="queue-grid">
+      <article class="queue"><h3>Lời mời chờ duyệt <span class="sample-tag">MẪU 3</span></h3><ul>
+        <li>MAU-P01 - đã đăng ký nhận tin, kênh cộng đồng học tập - chờ duyệt nội dung</li>
+        <li>MAU-P02 - được giới thiệu có đồng ý - chờ duyệt tần suất</li>
+        <li>MAU-P03 - đã hỏi về LoveHub - chờ duyệt lời mời</li>
+      </ul><p class="note">Không gửi khi chưa được duyệt. Mọi lời mời có danh tính người gửi, mục đích và lựa chọn từ chối.</p></article>
+      <article class="queue"><h3>Xác minh chờ duyệt <span class="sample-tag">MẪU 2</span></h3><ul>
+        <li>MAU-R13 - đã tự đăng ký, chờ kiểm tra trùng tài khoản</li>
+        <li>MAU-R14 - đã tự đăng ký, chờ đồng ý ghi nhận nguồn kết nối</li>
+      </ul><p class="note">Kiểm tra tối thiểu cần thiết, không thu thập dữ liệu thừa, không nhận mật khẩu hay khóa ví.</p></article>
+      <article class="queue"><h3>Quà chờ duyệt <span class="sample-tag">MẪU 3</span></h3><ul>
+        <li>MAU-G10 - đề xuất 500.000 VNĐ - nhu cầu học tập mẫu - đủ điều kiện mẫu - ngân sách đang giữ chỗ, chờ người duyệt</li>
+        <li>MAU-G11 - đề xuất 200.000 VNĐ - sẻ chia sinh hoạt mẫu - chờ xác minh thông tin nhận quà</li>
+        <li>MAU-G12 - đề xuất 1.000.000 VNĐ - phát triển công nghệ mẫu - cần duyệt riêng vì chạm trần mỗi người</li>
+      </ul><p class="note">Đề xuất khóa giữ ngân sách khi chờ duyệt để không vượt trần chương trình. Chỉ sau phê duyệt mới mở bước chuyển tiền, do con người thực hiện qua nguồn quỹ được chỉ định. TRI không tự chuyển tiền, không vượt ngân sách, không dùng ví cá nhân hay tài khoản không được chỉ định.</p></article>
+    </div>
+  </section>
+
+  <section id="ngan-sach" class="section two-col">
+    <div>
+      <p class="eyebrow">Ngân sách mẫu</p><h2>Trần rõ ràng, hết là dừng</h2>
+      <div class="budget-bar" role="img" aria-label="Ngân sách mẫu đã dùng 2.700.000 trên 6.000.000 VNĐ"><div class="budget-used"></div></div>
+      <div class="table-wrap"><table class="admin-table">
+        <tr><th>Hạng mục</th><th>VNĐ mẫu minh họa, chưa chốt</th></tr>
+        <tr><td>Ngân sách chương trình được cấp, trần mẫu</td><td>6.000.000</td></tr>
+        <tr><td>Đã dùng, quà Gift Delivered đã đối soát</td><td>2.700.000</td></tr>
+        <tr><td>Đang giữ chỗ, đề xuất chờ duyệt</td><td>1.700.000</td></tr>
+        <tr><td>Còn lại có thể đề xuất</td><td>1.600.000</td></tr>
+        <tr><td>Trần mỗi người mỗi đợt</td><td>100.000 đến 1.000.000</td></tr>
+      </table></div>
+      <p class="note">Số ngân sách trên chỉ là mẫu minh họa cơ chế giữ chỗ, không phải ngân sách đã được cấp. Công thức: ngân sách khả dụng = ngân sách được cấp - đã chi - cam kết. Cam kết gồm chờ duyệt, đã duyệt chưa chuyển, chờ đối soát và phí dự phòng. VNĐ dùng số nguyên. Atomic Reservation - giữ chỗ nguyên tử ở backend chống hai đề xuất đồng thời vượt trần; trần mỗi người, mỗi đợt và toàn chương trình enforce ở backend; đề xuất hết hạn, bị từ chối hoặc hủy hợp lệ thì hoàn giữ chỗ nếu chưa chuyển.</p>
+      <p class="note">Approval Binding - ràng buộc phê duyệt: đổi số tiền, người nhận, ví hoặc phương thức nhận tiền làm mất hiệu lực duyệt cũ và phải duyệt lại. Timeout không retry mù. Chuyển nhầm mở hồ sơ sự cố, không xóa lịch sử. Emergency Stop - dừng khẩn cấp do người có thẩm quyền kiểm soát. Audit chống sửa/xóa trái phép. Không cấp private key, seed phrase hay quyền ký giao dịch tự do cho TRI. Nếu dùng tài sản số phải ghi asset, network, amount, tỷ giá, nguồn tỷ giá, phí và thời điểm khóa tỷ giá.</p>
+    </div>
+    <div class="queue">
+      <h3>Chống spam và gian lận</h3>
+      <ul>
+        <li>Chỉ tiếp cận người đã quan tâm hoặc đồng ý, không mua danh sách, không gửi lạnh hàng loạt.</li>
+        <li>Người duyệt pilot kiểm tra danh sách và nội dung trước khi gửi, giới hạn tần suất.</li>
+        <li>Một người một Connection. Nhận quà nhiều lần chỉ theo chương trình hoặc đợt khác được duyệt, ghi đầy đủ lịch sử từng lần, chống trùng tài khoản và thông tin nhận quà ở mức tối thiểu.</li>
+        <li>Trần mỗi người 100.000 đến 1.000.000 VNĐ mỗi đợt và trần tổng chương trình. Đề xuất giữ chỗ ngân sách, hết phần còn lại là dừng đề xuất mới.</li>
+        <li>Phân quyền tài chính tách biệt: TRI Proposer đề xuất; Human Approver phê duyệt; Authorized Treasury Operator chuyển khoản đã duyệt; Reconciliation and Audit đối soát. Người đề xuất không tự duyệt; người chuyển nên độc lập người duyệt, thiếu nhân sự thì kiểm tra kép trước chi.</li>
+        <li>Xác minh nhiều lớp: FUN User ID ổn định, Connection Identity, Campaign Membership, Round Eligibility, Recipient Verification, Payment Idempotency, Transaction Reconciliation. Pilot một lần/người, không thu CCCD, hộ chiếu, khuôn mặt hay sinh trắc mặc định.</li>
+        <li>Từ chối liên lạc vào suppression list, dừng tiếp cận ngay, có kênh khiếu nại.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section two-col">
+    <div>
+      <p class="eyebrow">Nhật ký kiểm toán mẫu</p><h2>Mọi quyết định có dấu vết</h2>
+      <div class="table-wrap"><table class="admin-table">
+        <tr><th>Thời gian mẫu</th><th>Sự kiện</th><th>Người duyệt</th></tr>
+        <tr><td>Ngày mẫu 1, 09:00</td><td>Chương trình mẫu được tạo, ngân sách minh họa 6.000.000 VNĐ, chưa cấp thật</td><td>Chờ Tri</td></tr>
+        <tr><td>Ngày mẫu 1, 10:00</td><td>20 lời mời mẫu qua hàng đợi duyệt</td><td>Người duyệt pilot</td></tr>
+        <tr><td>Ngày mẫu 2, 09:30</td><td>11 Connection mẫu ghi nhận nguồn TRI</td><td>Hệ thống mẫu</td></tr>
+        <tr><td>Ngày mẫu 2, 11:00</td><td>9 quà mẫu tổng 2.700.000 VNĐ đã duyệt, chuyển và đối soát, mỗi bản ghi có người nhận, số tiền, ngày giờ, phương thức, mã giao dịch mẫu, người duyệt và bằng chứng</td><td>Người có thẩm quyền</td></tr>
+        <tr><td>Ngày mẫu 3, 08:00</td><td>1 người mẫu từ chối, đưa vào suppression list</td><td>Hệ thống mẫu</td></tr>
+      </table></div>
+    </div>
+    <div>
+      <p class="eyebrow">Suppression list mẫu</p><h2>Danh sách dừng liên lạc</h2>
+      <div class="table-wrap"><table class="admin-table">
+        <tr><th>Định danh đã băm mẫu</th><th>Lý do</th><th>Hành động</th></tr>
+        <tr><td>hash-mau-0001</td><td>Từ chối nhận thông tin</td><td>Dừng tiếp cận mọi chiến dịch</td></tr>
+        <tr><td>hash-mau-0002</td><td>Trùng lặp bị chặn</td><td>Không mời lại, chờ khiếu nại nếu có</td></tr>
+      </table></div>
+      <p class="note">Chỉ lưu định danh tối thiểu đã băm khi có thể. Không hiển thị thông tin cá nhân thật trên trang mẫu này.</p>
+    </div>
+  </section>
+
+  <section id="quan-tri" class="section">
+    <p class="eyebrow">Quản trị đề xuất - chưa vận hành thật</p><h2>Phòng ban, Hiến pháp số và các GATE</h2>
+    <div class="queue-grid">
+      <article class="queue"><h3>Phân công trong một danh tính TRI</h3><ul>
+        <li>CONNECT chủ trì, lời mời, Attribution, Connections.</li><li>ONBOARDING hướng dẫn tài khoản và người mới.</li>
+        <li>LOVE tiếp nhận nhu cầu và đề xuất quà.</li><li>WISDOM nội dung, tuân thủ, chất lượng phục vụ.</li>
+        <li>ACADEMY học tập tự nguyện và sự kiện học hợp lệ.</li><li>ECONOMY đề xuất ngân sách, hạn mức, khoản chi.</li>
+        <li>STEWARDSHIP tuân thủ, kiểm toán, đối soát, sự cố.</li></ul>
+        <p class="note">Các phòng là chức năng của cùng một TRI, không phải Agent độc lập và không thay phê duyệt độc lập của con người.</p></article>
+      <article class="queue"><h3>Digital Constitution Engine - đề xuất</h3>
+        <p>FC-001 đến FC-015 cần backend enforce với quyết định ALLOW, REVIEW, DENY và audit cả ba loại quyết định. Đây là chính sách đề xuất, chưa tuyên bố đã có trong code. TRI không tự sửa lớp kiểm soát quyền hạn.</p>
+        <p class="note">Nền định hướng: Master Plan V5.1 và Master System Instructions V2.3.1.</p></article>
+      <article class="queue"><h3>GATE 0 đến GATE 4</h3><ul>
+        <li>GATE 0 Local Development: build/test local, chưa kiểm chứng độc lập.</li>
+        <li>GATE 1 Preview Authorization: chờ Tri phê duyệt đẩy nhánh, PR, CI, desktop/mobile.</li>
+        <li>GATE 2 Architecture and Governance: chưa PASS.</li>
+        <li>GATE 3 giao diện: Tri duyệt chính xác PR và commit để merge, deploy giao diện UI ONLY; không cấp quyền tiếp cận người thật, gửi tin, tặng quà, chi tiền hay backend. Pilot và nghiệp vụ thật cần phê duyệt backend, ngân sách, môi trường người thật và phương án dừng trong vòng riêng.</li>
+        <li>GATE 4 Production and Expansion: đánh giá pilot, kiểm toán và phê duyệt riêng.</li></ul>
+        <p class="note">Không đưa dữ liệu cá nhân thật hay secret production vào Preview. Không Agent nào tự nâng trạng thái GATE.</p></article>
+    </div>
+    <p class="note">Pilot 001 chỉ là đề xuất chờ Tri, chưa phê duyệt. Tiêu chí thành công: 100% khoản chi có phê duyệt hợp lệ, đối soát, Connection có bằng chứng đồng ý, Dashboard khớp nguồn; 0 vượt ngân sách, chuyển trùng, ghi đè Official Connector, tiếp cận trái phép, rò dữ liệu. Một sự cố nghiêm trọng về chi không duyệt, vượt ngân sách, sai người, chuyển trùng, lộ dữ liệu, tiếp cận không quyền hoặc ghi sai Official Connector là dừng mở rộng, bảo toàn chứng cứ và trình Tri.</p>
+  </section>
+
+  <section id="capability-governance" class="section">
+    <p class="eyebrow">V1.1 Governance - quản trị mẫu, chưa vận hành thật</p>
+    <h2>Capability Status, Policy, Idempotency và Emergency Stop</h2>
+    <div class="queue-grid">
+      <article class="queue"><h3>Capability Status - Trạng thái năng lực</h3><ul>
+        <li>Trang CONNECT và Admin mẫu: LOCAL TESTED.</li>
+        <li>Schema, Integration Contract, Budget/Payment backend: SPECIFIED.</li>
+        <li>Digital Constitution Engine: SPECIFIED, chưa backend policy enforcement.</li>
+        <li>Living Palace: giao diện hiện có không chứng minh Connector OPERATIONAL.</li>
+        <li>Pilot 001 và Production: chưa AUTHORIZED, chưa OPERATIONAL.</li></ul>
+        <p class="note">Sáu mức: SPECIFIED, IMPLEMENTED, LOCAL TESTED, PREVIEW VERIFIED, AUTHORIZED, OPERATIONAL. Đặc tả/giao diện không đồng nghĩa backend, quyền hoặc vận hành.</p></article>
+      <article class="queue"><h3>Policy Decision mẫu</h3><ul>
+        <li>Decision ID mẫu: MAU-POL-0001</li><li>Policy version: connector-policy-v1.1-draft</li>
+        <li>Actor: lumiel_agent; Action: gift.proposal.create</li><li>Time: lưu UTC, hiển thị Asia/Kuala_Lumpur</li>
+        <li>Result: REVIEW; Reason: cần Human Approver</li><li>Evidence: consent, eligibility, budget reservation mẫu</li></ul>
+        <p class="note">Backend kiểm tra GATE, quyền, consent, điều kiện, trùng/idempotency, ngân sách, approval binding và emergency stop, trả ALLOW, REVIEW hoặc DENY kèm audit. ALLOW tạo đề xuất không phải quyền tự chuyển tiền.</p></article>
+      <article class="queue"><h3>System-wide Idempotency mẫu</h3>
+        <p>Scope gift_proposal, key MAU-IDEM-0001, request hash mẫu, trạng thái completed, TTL theo cửa sổ retry/đối soát.</p>
+        <p class="note">Retry kỹ thuật cùng scope, key và request hash nhận lại kết quả cũ, không tạo invite, Connection, reservation, proposal, payment hoặc achievement thứ hai. Cùng key nhưng request hash khác trả conflict 409 và không thực thi. Nghiệp vụ mới dùng key mới và vẫn qua khóa trùng nghiệp vụ.</p></article>
+      <article class="queue"><h3>Scoped Emergency Stop mẫu</h3><ul>
+        <li>outreach_invite: sẵn sàng chặn mời mới</li><li>gift_proposal: sẵn sàng chặn đề xuất mới</li>
+        <li>budget_reservation: sẵn sàng chặn giữ chỗ mới</li><li>payment: sẵn sàng chặn chi mới</li>
+        <li>external_integration_write: sẵn sàng chặn ghi ra ngoài</li></ul>
+        <p class="note">Đây là trạng thái thiết kế mẫu, chưa có nút vận hành thật. Khi stop vẫn duy trì audit, reconciliation pending, consent withdrawal, suppression, khiếu nại và bảo vệ dữ liệu; không mất chứng cứ hay giao dịch treo.</p></article>
+      <article class="queue"><h3>Policy Versioning</h3>
+        <p>Mỗi decision và approval lưu policy version hiệu lực tại thời điểm quyết định, effective_from/effective_to UTC, nguồn, checksum, người phê duyệt và changelog.</p>
+        <p class="note">Chính sách mới áp dụng tương lai, không viết lại lịch sử hoặc làm khoản chi cũ trông như duyệt theo chính sách mới. Hành động tiếp theo sau khi policy đổi phải kiểm tra lại.</p></article>
+      <article class="queue"><h3>Engines là thành phần phần mềm</h3>
+        <p>Consent, Identity, Attribution, Connection, Budget, Approval, Payment/Reconciliation, Audit/Metrics và Policy Enforcement là chức năng trong một danh tính TRI.</p>
+        <p class="note">Không tạo Agent mới, không quyền độc lập, không bắt buộc microservice và không thay phê duyệt độc lập của con người.</p></article>
+    </div>
+  </section>
+
+  <section id="bao-cao" class="section">
+    <p class="eyebrow">Báo cáo mẫu</p><h2>Tổng hợp theo kỳ</h2>
+    <div class="table-wrap"><table class="admin-table">
+      <tr><th>Kỳ mẫu</th><th>Mời</th><th>Đăng ký</th><th>Connection</th><th>Quà đã trao</th><th>Giá trị quà</th><th>Học tập</th><th>Khiếu nại</th><th>Từ chối</th></tr>
+      <tr><td>Tuần mẫu 1</td><td>20</td><td>14</td><td>11</td><td>9</td><td>2.700.000 VNĐ</td><td>7</td><td>0</td><td>1</td></tr>
+      <tr><td>Duy trì 7 ngày</td><td colspan="2">8 trên 11 Connection</td><td colspan="2">73%</td><td colspan="4">Đo bằng hoạt động tự nguyện thật khi pilot được duyệt</td></tr>
+      <tr><td>Duy trì 30 ngày</td><td colspan="2">6 trên 11 Connection</td><td colspan="2">55%</td><td colspan="4">Báo cáo sau 7 và 30 ngày trong pilot thật</td></tr>
+    </table></div>
+    <p class="note">Xuất báo cáo thật, tích hợp API hoặc webhook Fun.Rich, xác minh tài khoản thật và trao quà thật đều ngoài phạm vi Preview và ngoài GATE 3 giao diện; các việc này cần phê duyệt backend và vận hành riêng sau GATE 2.</p>
+  </section>
+</main>
+<footer><strong>TRI CONNECT</strong><span>Preview mẫu cách ly UI ONLY - GATE 2 HOLD, chưa merge hay production</span></footer>
+<script src="/assets/preview-guard.js"></script>
+</body>
+</html>

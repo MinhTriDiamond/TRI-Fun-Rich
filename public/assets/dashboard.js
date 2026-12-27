@@ -282,7 +282,7 @@ async function loadAssignTasks(background) {
         (t) => t.status === "waiting_approval"
       ).length;
       card.append(
-        tag("small", "Phòng LUMIEL"),
+        tag("small", "Phòng TRI"),
         tag("h3", fn.name),
         tag("strong", fn.vietnamese),
         tag(
@@ -295,7 +295,7 @@ async function loadAssignTasks(background) {
     const ceoCard = tag("article", "", "panel");
     ceoCard.append(
       tag("small", "CEO"),
-      tag("h3", "✦ LUMIEL"),
+      tag("h3", "✦ TRI"),
       tag("strong", "Văn phòng điều hành"),
       tag("p", "Điều phối 12 phòng, kiểm tra chất lượng và báo cáo minh bạch.")
     );
@@ -331,7 +331,7 @@ async function loadAssignTasks(background) {
       })
     );
     if (!logs.length) $("timeline").textContent = "Chưa có hoạt động.";
-    $("boardStatus").textContent = "LUMIEL · 12 phòng · " + tasks.filter(openTask).length + " việc đang mở · Cập nhật " + dateText(Date.now());
+    $("boardStatus").textContent = "TRI · 12 phòng · " + tasks.filter(openTask).length + " việc đang mở · Cập nhật " + dateText(Date.now());
   } catch {
     if (current === generation)
       $("boardStatus").textContent = "Không tải được bảng điều hành. Dữ liệu hiển thị có thể đã cũ.";

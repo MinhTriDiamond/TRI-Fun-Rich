@@ -7,5 +7,12 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "include": ["scripts/*.mts", "tests/*.mts"]
+  "include": [
+    "scripts/*.mts",
+    "tests/*.mts",
+    "src/agent/*.ts",
+    "src/agent/connectors/*.ts",
+    "functions/api/agent/*.ts",
+    "functions/api/mcp.ts"
+  ]
 }

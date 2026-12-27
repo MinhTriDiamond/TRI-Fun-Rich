@@ -1,8 +1,6 @@
-window.LUMIEL_CONFIG =
-  location.origin === "https://lumiel999.pages.dev"
-    ? {
-        supabaseUrl: "https://jiyfllpjnnuesznwdvgq.supabase.co",
-        supabaseAnonKey:
-          "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImppeWZsbHBqbm51ZXN6bndkdmdxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc4NTIwODMsImV4cCI6MjExMzQyODA4M30.ZfmSaHN2hQo5GI1zOVO_z0bclf9zhK78YQF9TmROP6s",
-      }
-    : null;
+// TRI-AUD-003 (GATE 2, 27/12/2026): UI ONLY release carries no backend
+// configuration on any hostname. Historical backend values stay in Git
+// history only; a future backend round reintroduces config under its own
+// approval, keys and rollback plan.
+window.LUMIEL_CONFIG = null;
+window.TRI_UI_ONLY = true;

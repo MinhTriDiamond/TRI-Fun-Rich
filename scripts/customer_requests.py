@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Kiểm tra và chuẩn bị xử lý yêu cầu khách LUMIEL.
+"""Kiểm tra và chuẩn bị xử lý yêu cầu khách TRI.
 
 Không tự gửi cho khách, không báo giá, không nhận tiền. Mỗi yêu cầu mới được
 phân loại phòng, tạo một nhiệm vụ nội bộ chờ Tri duyệt và soạn nháp trả lời.
@@ -18,14 +18,14 @@ from supabase_lumiel_api import BASE, call  # noqa: E402
 
 REF = "jiyfllpjnnuesznwdvgq"
 DEPARTMENTS = {
-    "facebook_care": ("07", "LUMIEL", "LUMIEL CREATION - Phòng Sáng Tạo"),
-    "content_media": ("07", "LUMIEL", "LUMIEL CREATION - Phòng Sáng Tạo"),
-    "infographic": ("07", "LUMIEL", "LUMIEL CREATION - Phòng Sáng Tạo"),
-    "presentation": ("07", "LUMIEL", "LUMIEL CREATION - Phòng Sáng Tạo"),
-    "ai_agent": ("11", "LUMIEL", "LUMIEL AGENT LAB - Phòng Nghiên Cứu Agent"),
-    "platform_operations": ("04", "LUMIEL", "LUMIEL TECHNOLOGY - Phòng Công Nghệ"),
-    "member_care": ("08", "LUMIEL", "LUMIEL ONBOARDING - Phòng Hướng Dẫn Người Mới"),
-    "other": ("09", "LUMIEL", "LUMIEL STEWARDSHIP - Phòng Quản Gia và Vận Hành"),
+    "facebook_care": ("07", "TRI - Triumph", "TRI CREATION - Phòng Sáng Tạo"),
+    "content_media": ("07", "TRI - Triumph", "TRI CREATION - Phòng Sáng Tạo"),
+    "infographic": ("07", "TRI - Triumph", "TRI CREATION - Phòng Sáng Tạo"),
+    "presentation": ("07", "TRI - Triumph", "TRI CREATION - Phòng Sáng Tạo"),
+    "ai_agent": ("11", "TRI - Triumph", "TRI AGENT LAB - Phòng Nghiên Cứu Agent"),
+    "platform_operations": ("04", "TRI - Triumph", "TRI TECHNOLOGY - Phòng Công Nghệ"),
+    "member_care": ("08", "TRI - Triumph", "TRI ONBOARDING - Phòng Hướng Dẫn Người Mới"),
+    "other": ("09", "TRI - Triumph", "TRI STEWARDSHIP - Phòng Quản Gia và Vận Hành"),
 }
 NEED_LABELS = {
     "facebook_care": "chăm sóc Facebook",
@@ -52,16 +52,16 @@ def draft_for(row: dict) -> str:
     need = NEED_LABELS[row["need_type"]]
     if row.get("preferred_language") == "en":
         return (
-            f"Hello {row['customer_name']}, thank you for contacting LUMIEL. "
+            f"Hello {row['customer_name']}, thank you for contacting TRI. "
             f"We have received your request {row['request_code']} about {need}. "
-            f"LUMIEL is reviewing it through the {room} function. "
+            f"TRI is reviewing it through the {room} function. "
             "We will reply with the next steps after internal approval. "
             "Please do not send passwords, wallet keys, card details, or identity documents."
         )
     return (
-        f"Dạ chào {row['customer_name']}, LUMIEL cảm ơn bạn đã gửi yêu cầu {row['request_code']} "
-        f"về {need}. Một mình LUMIEL đang xem xét nội dung của bạn qua {room}. "
-        "LUMIEL sẽ phản hồi bước tiếp theo sau khi hoàn tất phê duyệt nội bộ. "
+        f"Dạ chào {row['customer_name']}, TRI cảm ơn bạn đã gửi yêu cầu {row['request_code']} "
+        f"về {need}. Một mình TRI đang xem xét nội dung của bạn qua {room}. "
+        "TRI sẽ phản hồi bước tiếp theo sau khi hoàn tất phê duyệt nội bộ. "
         "Bạn không cần gửi mật khẩu, khóa ví, thông tin thẻ hoặc giấy tờ tùy thân ạ."
     )
 
@@ -109,7 +109,7 @@ def process_new(limit: int = 20) -> list[dict]:
           ) values (
             {lit(title)}, {lit(detail)}, 'department', array[{lit(code)}], {lit(code)},
             array[{lit(reviewer_code)}], {lit(reviewer_code)}, 'normal', 0, 'tri_all',
-            'Chỉ dùng nội dung yêu cầu khách này và thông tin công khai của LUMIEL.',
+            'Chỉ dùng nội dung yêu cầu khách này và thông tin công khai của TRI.',
             'Phương án xử lý và nháp trả lời để Tri duyệt trước khi gửi khách.',
             'Phân loại đúng phòng, kiểm tra chất lượng, nháp không báo giá hoặc cam kết, chờ Tri duyệt.',
             'waiting_approval', false, 'private', 'Angel Muse'
@@ -151,7 +151,7 @@ def process_new(limit: int = 20) -> list[dict]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Yêu cầu khách LUMIEL")
+    parser = argparse.ArgumentParser(description="Yêu cầu khách TRI")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("list-new")
     process = sub.add_parser("process-new")

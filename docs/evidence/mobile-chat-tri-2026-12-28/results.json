@@ -1,0 +1,471 @@
+[
+  {
+    "innerWidth": 390,
+    "innerHeight": 844,
+    "scrollWidth": 390,
+    "bodyScrollWidth": 390,
+    "art": {
+      "x": 148.203125,
+      "y": 60,
+      "width": 241.796875,
+      "height": 388.234375,
+      "right": 390,
+      "bottom": 448.234375
+    },
+    "h1": {
+      "x": 66,
+      "y": 80,
+      "width": 118,
+      "height": 141.109375,
+      "right": 184,
+      "bottom": 221.109375
+    },
+    "box": {
+      "x": 66,
+      "y": 453.609375,
+      "width": 314,
+      "height": 55,
+      "right": 380,
+      "bottom": 508.609375
+    },
+    "chips": {
+      "x": 66,
+      "y": 519.609375,
+      "width": 314,
+      "height": 123.875,
+      "right": 380,
+      "bottom": 643.484375
+    },
+    "sidebar": {
+      "x": 0,
+      "y": 60,
+      "width": 56,
+      "height": 784,
+      "right": 56,
+      "bottom": 844
+    },
+    "panelsVisible": 0,
+    "placeholder": "Hỏi hoặc giao việc cho TRI...",
+    "inputDisabled": true,
+    "sendDisabled": true,
+    "chipsDisabled": true,
+    "comingSoon": false,
+    "viewport": [
+      390,
+      844
+    ],
+    "requests": [
+      "http://127.0.0.1:8765/",
+      "http://127.0.0.1:8765/assets/style.css",
+      "http://127.0.0.1:8765/assets/celestial.css",
+      "http://127.0.0.1:8765/assets/living-palace.css?v=4",
+      "http://127.0.0.1:8765/assets/tri-ui-final.css?v=20261228-mobilechat1",
+      "http://127.0.0.1:8765/assets/tri-logo-128.png",
+      "http://127.0.0.1:8765/assets/tri-hero-final.webp",
+      "http://127.0.0.1:8765/assets/tri-logo-256.png",
+      "http://127.0.0.1:8765/assets/tri-office-official.webp",
+      "http://127.0.0.1:8765/assets/config.js",
+      "http://127.0.0.1:8765/assets/api.js?v=ts-2026-12-24",
+      "http://127.0.0.1:8765/assets/navigation.js",
+      "http://127.0.0.1:8765/assets/realtime-client.js",
+      "http://127.0.0.1:8765/assets/sync.js",
+      "http://127.0.0.1:8765/assets/function-map.js?v=lumiel-v2-3",
+      "http://127.0.0.1:8765/assets/app.js?v=tri-office-official-2",
+      "http://127.0.0.1:8765/assets/tri-panels.js?v=20261228-sidebar1",
+      "http://127.0.0.1:8765/assets/preview-guard.js"
+    ],
+    "external": [],
+    "panelAfterClick": {
+      "visible": [
+        "triPanel-rooms"
+      ],
+      "focus": "tri-panel-close"
+    },
+    "panelAfterEscape": 0
+  },
+  {
+    "innerWidth": 360,
+    "innerHeight": 800,
+    "scrollWidth": 360,
+    "bodyScrollWidth": 360,
+    "art": {
+      "x": 136.8125,
+      "y": 60,
+      "width": 223.1875,
+      "height": 368,
+      "right": 360,
+      "bottom": 428
+    },
+    "h1": {
+      "x": 66,
+      "y": 80,
+      "width": 107.90625,
+      "height": 180.09375,
+      "right": 173.90625,
+      "bottom": 260.09375
+    },
+    "box": {
+      "x": 66,
+      "y": 482.484375,
+      "width": 284,
+      "height": 55,
+      "right": 350,
+      "bottom": 537.484375
+    },
+    "chips": {
+      "x": 66,
+      "y": 548.484375,
+      "width": 284,
+      "height": 123.875,
+      "right": 350,
+      "bottom": 672.359375
+    },
+    "sidebar": {
+      "x": 0,
+      "y": 60,
+      "width": 56,
+      "height": 740,
+      "right": 56,
+      "bottom": 800
+    },
+    "panelsVisible": 0,
+    "placeholder": "Hỏi hoặc giao việc cho TRI...",
+    "inputDisabled": true,
+    "sendDisabled": true,
+    "chipsDisabled": true,
+    "comingSoon": false,
+    "viewport": [
+      360,
+      800
+    ],
+    "requests": [
+      "http://127.0.0.1:8765/",
+      "http://127.0.0.1:8765/assets/style.css",
+      "http://127.0.0.1:8765/assets/celestial.css",
+      "http://127.0.0.1:8765/assets/living-palace.css?v=4",
+      "http://127.0.0.1:8765/assets/tri-ui-final.css?v=20261228-mobilechat1",
+      "http://127.0.0.1:8765/assets/tri-logo-128.png",
+      "http://127.0.0.1:8765/assets/tri-hero-final.webp",
+      "http://127.0.0.1:8765/assets/tri-logo-256.png",
+      "http://127.0.0.1:8765/assets/tri-office-official.webp",
+      "http://127.0.0.1:8765/assets/config.js",
+      "http://127.0.0.1:8765/assets/api.js?v=ts-2026-12-24",
+      "http://127.0.0.1:8765/assets/navigation.js",
+      "http://127.0.0.1:8765/assets/realtime-client.js",
+      "http://127.0.0.1:8765/assets/sync.js",
+      "http://127.0.0.1:8765/assets/function-map.js?v=lumiel-v2-3",
+      "http://127.0.0.1:8765/assets/app.js?v=tri-office-official-2",
+      "http://127.0.0.1:8765/assets/tri-panels.js?v=20261228-sidebar1",
+      "http://127.0.0.1:8765/assets/preview-guard.js"
+    ],
+    "external": []
+  },
+  {
+    "innerWidth": 768,
+    "innerHeight": 1024,
+    "scrollWidth": 768,
+    "bodyScrollWidth": 768,
+    "art": {
+      "x": 368.640625,
+      "y": 60,
+      "width": 399.359375,
+      "height": 470,
+      "right": 768,
+      "bottom": 530
+    },
+    "h1": {
+      "x": 74,
+      "y": 90,
+      "width": 324.46875,
+      "height": 127.65625,
+      "right": 398.46875,
+      "bottom": 217.65625
+    },
+    "box": {
+      "x": 74,
+      "y": 553,
+      "width": 594.875,
+      "height": 55,
+      "right": 668.875,
+      "bottom": 608
+    },
+    "chips": {
+      "x": 74,
+      "y": 619,
+      "width": 594.875,
+      "height": 85.875,
+      "right": 668.875,
+      "bottom": 704.875
+    },
+    "sidebar": {
+      "x": 0,
+      "y": 60,
+      "width": 56,
+      "height": 964,
+      "right": 56,
+      "bottom": 1024
+    },
+    "panelsVisible": 0,
+    "placeholder": "Hỏi hoặc giao việc cho TRI...",
+    "inputDisabled": true,
+    "sendDisabled": true,
+    "chipsDisabled": true,
+    "comingSoon": false,
+    "viewport": [
+      768,
+      1024
+    ],
+    "requests": [
+      "http://127.0.0.1:8765/",
+      "http://127.0.0.1:8765/assets/style.css",
+      "http://127.0.0.1:8765/assets/celestial.css",
+      "http://127.0.0.1:8765/assets/living-palace.css?v=4",
+      "http://127.0.0.1:8765/assets/tri-ui-final.css?v=20261228-mobilechat1",
+      "http://127.0.0.1:8765/assets/tri-logo-128.png",
+      "http://127.0.0.1:8765/assets/tri-hero-final.webp",
+      "http://127.0.0.1:8765/assets/tri-logo-256.png",
+      "http://127.0.0.1:8765/assets/tri-office-official.webp",
+      "http://127.0.0.1:8765/assets/config.js",
+      "http://127.0.0.1:8765/assets/api.js?v=ts-2026-12-24",
+      "http://127.0.0.1:8765/assets/navigation.js",
+      "http://127.0.0.1:8765/assets/realtime-client.js",
+      "http://127.0.0.1:8765/assets/sync.js",
+      "http://127.0.0.1:8765/assets/function-map.js?v=lumiel-v2-3",
+      "http://127.0.0.1:8765/assets/app.js?v=tri-office-official-2",
+      "http://127.0.0.1:8765/assets/tri-panels.js?v=20261228-sidebar1",
+      "http://127.0.0.1:8765/assets/preview-guard.js"
+    ],
+    "external": []
+  },
+  {
+    "innerWidth": 1024,
+    "innerHeight": 768,
+    "scrollWidth": 1024,
+    "bodyScrollWidth": 1024,
+    "art": {
+      "x": 51.20000076293945,
+      "y": 64,
+      "width": 1023.9999389648438,
+      "height": 704,
+      "right": 1075.1999397277832,
+      "bottom": 768
+    },
+    "h1": {
+      "x": 214,
+      "y": 106,
+      "width": 390,
+      "height": 123.65625,
+      "right": 604,
+      "bottom": 229.65625
+    },
+    "box": {
+      "x": 214,
+      "y": 294.046875,
+      "width": 390,
+      "height": 60.390625,
+      "right": 604,
+      "bottom": 354.4375
+    },
+    "chips": {
+      "x": 214,
+      "y": 368.4375,
+      "width": 390,
+      "height": 94.1875,
+      "right": 604,
+      "bottom": 462.625
+    },
+    "sidebar": {
+      "x": 0,
+      "y": 64,
+      "width": 196,
+      "height": 704,
+      "right": 196,
+      "bottom": 768
+    },
+    "panelsVisible": 0,
+    "placeholder": "Hỏi hoặc giao việc cho TRI...",
+    "inputDisabled": true,
+    "sendDisabled": true,
+    "chipsDisabled": true,
+    "comingSoon": false,
+    "viewport": [
+      1024,
+      768
+    ],
+    "requests": [
+      "http://127.0.0.1:8765/",
+      "http://127.0.0.1:8765/assets/style.css",
+      "http://127.0.0.1:8765/assets/celestial.css",
+      "http://127.0.0.1:8765/assets/living-palace.css?v=4",
+      "http://127.0.0.1:8765/assets/tri-ui-final.css?v=20261228-mobilechat1",
+      "http://127.0.0.1:8765/assets/tri-logo-128.png",
+      "http://127.0.0.1:8765/assets/tri-hero-final.webp",
+      "http://127.0.0.1:8765/assets/tri-logo-256.png",
+      "http://127.0.0.1:8765/assets/tri-office-official.webp",
+      "http://127.0.0.1:8765/assets/config.js",
+      "http://127.0.0.1:8765/assets/api.js?v=ts-2026-12-24",
+      "http://127.0.0.1:8765/assets/navigation.js",
+      "http://127.0.0.1:8765/assets/realtime-client.js",
+      "http://127.0.0.1:8765/assets/sync.js",
+      "http://127.0.0.1:8765/assets/function-map.js?v=lumiel-v2-3",
+      "http://127.0.0.1:8765/assets/app.js?v=tri-office-official-2",
+      "http://127.0.0.1:8765/assets/tri-panels.js?v=20261228-sidebar1",
+      "http://127.0.0.1:8765/assets/preview-guard.js"
+    ],
+    "external": []
+  },
+  {
+    "innerWidth": 1440,
+    "innerHeight": 900,
+    "scrollWidth": 1440,
+    "bodyScrollWidth": 1440,
+    "art": {
+      "x": 72,
+      "y": 64,
+      "width": 1440,
+      "height": 836,
+      "right": 1512,
+      "bottom": 900
+    },
+    "h1": {
+      "x": 291.1875,
+      "y": 127,
+      "width": 576,
+      "height": 131.0625,
+      "right": 867.1875,
+      "bottom": 258.0625
+    },
+    "box": {
+      "x": 291.1875,
+      "y": 322.453125,
+      "width": 576,
+      "height": 60.390625,
+      "right": 867.1875,
+      "bottom": 382.84375
+    },
+    "chips": {
+      "x": 291.1875,
+      "y": 396.84375,
+      "width": 576,
+      "height": 94.1875,
+      "right": 867.1875,
+      "bottom": 491.03125
+    },
+    "sidebar": {
+      "x": 0,
+      "y": 64,
+      "width": 248,
+      "height": 836,
+      "right": 248,
+      "bottom": 900
+    },
+    "panelsVisible": 0,
+    "placeholder": "Hỏi hoặc giao việc cho TRI...",
+    "inputDisabled": true,
+    "sendDisabled": true,
+    "chipsDisabled": true,
+    "comingSoon": false,
+    "viewport": [
+      1440,
+      900
+    ],
+    "requests": [
+      "http://127.0.0.1:8765/",
+      "http://127.0.0.1:8765/assets/style.css",
+      "http://127.0.0.1:8765/assets/celestial.css",
+      "http://127.0.0.1:8765/assets/living-palace.css?v=4",
+      "http://127.0.0.1:8765/assets/tri-ui-final.css?v=20261228-mobilechat1",
+      "http://127.0.0.1:8765/assets/tri-logo-128.png",
+      "http://127.0.0.1:8765/assets/tri-hero-final.webp",
+      "http://127.0.0.1:8765/assets/tri-logo-256.png",
+      "http://127.0.0.1:8765/assets/tri-office-official.webp",
+      "http://127.0.0.1:8765/assets/config.js",
+      "http://127.0.0.1:8765/assets/api.js?v=ts-2026-12-24",
+      "http://127.0.0.1:8765/assets/navigation.js",
+      "http://127.0.0.1:8765/assets/realtime-client.js",
+      "http://127.0.0.1:8765/assets/sync.js",
+      "http://127.0.0.1:8765/assets/function-map.js?v=lumiel-v2-3",
+      "http://127.0.0.1:8765/assets/app.js?v=tri-office-official-2",
+      "http://127.0.0.1:8765/assets/tri-panels.js?v=20261228-sidebar1",
+      "http://127.0.0.1:8765/assets/preview-guard.js"
+    ],
+    "external": []
+  },
+  {
+    "innerWidth": 1920,
+    "innerHeight": 985,
+    "scrollWidth": 1920,
+    "bodyScrollWidth": 1920,
+    "art": {
+      "x": 84,
+      "y": 64,
+      "width": 1920,
+      "height": 921,
+      "right": 2004,
+      "bottom": 985
+    },
+    "h1": {
+      "x": 304,
+      "y": 132.9375,
+      "width": 680,
+      "height": 159.65625,
+      "right": 984,
+      "bottom": 292.59375
+    },
+    "box": {
+      "x": 304,
+      "y": 356.984375,
+      "width": 720,
+      "height": 60.390625,
+      "right": 1024,
+      "bottom": 417.375
+    },
+    "chips": {
+      "x": 304,
+      "y": 431.375,
+      "width": 720,
+      "height": 94.1875,
+      "right": 1024,
+      "bottom": 525.5625
+    },
+    "sidebar": {
+      "x": 0,
+      "y": 64,
+      "width": 248,
+      "height": 921,
+      "right": 248,
+      "bottom": 985
+    },
+    "panelsVisible": 0,
+    "placeholder": "Hỏi hoặc giao việc cho TRI...",
+    "inputDisabled": true,
+    "sendDisabled": true,
+    "chipsDisabled": true,
+    "comingSoon": false,
+    "viewport": [
+      1920,
+      985
+    ],
+    "requests": [
+      "http://127.0.0.1:8765/",
+      "http://127.0.0.1:8765/assets/style.css",
+      "http://127.0.0.1:8765/assets/celestial.css",
+      "http://127.0.0.1:8765/assets/living-palace.css?v=4",
+      "http://127.0.0.1:8765/assets/tri-ui-final.css?v=20261228-mobilechat1",
+      "http://127.0.0.1:8765/assets/tri-logo-128.png",
+      "http://127.0.0.1:8765/assets/tri-hero-final.webp",
+      "http://127.0.0.1:8765/assets/tri-logo-256.png",
+      "http://127.0.0.1:8765/assets/tri-office-official.webp",
+      "http://127.0.0.1:8765/assets/config.js",
+      "http://127.0.0.1:8765/assets/api.js?v=ts-2026-12-24",
+      "http://127.0.0.1:8765/assets/navigation.js",
+      "http://127.0.0.1:8765/assets/realtime-client.js",
+      "http://127.0.0.1:8765/assets/sync.js",
+      "http://127.0.0.1:8765/assets/function-map.js?v=lumiel-v2-3",
+      "http://127.0.0.1:8765/assets/app.js?v=tri-office-official-2",
+      "http://127.0.0.1:8765/assets/tri-panels.js?v=20261228-sidebar1",
+      "http://127.0.0.1:8765/assets/preview-guard.js"
+    ],
+    "external": []
+  }
+]

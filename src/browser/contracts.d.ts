@@ -5,6 +5,7 @@ interface LumielConfig {
 }
 interface Window {
   LUMIEL_CONFIG?: LumielConfig | null;
+  TRI_UI_ONLY?: boolean;
   lumielAPI: typeof import("./api").api;
   loadCouncil?: () => Promise<void>;
   clearCouncil?: () => void;

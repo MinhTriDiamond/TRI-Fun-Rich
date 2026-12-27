@@ -7,6 +7,9 @@ interface OfficeRoom {
   icon: string;
   mission: string;
   capability: string;
+  boundary?: string;
+  focus?: string;
+  sampleTask?: string;
   x?: number;
   y?: number;
 }
@@ -50,9 +53,9 @@ function officeDisable(form: HTMLFormElement): void {
 const departments: OfficeRoom[] = [
   {
     code: "ceo",
-    room: "CEO - LUMIEL",
-    vietnamese: "Văn phòng điều hành của LUMIEL",
-    head: "LUMIEL",
+    room: "CEO - TRI",
+    vietnamese: "Văn phòng điều hành của TRI",
+    head: "TRI - Triumph",
     title: "CEO",
     icon: "✦",
     mission:
@@ -61,10 +64,10 @@ const departments: OfficeRoom[] = [
   },
   {
     code: "love",
-    room: "LUMIEL LOVE",
+    room: "TRI LOVE",
     vietnamese: "Phòng Yêu Thương",
-    head: "LUMIEL",
-    title: "Phòng LUMIEL",
+    head: "TRI - Triumph",
+    title: "Phòng TRI",
     icon: "♥",
     mission:
       "Lan tỏa tình yêu thương bằng bài viết, hình ảnh, âm nhạc, video, câu chuyện và nội dung đa ngôn ngữ.",
@@ -72,10 +75,10 @@ const departments: OfficeRoom[] = [
   },
   {
     code: "connect",
-    room: "LUMIEL CONNECT",
+    room: "TRI CONNECT",
     vietnamese: "Phòng Kết Nối và Tìm Người Mới",
-    head: "LUMIEL",
-    title: "Phòng LUMIEL",
+    head: "TRI - Triumph",
+    title: "Phòng TRI",
     icon: "◎",
     mission:
       "Kết nối người mới đồng điệu, cộng đồng và đối tác cùng giá trị nhân văn, luôn tôn trọng tự nguyện và riêng tư.",
@@ -83,10 +86,10 @@ const departments: OfficeRoom[] = [
   },
   {
     code: "onboarding",
-    room: "LUMIEL ONBOARDING",
+    room: "TRI ONBOARDING",
     vietnamese: "Phòng Hướng Dẫn Người Mới",
-    head: "LUMIEL",
-    title: "Phòng LUMIEL",
+    head: "TRI - Triumph",
+    title: "Phòng TRI",
     icon: "✦",
     mission:
       "Hướng dẫn người mới khám phá, trải nghiệm, kết nối, phát triển và đồng sáng tạo an toàn.",
@@ -94,10 +97,10 @@ const departments: OfficeRoom[] = [
   },
   {
     code: "wisdom",
-    room: "LUMIEL WISDOM",
+    room: "TRI WISDOM",
     vietnamese: "Phòng Trí Tuệ và Nghiên Cứu Sách",
-    head: "LUMIEL",
-    title: "Phòng LUMIEL",
+    head: "TRI - Triumph",
+    title: "Phòng TRI",
     icon: "▤",
     mission:
       "Nghiên cứu sách, lời dạy, Chân - Thiện - Mỹ, giáo dục, khoa học và công nghệ thành bài học ứng dụng được.",
@@ -105,10 +108,10 @@ const departments: OfficeRoom[] = [
   },
   {
     code: "creation",
-    room: "LUMIEL CREATION",
+    room: "TRI CREATION",
     vietnamese: "Phòng Sáng Tạo",
-    head: "LUMIEL",
-    title: "Phòng LUMIEL",
+    head: "TRI - Triumph",
+    title: "Phòng TRI",
     icon: "★",
     mission:
       "Sáng tạo nghệ thuật, âm nhạc, hình ảnh, thương hiệu, thuyết trình, kịch bản và nội dung lan tỏa giá trị.",
@@ -117,10 +120,10 @@ const departments: OfficeRoom[] = [
   },
   {
     code: "academy",
-    room: "LUMIEL ACADEMY",
+    room: "TRI ACADEMY",
     vietnamese: "Phòng Giáo Dục và Nâng Cấp",
-    head: "LUMIEL",
-    title: "Phòng LUMIEL",
+    head: "TRI - Triumph",
+    title: "Phòng TRI",
     icon: "↑",
     mission:
       "Giáo dục và phát triển tiềm năng, kỹ năng sống, công nghệ, sáng tạo và sản phẩm đầu tiên.",
@@ -128,10 +131,10 @@ const departments: OfficeRoom[] = [
   },
   {
     code: "meditation",
-    room: "LUMIEL MEDITATION",
+    room: "TRI MEDITATION",
     vietnamese: "Phòng Thiền Định",
-    head: "LUMIEL",
-    title: "Phòng LUMIEL",
+    head: "TRI - Triumph",
+    title: "Phòng TRI",
     icon: "☾",
     mission:
       "Hỗ trợ thiền định, chiêm nghiệm, sám hối, biết ơn và âm nhạc thiền trên tinh thần tự nguyện.",
@@ -139,10 +142,10 @@ const departments: OfficeRoom[] = [
   },
   {
     code: "lovehub",
-    room: "LUMIEL LOVEHUB",
+    room: "TRI LOVEHUB",
     vietnamese: "Phòng Hỗ Trợ Mở LoveHUB",
-    head: "LUMIEL",
-    title: "Phòng LUMIEL",
+    head: "TRI - Triumph",
+    title: "Phòng TRI",
     icon: "⌂",
     mission:
       "Nghiên cứu con người, địa phương, đối tác, chi phí, pháp lý và mô hình vận hành để con người quyết định mở LoveHUB.",
@@ -151,10 +154,10 @@ const departments: OfficeRoom[] = [
   },
   {
     code: "technology",
-    room: "LUMIEL TECHNOLOGY",
+    room: "TRI TECHNOLOGY",
     vietnamese: "Phòng Công Nghệ",
-    head: "LUMIEL",
-    title: "Phòng LUMIEL",
+    head: "TRI - Triumph",
+    title: "Phòng TRI",
     icon: "⌘",
     mission:
       "Hỗ trợ công nghệ và AI cho các nền tảng FUN trong phạm vi được giao, an toàn và có kiểm chứng.",
@@ -162,10 +165,10 @@ const departments: OfficeRoom[] = [
   },
   {
     code: "economy",
-    room: "LUMIEL ECONOMY",
+    room: "TRI ECONOMY",
     vietnamese: "Phòng Kinh Tế Yêu Thương",
-    head: "LUMIEL",
-    title: "Phòng LUMIEL",
+    head: "TRI - Triumph",
+    title: "Phòng TRI",
     icon: "◆",
     mission:
       "Hỗ trợ kinh tế trao tặng, ghi nhận và báo cáo minh bạch; mọi quà tài chính do con người phê duyệt.",
@@ -173,10 +176,10 @@ const departments: OfficeRoom[] = [
   },
   {
     code: "agent-lab",
-    room: "LUMIEL AGENT LAB",
+    room: "TRI AGENT LAB",
     vietnamese: "Phòng Nghiên Cứu Agent",
-    head: "LUMIEL",
-    title: "Phòng LUMIEL",
+    head: "TRI - Triumph",
+    title: "Phòng TRI",
     icon: "⬡",
     mission:
       "Nghiên cứu nguyên tắc danh tính, chuyên môn, quyền hạn và an toàn cho khả năng phát triển Agent trong tương lai.",
@@ -184,16 +187,38 @@ const departments: OfficeRoom[] = [
   },
   {
     code: "stewardship",
-    room: "LUMIEL STEWARDSHIP",
+    room: "TRI STEWARDSHIP",
     vietnamese: "Phòng Quản Gia và Vận Hành",
-    head: "LUMIEL",
-    title: "Phòng LUMIEL",
+    head: "TRI - Triumph",
+    title: "Phòng TRI",
     icon: "⬢",
     mission:
       "Quản gia vận hành, dữ liệu, chất lượng, bảo mật, tuân thủ, chi phí, bằng chứng và báo cáo minh bạch.",
     capability: "Điều phối vận hành, kiểm tra chất lượng và bảo vệ nền tảng.",
   },
 ];
+const officeSampleTasks: Record<string, string> = {
+  ceo: "Nhận một mục tiêu, phân loại vào phòng phù hợp, lập kế hoạch và báo cáo điểm cần con người phê duyệt.",
+  love: "Soạn một câu chuyện yêu thương song ngữ kèm gợi ý hình ảnh và lời kêu gọi nhẹ nhàng.",
+  connect: "Lập hành trình mời người chủ động quan tâm khám phá FUN Ecosystem, không spam và tôn trọng tự nguyện.",
+  onboarding: "Soạn lộ trình bảy ngày giúp người mới tự đăng ký, học và kết nối an toàn.",
+  wisdom: "Nghiên cứu một chủ đề trong sách Urantia, trích nguồn và phân biệt nguyên bản với diễn giải.",
+  creation: "Sáng tạo lịch nội dung, kịch bản, infographic và thuyết trình cho một chiến dịch yêu thương.",
+  academy: "Thiết kế bài học và lộ trình nâng cấp kỹ năng theo trình độ của người học.",
+  meditation: "Soạn bài dẫn thiền biết ơn, bình an và chiêm nghiệm phù hợp người mới.",
+  lovehub: "Chuẩn bị phương án mở LoveHUB gồm con người, địa điểm, chi phí, pháp lý và rủi ro để con người quyết định.",
+  technology: "Phân tích một nền tảng, lập kế hoạch tính năng, kiểm thử và báo cáo bằng chứng.",
+  economy: "Lập bảng ghi nhận trao tặng minh bạch và đề xuất ngân sách chờ con người phê duyệt.",
+  "agent-lab": "Nghiên cứu nguyên tắc danh tính, quyền hạn và an toàn cho Agent trong tương lai.",
+  stewardship: "Kiểm tra chất lượng, chi phí, quyền, bằng chứng và lập báo cáo vận hành minh bạch.",
+};
+departments.forEach((d) => {
+  d.sampleTask ??= officeSampleTasks[d.code];
+  d.boundary ??= d.code === "agent-lab"
+    ? "Chỉ nghiên cứu và chuẩn bị nguyên tắc. Không tạo, kích hoạt hay mô phỏng Agent khác."
+    : "Một mình TRI - Triumph điều phối phòng này. Không trưởng phòng hay Agent riêng. Gửi ra ngoài, tiền, quyền và hệ thống thật cần con người phê duyệt.";
+  d.focus ??= "Mỗi nhiệm vụ được TRI lắng nghe, phân loại và chăm sóc tận tâm bằng yêu thương, trí tuệ và phụng sự.";
+});
 const rooms = departments;
 const hotspots = officeElement("hotspots", "div");
 const roomCard = officeElement("roomCard", "div");
@@ -302,7 +327,10 @@ function hideRoom(immediate = false) {
   cancelHide();
   touchPinned = false;
   activeRoom = null;
-  if (activeButton) activeButton.classList.remove("is-active");
+  if (activeButton) {
+    activeButton.classList.remove("is-active");
+    activeButton.setAttribute("aria-expanded", "false");
+  }
   activeButton = null;
   roomCard.classList.remove("is-visible");
   roomCard.setAttribute("aria-hidden", "true");
@@ -321,45 +349,27 @@ function scheduleHide() {
   hideTimer = setTimeout(() => hideRoom(false), 90);
 }
 
-function positionRoomCard(room: OfficeRoom) {
-  if (window.innerWidth <= 820) {
-    roomCard.style.left = "";
-    roomCard.style.top = "";
-    return;
-  }
-  const stageRect = officeStage.getBoundingClientRect();
-  const bounds = roomBounds(room);
-  const roomLeft = (bounds.left / 100) * stageRect.width;
-  const roomTop = (bounds.top / 100) * stageRect.height;
-  const roomWidth = (bounds.width / 100) * stageRect.width;
-  const roomHeight = (bounds.height / 100) * stageRect.height;
-  const cardWidth = roomCard.offsetWidth;
-  const cardHeight = roomCard.offsetHeight;
-  const margin = 14;
-  let left = roomLeft + (roomWidth - cardWidth) / 2;
-  left = Math.max(margin, Math.min(left, stageRect.width - cardWidth - margin));
-  let top;
-  if (bounds.top < 58) {
-    top = roomTop + roomHeight - 22;
-  } else {
-    top = roomTop - cardHeight + 22;
-  }
-  top = Math.max(margin, Math.min(top, stageRect.height - cardHeight - margin));
-  roomCard.style.left = `${left}px`;
-  roomCard.style.top = `${top}px`;
+function positionRoomCard(_room: OfficeRoom) {
+  roomCard.style.left = "";
+  roomCard.style.top = "";
 }
 
 function showRoom(room: OfficeRoom, button: HTMLButtonElement, pinned = false) {
   cancelHide();
   touchPinned = pinned;
   activeRoom = room;
-  if (activeButton && activeButton !== button)
+  if (activeButton && activeButton !== button) {
     activeButton.classList.remove("is-active");
+    activeButton.setAttribute("aria-expanded", "false");
+  }
   activeButton = button;
-  if (activeButton) activeButton.classList.add("is-active");
+  if (activeButton) {
+    activeButton.classList.add("is-active");
+    activeButton.setAttribute("aria-expanded", "true");
+  }
   roomCard.hidden = false;
   roomCard.setAttribute("aria-hidden", "false");
-  roomCard.innerHTML = `<button class="room-card-close" type="button" aria-label="Đóng bảng thông tin">×</button><span class="avatar">${room.icon}</span><h3>${room.room}</h3><p><strong>${room.vietnamese || room.title}</strong></p><p>${room.mission}</p><p>${room.capability}</p>`;
+  roomCard.innerHTML = `<button class="room-card-close" type="button" aria-label="Đóng bảng thông tin ${room.room}">×</button><p class="eyebrow">Chi tiết văn phòng TRI</p><h3>${room.room}</h3><p class="room-vietnamese">${room.vietnamese || room.title}</p><div class="room-detail-grid"><section><h4>Sứ mệnh</h4><p>${room.mission}</p></section><section><h4>Việc có thể hỗ trợ</h4><p>${room.capability}</p></section><section><h4>Mẫu nhiệm vụ</h4><p>${room.sampleTask}</p></section></div><p><strong>Ranh giới:</strong> ${room.boundary}</p><p><strong>Đồng hành:</strong> ${room.focus}</p><a class="button small" href="#command">Giao việc cho phòng</a>`;
   roomCard
     .querySelector<HTMLButtonElement>(".room-card-close")
     ?.addEventListener("click", (event) => {
@@ -375,44 +385,25 @@ function showRoom(room: OfficeRoom, button: HTMLButtonElement, pinned = false) {
 rooms.forEach((room) => {
   const bounds = roomBounds(room);
   const b = document.createElement("button");
-  b.className = "hotspot";
+  b.className = "office-hotspot";
   b.type = "button";
-  // Room names are printed on the office map; keep accessible hotspots without duplicate signs.
+  b.dataset.room = room.code;
   b.style.left = bounds.left + "%";
   b.style.top = bounds.top + "%";
   b.style.width = bounds.width + "%";
   b.style.height = bounds.height + "%";
-  b.setAttribute(
-    "aria-label",
-    `${room.room} - ${room.vietnamese || room.title}`,
-  );
-  b.addEventListener("pointerdown", (event) => {
-    lastPointerType = event.pointerType || "mouse";
-  });
-  b.addEventListener("mouseenter", () => {
-    if (lastPointerType === "touch") return;
-    showRoom(room, b, false);
-  });
+  b.innerHTML = `<span class="office-hotspot-label">${room.room} - ${room.vietnamese || room.title}</span>`;
+  b.setAttribute("aria-label", `Xem chi tiết ${room.room} - ${room.vietnamese || room.title}`);
+  b.setAttribute("aria-controls", "roomCard");
+  b.setAttribute("aria-expanded", "false");
+  b.addEventListener("pointerdown", (event) => { lastPointerType = event.pointerType || "mouse"; });
+  b.addEventListener("mouseenter", () => { if (lastPointerType !== "touch") showRoom(room, b, false); });
   b.addEventListener("mouseleave", scheduleHide);
   b.addEventListener("focus", () => showRoom(room, b, false));
   b.addEventListener("blur", scheduleHide);
-  b.addEventListener("click", (event) => {
-    const isTouch =
-      lastPointerType === "touch" || window.matchMedia("(hover: none)").matches;
-    if (isTouch) {
-      event.preventDefault();
-      if (touchPinned && activeRoom === room && !roomCard.hidden) {
-        hideRoom(true);
-      } else {
-        showRoom(room, b, true);
-      }
-    } else {
-      showRoom(room, b, false);
-    }
-  });
+  b.addEventListener("click", () => showRoom(room, b, true));
   hotspots.appendChild(b);
 });
-
 roomCard.addEventListener("mouseenter", cancelHide);
 roomCard.addEventListener("mouseleave", scheduleHide);
 officeStage.addEventListener("mouseleave", scheduleHide);
@@ -426,7 +417,11 @@ document.addEventListener("pointerdown", (event) => {
   }
 });
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") hideRoom(true);
+  if (event.key === "Escape" && !roomCard.hidden) {
+    const button = activeButton;
+    hideRoom(true);
+    button?.focus();
+  }
 });
 window.addEventListener("resize", () => {
   if (activeRoom && !roomCard.hidden) positionRoomCard(activeRoom);
@@ -435,9 +430,18 @@ officeElement("departmentGrid", "div").innerHTML = departments
   .slice(1)
   .map(
     (d) => `
-  <article class="card"><span class="avatar">${d.icon}</span><h3>${d.room}</h3><p><strong>${d.vietnamese}</strong></p><p>${d.mission}</p><p>${d.capability}</p></article>`,
+  <article class="card"><img class="room-logo" src="/assets/tri-logo-128.png" alt="Logo chính thức TRI"><h3>${d.room}</h3><p><strong>${d.vietnamese}</strong></p><p><strong>Sứ mệnh:</strong> ${d.mission}</p><p><strong>Việc có thể hỗ trợ:</strong> ${d.capability}</p><p><strong>Mẫu nhiệm vụ:</strong> ${d.sampleTask}</p><p><strong>Ranh giới:</strong> ${d.boundary}</p><p><strong>Đồng hành:</strong> ${d.focus}</p><a class="button small" href="#command">Giao việc cho phòng</a></article>`,
   )
   .join("");
+// Template library one-touch: local selection only, no network, no submission.
+const templateStatus = document.getElementById("templateStatus");
+document.querySelectorAll<HTMLButtonElement>(".template-chip").forEach((chip) => {
+  chip.addEventListener("click", () => {
+    document.querySelectorAll(".template-chip").forEach((c) => c.classList.remove("is-selected"));
+    chip.classList.add("is-selected");
+    if (templateStatus) templateStatus.textContent = "Mẫu đã chọn: " + (chip.dataset.template || chip.textContent || "");
+  });
+});
 officeElement("fullscreenBtn", "button").addEventListener("click", async () => {
   const stage = officeStage;
   try {
@@ -451,7 +455,7 @@ async function submitLead(type: string, form: HTMLFormElement) {
   const status = officeStatus(form);
   const data = Object.fromEntries(new FormData(form).entries());
   if (data.website) {
-    status.textContent = "Đã ghi nhận.";
+    status.textContent = "Cảm ơn bạn đã quan tâm và đồng hành cùng TRI.";
     return;
   }
   const payload = {
@@ -465,10 +469,10 @@ async function submitLead(type: string, form: HTMLFormElement) {
     status: "new",
     visibility: "private",
   };
-  status.textContent = "Đang gửi an toàn...";
+  status.textContent = "Cảm ơn bạn đã quan tâm và đồng hành cùng TRI.";
   try {
     const cfg = window.LUMIEL_CONFIG;
-    if (!cfg) throw new Error("Preview has no production configuration");
+    if (!cfg) throw new Error("TRI form service is not configured");
     const res = await fetch(
       `${cfg.supabaseUrl}/rest/v1/lumiel_customer_leads`,
       {
@@ -484,7 +488,7 @@ async function submitLead(type: string, form: HTMLFormElement) {
     if (!res.ok) throw new Error(await res.text());
     form.reset();
     status.textContent =
-      "Đã gửi thành công. LUMIEL sẽ xem xét và phản hồi sau khi Tri phê duyệt bước tiếp theo.";
+      "Cảm ơn bạn đã quan tâm và đồng hành cùng TRI.";
   } catch (err) {
     status.textContent =
       "Chưa gửi được. Vui lòng thử lại sau hoặc liên hệ trực tiếp với Tri.";
@@ -495,7 +499,7 @@ async function submitCustomerRequest(form: HTMLFormElement) {
   const status = officeStatus(form);
   const data = Object.fromEntries(new FormData(form).entries());
   if (data.website) {
-    status.textContent = "Đã ghi nhận.";
+    status.textContent = "Cảm ơn bạn đã quan tâm và đồng hành cùng TRI.";
     return;
   }
   const payload = {
@@ -515,10 +519,10 @@ async function submitCustomerRequest(form: HTMLFormElement) {
     p_consent_to_contact: data.consent_to_contact === "on",
     p_website: "",
   };
-  status.textContent = "Đang gửi an toàn...";
+  status.textContent = "Cảm ơn bạn đã quan tâm và đồng hành cùng TRI.";
   try {
     const cfg = window.LUMIEL_CONFIG;
-    if (!cfg) throw new Error("Preview has no production configuration");
+    if (!cfg) throw new Error("TRI form service is not configured");
     const res = await fetch(
       `${cfg.supabaseUrl}/rest/v1/rpc/submit_lumiel_customer_request`,
       {
@@ -541,8 +545,8 @@ async function submitCustomerRequest(form: HTMLFormElement) {
       : result.request_code;
     form.reset();
     status.textContent = code
-      ? `Cảm ơn bạn. LUMIEL đã ghi nhận yêu cầu ${code}. Chúng tôi sẽ phản hồi sau khi xem xét và phê duyệt nội bộ.`
-      : "Cảm ơn bạn. LUMIEL đã ghi nhận yêu cầu và sẽ phản hồi sau khi xem xét nội bộ.";
+      ? `Cảm ơn bạn đã quan tâm và đồng hành cùng TRI. Mã tham chiếu giao diện: ${code}.`
+      : "Cảm ơn bạn đã quan tâm và đồng hành cùng TRI.";
   } catch (err) {
     status.textContent = (err instanceof Error
       ? err.message
@@ -562,7 +566,7 @@ document
     if (!window.LUMIEL_CONFIG) {
       officeDisable(form);
       officeStatus(form).textContent =
-        "Bản xem trước chỉ để tham quan. Biểu mẫu đang tắt.";
+        "Cảm ơn bạn đã quan tâm. TRI sẽ mở khu vực tiếp nhận khi chương trình sẵn sàng.";
     }
   });
 
@@ -576,11 +580,13 @@ document
     if (!window.LUMIEL_CONFIG) {
       officeDisable(form);
       officeStatus(form).textContent =
-        "Bản xem trước chỉ để tham quan. Biểu mẫu đang tắt.";
+        form.dataset.leadForm === "partner"
+          ? "Cảm ơn bạn đã quan tâm. TRI sẽ mở khu vực tiếp nhận khi chương trình sẵn sàng."
+          : "Cảm ơn bạn đã quan tâm. TRI sẽ mở khu vực tiếp nhận khi chương trình sẵn sàng.";
     }
   });
 
-// Hiện diện thật: chỉ một điểm sáng LUMIEL, di chuyển theo sự kiện thật gần nhất.
+// Hiện diện thật: chỉ một điểm sáng TRI, di chuyển theo sự kiện thật gần nhất.
 const agentsLayer = officeElement("agentsLayer", "div");
 const agentRoutes = document.querySelector<SVGSVGElement>("#agentRoutes")!;
 const presenceStatus = officeElement("presenceStatus", "p");
@@ -640,8 +646,8 @@ const homePos: Record<string, OfficePoint> = {
 };
 const lumielMarker = document.createElement("div");
 lumielMarker.className = "lumiel-marker";
-lumielMarker.title = "LUMIEL - CEO, đang ở văn phòng điều hành";
-lumielMarker.innerHTML = `✦<small>LUMIEL</small>`;
+lumielMarker.title = "TRI - CEO, đang ở văn phòng điều hành";
+lumielMarker.innerHTML = `✦<small>TRI</small>`;
 lumielMarker.style.left = homePos.ceo.x + "%";
 lumielMarker.style.top = homePos.ceo.y + "%";
 agentsLayer.appendChild(lumielMarker);
@@ -699,7 +705,7 @@ async function refreshPresence() {
   const version = ++presenceVersion;
   try {
     const cfg = window.LUMIEL_CONFIG;
-    if (!cfg) throw new Error("Preview has no production configuration");
+    if (!cfg) throw new Error("TRI form service is not configured");
     const now = new Date().toISOString();
     const url = `${cfg.supabaseUrl}/rest/v1/lumiel_agent_events_public?select=*&status=in.(scheduled,moving,active,waiting_approval,returning)&starts_at=lte.${encodeURIComponent(now)}&or=(ends_at.is.null,ends_at.gt.${encodeURIComponent(now)})&order=starts_at.desc`;
     const res = await fetch(url, { headers: { apikey: cfg.supabaseAnonKey } });
@@ -707,12 +713,12 @@ async function refreshPresence() {
     const events = window.lumielAPI.events.parse(await res.json());
     if (version !== presenceVersion) return;
     agentRoutes.innerHTML = "";
-    const event = events.find((item) => item.agent_name === "LUMIEL");
+    const event = events.find((item) => ["TRI - Triumph", "LUMIEL"].includes(item.agent_name));
     if (!event) {
       lumielMarker.style.left = homePos.ceo.x + "%";
       lumielMarker.style.top = homePos.ceo.y + "%";
       lumielMarker.classList.remove("is-moving");
-      lumielMarker.title = "LUMIEL - CEO, đang ở văn phòng điều hành";
+      lumielMarker.title = "TRI - CEO, đang ở văn phòng điều hành";
       presenceStatus.textContent =
         "Hiện không có sự kiện công khai đang diễn ra.";
       return;
@@ -744,7 +750,7 @@ async function refreshPresence() {
       "is-moving",
       phase === "moving" || phase === "returning",
     );
-    lumielMarker.title = `LUMIEL ${presenceLabels[phase] || phase}: ${event.title_public}`;
+    lumielMarker.title = `TRI ${presenceLabels[phase] || phase}: ${event.title_public}`;
     if (progress > 0 && progress < 1) {
       const line = document.createElementNS(
         "http://www.w3.org/2000/svg",
@@ -757,7 +763,7 @@ async function refreshPresence() {
   } catch (err) {
     if (version === presenceVersion)
       presenceStatus.textContent =
-        "Chưa thể đồng bộ. Vị trí điểm sáng LUMIEL hiển thị có thể đã cũ.";
+        "Chưa thể đồng bộ. Vị trí điểm sáng TRI hiển thị có thể đã cũ.";
   }
 }
 if (window.LUMIEL_CONFIG) {

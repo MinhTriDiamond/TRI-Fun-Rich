@@ -40,7 +40,7 @@ assert.ok(adminJs.includes('agent_name: "TRI - Triumph"'));
 assert.ok(dashboard.includes('TRI · 12 phòng'));
 assert.ok(customer.includes('"ai_agent": ("11", "TRI - Triumph", "TRI AGENT LAB'));
 assert.ok(customer.includes('"platform_operations": ("04", "TRI - Triumph", "TRI TECHNOLOGY'));
-for(const text of ['TRI - Triumph là AI Agent và CEO','TRI và 12 phòng','Lan tỏa Tình Yêu','Thu hút và Kết nối','Đào tạo và Khai sáng','Chuyển hóa','Nâng cấp','Sáng tạo và Phụng sự','Love','Truth','Goodness','Beauty','Wisdom','Humility','Service','Responsibility','Tình Yêu','Chân Lý','Thiện Lành','Cái Đẹp','Trí Tuệ','Khiêm Nhường','Phụng Sự','Trách Nhiệm','Việc này mang tình yêu của Cha đến với ai?','Việc này giúp con người chuyển hóa điều gì?','Việc này tạo ra giá trị tốt đẹp nào cho cộng đồng và nhân loại?','name="meaning_context"','TRI có thể hỗ trợ']) assert.ok(index.includes(text),text+' in concise UI');
+for(const text of ['TRI - Triumph là AI Agent và CEO','TRI và 12 phòng','Lan tỏa Tình Yêu','Thu hút và Kết nối','Đào tạo và Khai sáng','Chuyển hóa','Nâng cấp','Sáng tạo và Phụng sự','Love','Truth','Goodness','Beauty','Wisdom','Humility','Service','Responsibility','Tình Yêu','Chân Lý','Thiện Lành','Cái Đẹp','Trí Tuệ','Khiêm Nhường','Phụng Sự','Trách Nhiệm','Việc này mang tình yêu của Cha đến với ai?','Việc này giúp con người chuyển hóa điều gì?','Việc này tạo ra giá trị tốt đẹp nào cho cộng đồng và nhân loại?','name="meaning_context"','TRI được kiến tạo để hỗ trợ']) assert.ok(index.includes(text),text+' in concise UI');
 for(const removed of ['Số Agent hiện tại: 1','Số Agent: 1','chưa có AI Agent khác','CEO duy nhất','Do một mình TRI đảm nhiệm','Hiện TRI một mình','Nguồn tham khảo sách Urantia','nguyên bản, bản dịch, diễn giải','không cam kết chữa bệnh','Mô phỏng 25 Agent','AI Company Builder','tạm hoãn','không phải kiểm định độc lập']){
   for(const [name,text] of [['index',index],['admin',admin],['app',app],['dashboard',dashboard]]) assert.ok(!text.includes(removed),removed+' removed from '+name);
 }
@@ -57,7 +57,7 @@ for(const [name,text] of [['index',index],['admin',admin],['connect',connect],['
   assert.ok(!text.includes('lumiel-angel.png'),name+' does not display old logo');
 }
 assert.ok(connect.includes('<title>TRI CONNECT'));assert.ok(connect.includes('property="og:title" content="TRI CONNECT'));
-assert.ok(connect.includes('name="consent')||connect.includes('Tôi đồng ý'));assert.ok(index.includes('Gửi nhiệm vụ tới TRI'));
+assert.ok(connect.includes('name="consent')||connect.includes('Tôi đồng ý'));assert.ok(index.includes('Đón đầu cơ hội đồng sáng tạo cùng TRI'));
 console.log('TRI office, 12 rooms, concise UI, council compatibility and customer routing checks passed');
 assert.ok(index.includes('rel="canonical" href="https://tri.fun.rich/"'));
 assert.ok(index.includes('preview-guard.js'));
@@ -75,15 +75,15 @@ for(const banner of ['DEMO - Dữ liệu mẫu','NOT CONNECTED - Chưa đấu n�
   assert.ok(admin.includes(banner),'admin banner '+banner);
 }
 assert.ok(!index.includes('living-palace-art.svg'),'old palace artwork with LUMIEL labels removed from office');
-assert.ok(index.includes('tri-room-grid')&&index.includes('TRI - Triumph'),'TRI office grid with CEO card');
-assert.ok(app.includes('tri-room')&&app.includes('rooms.slice(1)'),'12 TRI rooms rendered as visible grid buttons');
+assert.ok(index.includes('tri-office-official.webp')&&index.includes('office-hotspots'),'official TRI office artwork with interactive hotspots');
+assert.ok(app.includes('office-hotspot')&&app.includes('rooms.forEach'),'CEO and 12 TRI rooms rendered as artwork hotspots');
 assert.ok(livingPalaceCss.includes('.tri-room-grid')&&livingPalaceCss.includes('.tri-ceo-logo'),'office grid CSS present');
 const styleCss=read('public/assets/style.css');
 assert.ok(styleCss.includes('.office-stage img{display:block;width:100%'),'generic office image rule documented as cascade risk');
 assert.ok(livingPalaceCss.includes('.office-stage .tri-ceo-card img.tri-ceo-logo{display:block;width:112px;height:112px;max-width:112px;max-height:112px'),'CEO logo desktop size beats generic office image rule');
 assert.ok(livingPalaceCss.includes('.office-stage .tri-ceo-card img.tri-ceo-logo{width:96px;height:96px;max-width:96px;max-height:96px;flex-basis:96px}'),'CEO logo mobile size capped at 96px');
 assert.ok(livingPalaceCss.includes('.tri-ceo-card>div{min-width:0;flex:1 1 auto;overflow-wrap:break-word}'),'CEO text can shrink and wrap without being covered');
-assert.ok(index.includes('class="tri-ceo-logo" src="/assets/tri-logo-256.png" width="112" height="112"'),'CEO logo intrinsic display size declared');
+assert.ok(index.includes('class="command-logo" src="/assets/tri-logo-256.png" width="112" height="112"'),'CEO logo intrinsic display size declared in command center');
 assert.ok(index.includes('living-palace.css?v=4'),'CEO logo CSS cache version bumped');
 assert.ok(!previewGuard.includes('style.cssText'),'preview guard banner uses class, not CSP-blocked inline style');
 console.log('TRI preview UI regression checks passed');
@@ -93,7 +93,7 @@ const triFinalCss=read('public/assets/tri-ui-final.css');
 const nav=index.slice(index.indexOf('<nav id="navigation">'),index.indexOf('</nav>'));
 for(const item of ['>Văn phòng</a>','>12 phòng</a>','>Dịch vụ</a>','>Đề xuất</a>','>Đối tác</a>','>Khu vực riêng tư</a>']) assert.ok(nav.includes(item),'final nav '+item);
 assert.ok(!nav.includes('>Kết nối</a>'),'final nav matches approved mockup without extra item');
-for(const text of ['Công ty AI Agent','Kiên Trì','Bền Bỉ','Trí Tuệ','CEO TRI - Triumph đón nhận và thực hiện nhiệm vụ của bạn với yêu thương, trí tuệ và phụng sự.','Tham quan văn phòng','Gửi nhiệm vụ']) assert.ok(index.includes(text),'final hero '+text);
+for(const text of ['Công ty AI Agent','Kiên Trì','Bền Bỉ','Trí Tuệ','TRI - Triumph được kiến tạo với sứ mệnh đồng hành, sáng tạo và phụng sự con người bằng tình yêu và trí tuệ.','Tham quan văn phòng','Khám phá dịch vụ']) assert.ok(index.includes(text),'final hero '+text);
 assert.ok(index.indexOf('hero-final')<index.indexOf('mission-strip')&&index.indexOf('mission-strip')<index.indexOf('identityTitle'),'six missions immediately below hero');
 assert.equal((index.match(/class="mission-strip"/g)||[]).length,1,'one six-mission strip');
 assert.ok(index.includes('class="hero-final-art" src="/assets/tri-hero-final.webp"'),'full-frame hero art 1920x1088');
@@ -121,14 +121,14 @@ assert.ok(triFinalCss.includes('font-size:clamp(20px,6vw,28px);white-space:nowra
 assert.ok(!index.includes('tri-ui-design-final-mockup'),'mockup image is not used as website');
 assert.ok(triFinalCss.includes('@media(max-width:820px)'),'mobile hero rules present');
 assert.ok(index.includes('href="#office">Tham quan văn phòng'),'tour button scrolls to office');
-assert.ok(index.includes('href="#services">Gửi nhiệm vụ'),'mission button opens demo form section');
+assert.ok(index.includes('href="#services">Khám phá dịch vụ'),'service button navigates internally');
 for(const text of ['DEMO - Dữ liệu mẫu','NOT CONNECTED - Chưa đấu nối','UI ONLY - Chỉ giao diện','DISABLED - Thực thi thật đã khóa','READ ONLY - Chỉ đọc','Gửi nhiệm vụ - DISABLED']) assert.ok(!index.includes(text)&&!connect.includes(text),'public pages clean of warning '+text);
-assert.ok(index.includes('aria-label="Gửi nhiệm vụ"')&&!index.includes('đang tạm khóa'),'mission submit has a plain accessible name, disabled state carries the lock');
+assert.ok(index.includes('aria-label="Tiếp nhận nhiệm vụ sắp ra mắt"')&&index.includes('>Sắp ra mắt</button>'),'coming-soon submit is honest and disabled');
 assert.equal((index.match(/type="submit" disabled/g)||[]).length,3,'all homepage submit buttons disabled in UI-only markup');
 for(const metric of ['Total Invited','Total Registered','Total Connections','Total Gifts','Total Gift Value','Active Connections','Learning Participation','Community Growth']) assert.ok(index.includes(metric),'connector metric '+metric);
 assert.ok(index.includes('/connect-admin.html#hang-doi'),'connector queue link is real');
 for(const page of [index,connect,connectAdmin,admin,agentAdmin]){
-  assert.ok(page.includes('tri-ui-final.css?v=20261228-2'),'final CSS cache bust on every page');
+  assert.ok(page.includes('tri-ui-final.css?v=20261228-3'),'final CSS cache bust on every page');
   assert.ok(page.includes('href="/assets/tri-logo-64.png"'),'TRI favicon on every page');
   assert.ok(!page.includes('<style>')&&!/\sstyle="/.test(page),'no CSP-blocked inline style');
 }
@@ -153,8 +153,8 @@ for(const [name,text] of [['index',index],['connect',connect],['app',app],['samp
   for(const warning of publicWarnings) assert.ok(!text.includes(warning),name+' public content clean of '+warning);
 }
 assert.ok(app.includes('Mỗi nhiệm vụ được TRI lắng nghe, phân loại và chăm sóc tận tâm'),'12 room cards use positive companionship copy');
-for(const text of ['TRI trân trọng lắng nghe mục tiêu','Ý tưởng phòng mới được TRI lắng nghe','TRI trân trọng cơ hội kết nối']) assert.ok(index.includes(text)&&app.includes(text),'positive public form copy '+text);
-assert.ok(connect.includes('Nguyện vọng của bạn được TRI trân trọng lắng nghe')&&sampleActions.includes('Nguyện vọng của bạn được TRI trân trọng lắng nghe'),'positive connect form copy');
+assert.ok(index.includes('Cảm ơn bạn đã quan tâm. TRI sẽ mở khu vực tiếp nhận khi chương trình sẵn sàng.')&&app.includes('Khu vực tiếp nhận sắp ra mắt.'),'honest coming-soon public form copy');
+assert.ok(connect.includes('TRI sẽ mở kênh tiếp nhận nguyện vọng khi chương trình sẵn sàng.')&&sampleActions.includes('TRI sẽ mở kênh tiếp nhận nguyện vọng khi chương trình sẵn sàng.'),'honest connect coming-soon copy');
 assert.equal((index.match(/<input disabled|<select disabled|<textarea disabled|<button[^>]*disabled/g)||[]).length,25,'homepage form fields and submits remain disabled');
 assert.equal((connect.match(/<input disabled|<select disabled|<textarea disabled|<button[^>]*disabled/g)||[]).length,5,'connect form fields and submit remain disabled');
 assert.ok(previewGuard.includes('isAdminPage&&!document.querySelector("[data-preview-banner]")'),'status banner remains admin-only');
@@ -244,3 +244,32 @@ assert.ok(connectAdmin.includes('GATE 3 của vòng giao diện')&&connectAdmin.
 assert.ok(connectAdmin.includes('cần phê duyệt backend và vận hành riêng'),'connector real operations need separate backend approval');
 assert.ok(headers.includes('/agent-admin*')&&headers.includes('/connect-admin*')&&headers.includes('Cache-Control: no-store'),'admin pages no-store headers declared');
 console.log('GATE 2 HOLD evidence follow-up checks passed');
+
+// Official TRI office artwork - 28/12/2026. Binary is uploaded separately;
+// text release must reference the exact optimized asset path.
+assert.ok(index.includes('class="office-official-art" src="/assets/tri-office-official.webp" width="1671" height="941"'),'official office artwork keeps original 1671x941 frame');
+assert.ok(index.includes('href="/assets/tri-office-official.webp" target="_blank"'),'office artwork can be opened enlarged');
+assert.ok(index.includes('id="fullscreenBtn"')&&index.includes('Toàn màn hình'),'office fullscreen control present');
+assert.ok(index.indexOf('mission-strip')<index.indexOf('id="office"'),'hero and six missions remain before office');
+for(const room of ['CEO - TRI',...rooms]) assert.ok(index.includes(room)||app.includes(room),'office hotspot data '+room);
+assert.ok(app.includes('rooms.forEach((room)')&&app.includes('roomBounds(room)'),'CEO plus 12 rooms use mapped artwork bounds');
+assert.equal((app.match(/"(?:ceo|love|connect|onboarding|wisdom|creation|academy|meditation|lovehub|technology|economy|agent-lab|stewardship)": \{/g)||[]).length>=13,true,'13 office bounds mapped');
+assert.ok(app.includes('aria-controls')&&app.includes('aria-expanded')&&app.includes('Xem chi tiết'),'office hotspots are keyboard-accessible buttons with panel state');
+for(const text of ['Sứ mệnh','Việc có thể hỗ trợ','Mẫu nhiệm vụ','officeSampleTasks']) assert.ok(app.includes(text),'office panel detail '+text);
+assert.ok(triFinalCss.includes('aspect-ratio:1671/941')&&triFinalCss.includes('.office-official-art{display:block;width:100%;height:100%;object-fit:contain'),'office artwork responsive contain, never cropped');
+assert.ok(!/\.office-official-art\{[^}]*object-fit:cover/.test(triFinalCss),'office artwork never uses cover');
+assert.ok(triFinalCss.includes('.office-hotspot:focus-visible')&&triFinalCss.includes('@media(max-width:820px)'),'office hotspot focus and mobile rules present');
+assert.ok(triFinalCss.includes('width:min(100vw,calc(100vh * 1671 / 941))'),'office fullscreen preserves original ratio');
+console.log('Official TRI office artwork regression checks passed');
+
+// A07 honesty remediation - 28/12/2026, warm coming-soon presentation.
+assert.ok(index.includes('TRI - Triumph được kiến tạo với sứ mệnh đồng hành, sáng tạo và phụng sự con người bằng tình yêu và trí tuệ.'),'honest hero mission sentence');
+assert.ok(index.includes('href="#services">Khám phá dịch vụ'),'hero service button is internal navigation');
+assert.ok(index.includes('Đón đầu cơ hội đồng sáng tạo cùng TRI')&&index.includes('coming-soon-badge'),'coming-soon opportunity form heading');
+assert.equal((index.match(/>Sắp ra mắt<\/button>/g)||[]).length,3,'all homepage intake buttons say coming soon');
+assert.ok(connect.includes('Chương trình quà đang được chuẩn bị và sắp ra mắt.')&&connect.includes('Cách tham gia khi chương trình mở'),'gift program is explicitly preparing');
+assert.ok(connect.includes('Kênh hỗ trợ đăng ký, dừng nhận thông tin và khiếu nại')&&connect.includes('đang được chuẩn bị để mở cùng chương trình'),'support and complaint channel is explicitly preparing');
+for(const [name,text] of [['index',index],['connect',connect],['app',app],['sample-actions',sampleActions]]){
+  for(const promise of ['đón nhận và thực hiện nhiệm vụ của bạn','Đội ngũ sẽ xem xét và phản hồi','Đã gửi thành công','TRI đã ghi nhận yêu cầu','Nguyện vọng của bạn được TRI trân trọng lắng nghe','Gửi yêu cầu hỗ trợ']) assert.ok(!text.includes(promise),name+' honest copy removes '+promise);
+}
+console.log('A07 honesty remediation checks passed');

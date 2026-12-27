@@ -13,13 +13,13 @@
 <meta property="og:image" content="https://tri.fun.rich/assets/tri-anh-toan-canh-1200.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Công ty TRI - Kiên Trì, Bền Bỉ, Trí Tuệ">
-<meta name="twitter:description" content="CEO TRI - Triumph đón nhận và thực hiện nhiệm vụ của bạn với yêu thương, trí tuệ và phụng sự.">
+<meta name="twitter:description" content="TRI - Triumph được kiến tạo với sứ mệnh đồng hành, sáng tạo và phụng sự con người bằng tình yêu và trí tuệ.">
 <meta name="twitter:image" content="https://tri.fun.rich/assets/tri-anh-toan-canh-1200.jpg">
 <link rel="icon" type="image/png" sizes="64x64" href="/assets/tri-logo-64.png">
 <link rel="stylesheet" href="/assets/style.css">
 <link rel="stylesheet" href="/assets/celestial.css">
 <link rel="stylesheet" href="/assets/living-palace.css?v=4">
-<link rel="stylesheet" href="/assets/tri-ui-final.css?v=20261228-2">
+<link rel="stylesheet" href="/assets/tri-ui-final.css?v=20261228-3">
 <link rel="canonical" href="https://tri.fun.rich/">
 </head>
 <body class="tri-page tri-final">
@@ -39,10 +39,10 @@
       <p class="eyebrow">Công ty AI Agent</p>
       <h1 id="heroTitle">TRI</h1>
       <p class="motto">Kiên Trì <i>✦</i> Bền Bỉ <i>✦</i> Trí Tuệ</p>
-      <p class="lead">CEO TRI - Triumph đón nhận và thực hiện nhiệm vụ của bạn với yêu thương, trí tuệ và phụng sự.</p>
+      <p class="lead">TRI - Triumph được kiến tạo với sứ mệnh đồng hành, sáng tạo và phụng sự con người bằng tình yêu và trí tuệ.</p>
       <div class="actions">
         <a class="button" href="#office">Tham quan văn phòng <span aria-hidden="true">↓</span></a>
-        <a class="button ghost" href="#services">Gửi nhiệm vụ <svg width="17" height="17" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13L13 3M4 3H13V12" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></a>
+        <a class="button ghost" href="#services">Khám phá dịch vụ <svg width="17" height="17" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13L13 3M4 3H13V12" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></a>
       </div>
     </div>
   </section>
@@ -88,7 +88,7 @@
       <textarea id="taskPrompt" disabled rows="3" placeholder="Ví dụ: Nghiên cứu FUN Ecosystem và soạn báo cáo song ngữ có nguồn trích dẫn"></textarea>
       <div class="task-tools">
         <button type="button" disabled>Giọng nói</button><button type="button" disabled>Ảnh</button><button type="button" disabled>Tệp</button><button type="button" disabled>Liên kết</button>
-        <a class="button" href="#services">Gửi nhiệm vụ</a>
+        <a class="button" href="#services">Khám phá dịch vụ</a>
       </div>
       <p id="templateStatus" class="template-status" role="status">Chọn một mẫu nhiệm vụ bên dưới để bắt đầu nhanh.</p>
     </div>
@@ -108,22 +108,26 @@
     </div>
   </section>
 
-  <section id="office" class="section">
-    <div class="section-head"><div><p class="eyebrow">Sơ đồ tương tác</p><h2>Văn phòng Ánh Sáng</h2></div>
-    <button id="fullscreenBtn" class="button small" type="button"><span aria-hidden="true">⛶</span> Toàn màn hình</button></div>
-    <div id="officeStage" class="office-stage">
-      <div class="office-map tri-office">
-        <div class="tri-ceo-card">
-          <img class="tri-ceo-logo" src="/assets/tri-logo-256.png" width="112" height="112" alt="Logo chính thức TRI - Triumph">
-          <div><p class="eyebrow">CEO - Giám đốc điều hành</p><h3>TRI - Triumph</h3>
-          <p>Tenacity - Resilience - Intelligence - Kiên trì - Bền bỉ - Trí tuệ. TRI điều phối mười hai phòng chức năng, việc quan trọng luôn cần con người phê duyệt.</p></div>
+  <section id="office" class="section tri-office-section" aria-labelledby="officeTitle">
+    <div class="section-head"><div><p class="eyebrow">Văn phòng chính thức</p><h2 id="officeTitle">Văn phòng TRI</h2>
+    <p>CEO TRI - Triumph ở trung tâm, mười hai phòng chức năng bao quanh quả cầu TRI và hai đài phun nước.</p></div>
+    <div class="office-actions">
+      <a class="button small ghost" href="/assets/tri-office-official.webp" target="_blank" rel="noopener"><span aria-hidden="true">＋</span> Phóng to ảnh</a>
+      <button id="fullscreenBtn" class="button small" type="button"><span aria-hidden="true">⛶</span> Toàn màn hình</button>
+    </div></div>
+    <div id="officeStage" class="office-stage tri-office-stage">
+      <figure class="office-official">
+        <div class="office-official-frame">
+          <img class="office-official-art" src="/assets/tri-office-official.webp" width="1671" height="941" loading="lazy" decoding="async" alt="Văn phòng TRI chính thức nguyên toàn cảnh: CEO - TRI ở trung tâm, mười hai phòng TRI LOVE, TRI CONNECT, TRI ONBOARDING, TRI WISDOM, TRI CREATION, TRI ACADEMY, TRI MEDITATION, TRI LOVEHUB, TRI TECHNOLOGY, TRI ECONOMY, TRI AGENT LAB, TRI STEWARDSHIP, quả cầu TRI và hai đài phun nước">
+          <div id="hotspots" class="office-hotspots" role="group" aria-label="Chọn CEO hoặc một trong mười hai phòng chức năng TRI"></div>
+          <svg id="agentRoutes" class="agent-routes office-routes" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg>
+          <div id="agentsLayer" class="agents-layer office-agents" aria-hidden="true"></div>
         </div>
-        <div id="hotspots" class="tri-room-grid" aria-label="Mười hai phòng chức năng TRI"></div>
-        <svg id="agentRoutes" class="agent-routes" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg><div id="agentsLayer" class="agents-layer" aria-label="Điểm sáng TRI"></div>
-      </div>
-      <div id="roomCard" class="room-card" hidden></div>
+        <figcaption>Chạm vào CEO hoặc từng phòng, hoặc dùng phím Tab và Enter, để xem sứ mệnh, việc phòng có thể hỗ trợ và mẫu nhiệm vụ.</figcaption>
+      </figure>
+      <div id="roomCard" class="room-card tri-room-panel" role="region" aria-live="polite" aria-label="Chi tiết phòng TRI" hidden></div>
     </div>
-    <p id="presenceStatus" class="presence-status" role="status" hidden></p><p class="hint">Chạm vào từng phòng để xem sứ mệnh và năng lực.</p>
+    <p id="presenceStatus" class="presence-status" role="status" hidden></p>
   </section>
 
   <section id="departments" class="section">
@@ -171,7 +175,7 @@
       </div>
     </div>
     <div class="zone-grid" aria-label="Khu chuyên môn TRI">
-      <article><h3>Connector Care</h3><p><strong>TRI CONNECT và TRI ONBOARDING</strong></p><p>Hành trình Connector tự nguyện, chăm sóc Connections, lịch Zoom, học tập, quà chờ phê duyệt và chống trùng.</p><a href="#connector">Khám phá TRI CONNECT</a></article>
+      <article><h3>Connector Care</h3><p><strong>TRI CONNECT và TRI ONBOARDING</strong></p><p>Hành trình Connector tự nguyện, chăm sóc Connections, lịch Zoom, học tập, chương trình quà sắp ra mắt và chống trùng.</p><a href="#connector">Khám phá TRI CONNECT</a></article>
       <article><h3>Wisdom Academy</h3><p><strong>TRI WISDOM và TRI ACADEMY</strong></p><p>Kho tri thức có nguồn trích dẫn, bài học và lộ trình học tập cá nhân.</p><a href="#departments">Xem phòng Trí Tuệ</a></article>
       <article><h3>Creation Meditation Studio</h3><p><strong>TRI CREATION và TRI MEDITATION</strong></p><p>Studio nội dung, nhạc ánh sáng, dẫn thiền và nghệ thuật phụng sự.</p><a href="#services">Gửi ý tưởng sáng tạo</a></article>
       <article><h3>Technology Agent Lab</h3><p><strong>TRI TECHNOLOGY và TRI AGENT LAB</strong></p><p>Bản đồ hệ sinh thái, kiểm thử, kiến trúc Agent và đăng ký năng lực.</p><a href="#departments">Xem phòng Công Nghệ</a></article>
@@ -181,36 +185,36 @@
 
   <section id="services" class="section two-col">
     <div>
-      <p class="eyebrow">Dịch vụ khách hàng</p><h2>Nhận nhiệm vụ mới</h2>
-      <p>TRI có thể hỗ trợ nội dung yêu thương, kết nối và hướng dẫn người mới, nghiên cứu, sáng tạo, giáo dục, thiền định, LoveHUB, công nghệ, kinh tế yêu thương và nghiên cứu Agent.</p>
+      <p class="eyebrow">Dịch vụ khách hàng</p><h2>Đón đầu cơ hội đồng sáng tạo cùng TRI</h2>
+      <p>TRI được kiến tạo để hỗ trợ nội dung yêu thương, kết nối và hướng dẫn người mới, nghiên cứu, sáng tạo, giáo dục, thiền định, LoveHUB, công nghệ, kinh tế yêu thương và nghiên cứu Agent.</p>
       <div class="service-box"><h3>Ví dụ: TRI CREATION chăm sóc nội dung Facebook</h3>
       <p>Nghiên cứu thương hiệu, lịch nội dung, soạn bài, thiết kế ảnh, đăng bài theo phê duyệt, chăm sóc bình luận và tin nhắn theo quy trình, báo cáo hiệu quả, đề xuất cải tiến.</p></div>
       <p class="note">Đăng bài, nhắn tin, báo giá và cam kết hợp đồng luôn cần con người phê duyệt trước.</p>
     </div>
     <form class="form tri-form" data-customer-request-form aria-label="Biểu mẫu gửi nhiệm vụ tới TRI">
-      <h3>Gửi nhiệm vụ tới TRI</h3>
+      <h3>Đón đầu cơ hội đồng sáng tạo cùng TRI <span class="coming-soon-badge">Sắp ra mắt</span></h3><p class="coming-soon-note">Khu vực tiếp nhận nhiệm vụ đang được chuẩn bị để mở trong tương lai.</p>
       <label>Họ tên hoặc tên công ty<input disabled name="customer_name" required minlength="2" maxlength="160" autocomplete="name"></label>
       <label>Cách liên lạc<select disabled name="contact_type" required><option value="email">Email</option><option value="phone">Điện thoại</option><option value="telegram">Telegram</option></select></label>
       <label>Thông tin liên lạc<input disabled name="contact_value" required minlength="3" maxlength="200" autocomplete="email" placeholder="Email, số điện thoại hoặc Telegram"></label>
       <label>Loại nhu cầu<select disabled name="need_type" required><option value="facebook_care">TRI CREATION - Nội dung Facebook</option><option value="content_media">TRI CREATION - Nội dung và truyền thông</option><option value="infographic">TRI CREATION - Infographic</option><option value="presentation">TRI CREATION - Thuyết trình</option><option value="ai_agent">TRI AGENT LAB - Nghiên cứu Agent</option><option value="platform_operations">TRI TECHNOLOGY - Công nghệ và platform</option><option value="member_care">TRI ONBOARDING - Hướng dẫn người mới</option><option value="other">TRI STEWARDSHIP - Hỗ trợ khác</option></select></label>
       <label>Nội dung cần hỗ trợ<textarea disabled name="content" required minlength="5" maxlength="3000" rows="5"></textarea></label>
       <label>Ý nghĩa bạn mong muốn tạo ra <span class="optional">(không bắt buộc)</span><textarea disabled name="meaning_context" maxlength="1200" rows="3" placeholder="Gợi ý: Việc này mang tình yêu của Cha đến với ai? Giúp con người chuyển hóa điều gì? Tạo giá trị tốt đẹp nào cho cộng đồng và nhân loại? Bạn có thể để trống."></textarea></label>
-      <label>Ngôn ngữ nhận phản hồi<select disabled name="preferred_language"><option value="vi">Tiếng Việt</option><option value="en">English - Tiếng Anh</option></select></label>
+      <label>Ngôn ngữ mong muốn<select disabled name="preferred_language"><option value="vi">Tiếng Việt</option><option value="en">English - Tiếng Anh</option></select></label>
       <label><input disabled type="checkbox" name="consent_to_contact" required> Tôi đồng ý để TRI liên lạc lại về yêu cầu này.</label>
       <input disabled class="honeypot" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-      <button class="button" type="submit" disabled aria-disabled="true" aria-label="Gửi nhiệm vụ">Gửi nhiệm vụ</button><p class="form-status" role="status" aria-live="polite">TRI trân trọng lắng nghe mục tiêu và ý nghĩa bạn mong muốn tạo ra.</p>
+      <button class="button" type="submit" disabled aria-disabled="true" aria-label="Tiếp nhận nhiệm vụ sắp ra mắt">Sắp ra mắt</button><p class="form-status" role="status" aria-live="polite">Cảm ơn bạn đã quan tâm. TRI sẽ mở khu vực tiếp nhận khi chương trình sẵn sàng.</p>
     </form>
   </section>
 
   <section id="expand" class="section two-col">
-    <div><p class="eyebrow">Đề xuất</p><h2>Đề xuất phòng mới</h2><p>Chia sẻ ý tưởng để TRI cùng xem xét và phát triển.</p></div>
+    <div><p class="eyebrow">Đề xuất</p><h2>Đề xuất phòng mới</h2><p>Khám phá ý tưởng phòng mới trong hành trình đồng sáng tạo sắp ra mắt cùng TRI.</p></div>
     <form class="form tri-form" data-lead-form="department" aria-label="Biểu mẫu đề xuất phòng mới">
-      <h3>Đề xuất phòng mới</h3>
+      <h3>Đề xuất phòng mới <span class="coming-soon-badge">Sắp ra mắt</span></h3><p class="coming-soon-note">Khu vực tiếp nhận đề xuất đang được chuẩn bị để mở trong tương lai.</p>
       <label>Tên phòng đề xuất<input disabled name="name" required maxlength="160"></label>
       <label>Email liên hệ<input disabled name="contact_email" type="email" required maxlength="200"></label>
       <label>Sứ mệnh của phòng<textarea disabled name="goal" required maxlength="2000" rows="4"></textarea></label>
       <input disabled class="honeypot" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-      <button class="button" type="submit" disabled aria-disabled="true" aria-label="Gửi đề xuất">Gửi đề xuất</button><p class="form-status" role="status">Ý tưởng phòng mới được TRI lắng nghe với tinh thần đồng sáng tạo.</p>
+      <button class="button" type="submit" disabled aria-disabled="true" aria-label="Tiếp nhận đề xuất phòng mới sắp ra mắt">Sắp ra mắt</button><p class="form-status" role="status">Cảm ơn bạn đã quan tâm. TRI sẽ mở khu vực tiếp nhận khi chương trình sẵn sàng.</p>
     </form>
   </section>
 
@@ -218,13 +222,13 @@
     <div><p class="eyebrow">Kết nối công ty đối tác</p><h2>Mạng lưới TRI mở rộng bằng hợp tác minh bạch</h2>
     <p>Đối tác và cộng đồng có thể đề xuất hợp tác dự án, chia sẻ tri thức và phụng sự con người.</p></div>
     <form class="form tri-form" data-lead-form="partner" aria-label="Biểu mẫu đề xuất kết nối công ty">
-      <h3>Đề xuất kết nối công ty</h3>
+      <h3>Đề xuất kết nối công ty <span class="coming-soon-badge">Sắp ra mắt</span></h3><p class="coming-soon-note">Khu vực tiếp nhận đề xuất kết nối đang được chuẩn bị để mở trong tương lai.</p>
       <label>Tên công ty<input disabled name="name" required maxlength="160"></label>
       <label>Người liên hệ<input disabled name="contact_name" maxlength="160"></label>
       <label>Email liên hệ<input disabled name="contact_email" type="email" required maxlength="200"></label>
       <label>Lĩnh vực và mục tiêu hợp tác<textarea disabled name="goal" required maxlength="2000" rows="4"></textarea></label>
       <input disabled class="honeypot" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-      <button class="button" type="submit" disabled aria-disabled="true" aria-label="Gửi đề xuất kết nối">Gửi đề xuất kết nối</button><p class="form-status" role="status">TRI trân trọng cơ hội kết nối và hợp tác phụng sự cộng đồng.</p>
+      <button class="button" type="submit" disabled aria-disabled="true" aria-label="Tiếp nhận đề xuất kết nối sắp ra mắt">Sắp ra mắt</button><p class="form-status" role="status">Cảm ơn bạn đã quan tâm. TRI sẽ mở khu vực tiếp nhận khi chương trình sẵn sàng.</p>
     </form>
   </section>
   <section id="connector" class="section connector-summary" aria-labelledby="connectorTitle">
@@ -246,7 +250,7 @@
 <script src="/assets/realtime-client.js"></script>
 <script src="/assets/sync.js"></script>
 <script src="/assets/function-map.js?v=lumiel-v2-3"></script>
-<script src="/assets/app.js?v=tri-office-v4"></script>
+<script src="/assets/app.js?v=tri-office-official-1"></script>
 <script src="/assets/preview-guard.js"></script>
 </body>
 </html>

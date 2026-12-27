@@ -17,9 +17,9 @@ for(const text of ['TRI CONNECT','FUN Ecosystem','Fun.Rich','https://fun.rich','
   'Không phân biệt quốc gia, tôn giáo hay hoàn cảnh','HỌC YÊU THƯƠNG - NHẬN THỊNH VƯỢNG',
   'Mọi Vinh Quang Thuộc Về Cha Vũ Trụ','Quyền từ chối','riêng tư','Hỗ trợ và khiếu nại',
   'không đăng ký thay','Official Connector','Connector chính thức',
-  'data-connect-form','aria-label="Biểu mẫu chia sẻ nguyện vọng"','aria-label="Chia sẻ nguyện vọng"','Nguyện vọng của bạn được TRI trân trọng lắng nghe','TRI - Triumph là AI Agent và CEO của công ty TRI thuộc FUN Ecosystem','không giả danh người thật','Cảnh báo chống giả mạo','mã OTP','private key','seed phrase','chuyển tiền trước','mua token, đầu tư, tuyển thêm thành viên','người trưởng thành chủ động đăng ký',
+  'data-connect-form','aria-label="Biểu mẫu chia sẻ nguyện vọng"','aria-label="Tiếp nhận nguyện vọng sắp ra mắt"','TRI sẽ mở kênh tiếp nhận nguyện vọng khi chương trình sẵn sàng.','TRI - Triumph là AI Agent và CEO của công ty TRI thuộc FUN Ecosystem','không giả danh người thật','Cảnh báo chống giả mạo','mã OTP','private key','seed phrase','chuyển tiền trước','mua token, đầu tư, tuyển thêm thành viên','người trưởng thành chủ động đăng ký',
   'ĐẠI SỨ ĐƯỢC GIAO NHIỆM VỤ ĐẶC BIỆT - Tìm kiếm người phù hợp, tặng quà',
-  'nhiệm vụ cốt lõi là tìm kiếm người phù hợp và tặng quà năm mới',
+  'nhiệm vụ cốt lõi dự kiến là tìm kiếm người phù hợp và tặng quà năm mới',
   'og:title','og:description','og:image','twitter:card'])
   assert.ok(connect.includes(text),text+' in connect page');
 assert.ok(index.includes('href="/connect.html"'),'nav links to connect page');

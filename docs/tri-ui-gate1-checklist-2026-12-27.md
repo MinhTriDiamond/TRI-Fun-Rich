@@ -395,3 +395,9 @@ Tri chỉ đạo 23:25 ngày 27/12/2026 bỏ cảnh báo UI ONLY và chưa đấ
   quản trị và hồ sơ, biểu mẫu và backend khóa nguyên trạng.
 - Cần Tri xác nhận GATE 1 phiên bản cuối trên Preview mới. Chưa merge,
   production, backend, người thật, quà hay tiền.
+
+## Ảnh Văn phòng TRI chính thức và A07 trung thực - 28/12/2026
+
+- Mục Văn phòng TRI dùng nguyên ảnh chính thức 1671 x 941, bản web `public/assets/tri-office-official.webp` cùng kích thước, contain toàn khung, phóng to và toàn màn hình giữ tỷ lệ. CEO và mười hai phòng là vùng bấm bàn phím mở panel sứ mệnh, việc có thể hỗ trợ và mẫu nhiệm vụ. Chi tiết và checksum tại `docs/tri-office-official-2026-12-28.md`. Ảnh nhị phân tải riêng qua GitHub web, Preview chỉ nghiệm thu thị giác văn phòng sau khi ảnh lên nhánh.
+- A07: Hero dùng câu TRI - Triumph được kiến tạo với sứ mệnh đồng hành, sáng tạo và phụng sự con người bằng tình yêu và trí tuệ. Nút Khám phá dịch vụ chỉ điều hướng nội bộ. Biểu mẫu dùng Đón đầu cơ hội đồng sáng tạo cùng TRI - Sắp ra mắt, trường khóa, không cảm giác đã gửi. Connect ghi chương trình quà, nguyện vọng, hỗ trợ và khiếu nại đang chuẩn bị, sắp ra mắt, không hứa đội ngũ xem xét hay phản hồi khi chưa có đường tiếp nhận.
+- Sáu sứ mệnh ngay dưới Hero, ba dòng song ngữ đã gỡ, mỹ thuật và khóa kỹ thuật giữ nguyên. Cần Tri xác nhận GATE 1 phiên bản cuối trên Preview sau khi ảnh văn phòng lên nhánh. Chưa merge, production hay backend.

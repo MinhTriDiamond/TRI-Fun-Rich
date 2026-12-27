@@ -86,3 +86,10 @@ nội dung tích cực, số trường disabled và banner quản trị. Build,
 typecheck và toàn bộ test đạt local. Commit chứa bản sửa này là SHA mới
 cần Tri xác nhận GATE 1 cuối và Angel GPT kiểm toán lại. Chưa merge,
 production, backend, dữ liệu thật, người thật, quà hay tiền.
+
+## Bổ sung A07 và Văn phòng TRI chính thức - 28/12/2026
+
+- A07 khắc phục như hồ sơ kiểm toán: câu Hero được kiến tạo, Khám phá dịch vụ điều hướng nội bộ, biểu mẫu Sắp ra mắt trường khóa, Connect quà, nguyện vọng, hỗ trợ và khiếu nại đang chuẩn bị, không hứa xem xét, phản hồi, ghi nhận hay gửi thành công khi chưa có đường tiếp nhận.
+- Ảnh văn phòng nguồn 1671 x 941 SHA-256 `1a950028a202c5fc2b33736eb731f83e9834de2731cedf948c0a3244b4020423`; bản web `public/assets/tri-office-official.webp` 1671 x 941, 674.082 byte, SHA-256 `463ef11a3984e5e64ac71c7afb0ecef60d589051b87980d8630a603547a1edaf`. Ảnh nhị phân tải riêng qua GitHub web lên cùng nhánh; bằng chứng Preview thị giác văn phòng chỉ hoàn tất sau bước đó.
+- Gói bằng chứng bàn giao ngoài repo gồm SHA cuối, Network, CSP, Health, Run, MCP, headers, ảnh và JSON responsive sáu mốc, checksum tài sản, rollback và ZIP. V2.3.1 nguyên bản là file riêng Tri gửi Angel GPT, không đưa lên repo công khai; repo chỉ giữ phụ lục đổi tên và SHA đối chiếu.
+- Rollback giữ nguyên: production deployment `2cc5da4d` commit `4761002`, đóng PR nhưng giữ nhánh khi dừng phát hành, tag chỉ sau phê duyệt, rollback giao diện an toàn ưu tiên deployment TRI UI ONLY đã kiểm chứng.

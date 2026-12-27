@@ -6,7 +6,7 @@
     form.addEventListener("submit", function (event) {
       event.preventDefault();
       var status = form.querySelector(".form-status");
-      if (status) status.textContent = "Nguyện vọng của bạn được TRI trân trọng lắng nghe và đồng hành phù hợp.";
+      if (status) status.textContent = "Cảm ơn bạn đã quan tâm. TRI sẽ mở kênh tiếp nhận nguyện vọng khi chương trình sẵn sàng.";
     });
   }
   var regions = document.querySelectorAll("[data-sample-status]");

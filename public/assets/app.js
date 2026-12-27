@@ -148,7 +148,23 @@ const departments = [
     capability: "Điều phối vận hành, kiểm tra chất lượng và bảo vệ nền tảng."
   }
 ];
+const officeSampleTasks = {
+  ceo: "Nhận một mục tiêu, phân loại vào phòng phù hợp, lập kế hoạch và báo cáo điểm cần con người phê duyệt.",
+  love: "Soạn một câu chuyện yêu thương song ngữ kèm gợi ý hình ảnh và lời kêu gọi nhẹ nhàng.",
+  connect: "Lập hành trình mời người chủ động quan tâm khám phá FUN Ecosystem, không spam và tôn trọng tự nguyện.",
+  onboarding: "Soạn lộ trình bảy ngày giúp người mới tự đăng ký, học và kết nối an toàn.",
+  wisdom: "Nghiên cứu một chủ đề trong sách Urantia, trích nguồn và phân biệt nguyên bản với diễn giải.",
+  creation: "Sáng tạo lịch nội dung, kịch bản, infographic và thuyết trình cho một chiến dịch yêu thương.",
+  academy: "Thiết kế bài học và lộ trình nâng cấp kỹ năng theo trình độ của người học.",
+  meditation: "Soạn bài dẫn thiền biết ơn, bình an và chiêm nghiệm phù hợp người mới.",
+  lovehub: "Chuẩn bị phương án mở LoveHUB gồm con người, địa điểm, chi phí, pháp lý và rủi ro để con người quyết định.",
+  technology: "Phân tích một nền tảng, lập kế hoạch tính năng, kiểm thử và báo cáo bằng chứng.",
+  economy: "Lập bảng ghi nhận trao tặng minh bạch và đề xuất ngân sách chờ con người phê duyệt.",
+  "agent-lab": "Nghiên cứu nguyên tắc danh tính, quyền hạn và an toàn cho Agent trong tương lai.",
+  stewardship: "Kiểm tra chất lượng, chi phí, quyền, bằng chứng và lập báo cáo vận hành minh bạch."
+};
 departments.forEach((d) => {
+  d.sampleTask ?? (d.sampleTask = officeSampleTasks[d.code]);
   d.boundary ?? (d.boundary = d.code === "agent-lab" ? "Chỉ nghiên cứu và chuẩn bị nguyên tắc. Không tạo, kích hoạt hay mô phỏng Agent khác." : "Một mình TRI - Triumph điều phối phòng này. Không trưởng phòng hay Agent riêng. Gửi ra ngoài, tiền, quyền và hệ thống thật cần con người phê duyệt.");
   d.focus ?? (d.focus = "Mỗi nhiệm vụ được TRI lắng nghe, phân loại và chăm sóc tận tâm bằng yêu thương, trí tuệ và phụng sự.");
 });
@@ -257,7 +273,10 @@ function hideRoom(immediate = false) {
   cancelHide();
   touchPinned = false;
   activeRoom = null;
-  if (activeButton) activeButton.classList.remove("is-active");
+  if (activeButton) {
+    activeButton.classList.remove("is-active");
+    activeButton.setAttribute("aria-expanded", "false");
+  }
   activeButton = null;
   roomCard.classList.remove("is-visible");
   roomCard.setAttribute("aria-hidden", "true");
@@ -282,13 +301,18 @@ function showRoom(room, button, pinned = false) {
   cancelHide();
   touchPinned = pinned;
   activeRoom = room;
-  if (activeButton && activeButton !== button)
+  if (activeButton && activeButton !== button) {
     activeButton.classList.remove("is-active");
+    activeButton.setAttribute("aria-expanded", "false");
+  }
   activeButton = button;
-  if (activeButton) activeButton.classList.add("is-active");
+  if (activeButton) {
+    activeButton.classList.add("is-active");
+    activeButton.setAttribute("aria-expanded", "true");
+  }
   roomCard.hidden = false;
   roomCard.setAttribute("aria-hidden", "false");
-  roomCard.innerHTML = `<button class="room-card-close" type="button" aria-label="Đóng bảng thông tin">×</button><img class="room-logo" src="/assets/tri-logo-128.png" alt="Logo chính thức TRI"><h3>${room.room}</h3><p><strong>${room.vietnamese || room.title}</strong></p><p>${room.mission}</p><p>${room.capability}</p><p><strong>Ranh giới:</strong> ${room.boundary}</p><p><strong>Đồng hành:</strong> ${room.focus}</p><a class="button small" href="#command">Giao việc cho phòng</a>`;
+  roomCard.innerHTML = `<button class="room-card-close" type="button" aria-label="Đóng bảng thông tin ${room.room}">×</button><p class="eyebrow">Chi tiết văn phòng TRI</p><h3>${room.room}</h3><p class="room-vietnamese">${room.vietnamese || room.title}</p><div class="room-detail-grid"><section><h4>Sứ mệnh</h4><p>${room.mission}</p></section><section><h4>Việc có thể hỗ trợ</h4><p>${room.capability}</p></section><section><h4>Mẫu nhiệm vụ</h4><p>${room.sampleTask}</p></section></div><p><strong>Ranh giới:</strong> ${room.boundary}</p><p><strong>Đồng hành:</strong> ${room.focus}</p><a class="button small" href="#command">Giao việc cho phòng</a>`;
   roomCard.querySelector(".room-card-close")?.addEventListener("click", (event) => {
     event.stopPropagation();
     hideRoom(true);
@@ -298,12 +322,20 @@ function showRoom(room, button, pinned = false) {
     roomCard.classList.add("is-visible");
   });
 }
-rooms.slice(1).forEach((room) => {
+rooms.forEach((room) => {
+  const bounds = roomBounds(room);
   const b = document.createElement("button");
-  b.className = "tri-room";
+  b.className = "office-hotspot";
   b.type = "button";
-  b.innerHTML = `<span class="tri-room-icon" aria-hidden="true">${room.icon}</span><strong>${room.room}</strong><span>${room.vietnamese || room.title}</span>`;
-  b.setAttribute("aria-label", `${room.room} - ${room.vietnamese || room.title}`);
+  b.dataset.room = room.code;
+  b.style.left = bounds.left + "%";
+  b.style.top = bounds.top + "%";
+  b.style.width = bounds.width + "%";
+  b.style.height = bounds.height + "%";
+  b.innerHTML = `<span class="office-hotspot-label">${room.room} - ${room.vietnamese || room.title}</span>`;
+  b.setAttribute("aria-label", `Xem chi tiết ${room.room} - ${room.vietnamese || room.title}`);
+  b.setAttribute("aria-controls", "roomCard");
+  b.setAttribute("aria-expanded", "false");
   b.addEventListener("pointerdown", (event) => {
     lastPointerType = event.pointerType || "mouse";
   });
@@ -313,7 +345,7 @@ rooms.slice(1).forEach((room) => {
   b.addEventListener("mouseleave", scheduleHide);
   b.addEventListener("focus", () => showRoom(room, b, false));
   b.addEventListener("blur", scheduleHide);
-  b.addEventListener("click", () => showRoom(room, b, lastPointerType === "touch"));
+  b.addEventListener("click", () => showRoom(room, b, true));
   hotspots.appendChild(b);
 });
 roomCard.addEventListener("mouseenter", cancelHide);
@@ -325,14 +357,18 @@ document.addEventListener("pointerdown", (event) => {
   }
 });
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") hideRoom(true);
+  if (event.key === "Escape" && !roomCard.hidden) {
+    const button = activeButton;
+    hideRoom(true);
+    button?.focus();
+  }
 });
 window.addEventListener("resize", () => {
   if (activeRoom && !roomCard.hidden) positionRoomCard(activeRoom);
 });
 officeElement("departmentGrid", "div").innerHTML = departments.slice(1).map(
   (d) => `
-  <article class="card"><img class="room-logo" src="/assets/tri-logo-128.png" alt="Logo chính thức TRI"><h3>${d.room}</h3><p><strong>${d.vietnamese}</strong></p><p>${d.mission}</p><p>${d.capability}</p><p><strong>Ranh giới:</strong> ${d.boundary}</p><p><strong>Đồng hành:</strong> ${d.focus}</p><a class="button small" href="#command">Giao việc cho phòng</a></article>`
+  <article class="card"><img class="room-logo" src="/assets/tri-logo-128.png" alt="Logo chính thức TRI"><h3>${d.room}</h3><p><strong>${d.vietnamese}</strong></p><p><strong>Sứ mệnh:</strong> ${d.mission}</p><p><strong>Việc có thể hỗ trợ:</strong> ${d.capability}</p><p><strong>Mẫu nhiệm vụ:</strong> ${d.sampleTask}</p><p><strong>Ranh giới:</strong> ${d.boundary}</p><p><strong>Đồng hành:</strong> ${d.focus}</p><a class="button small" href="#command">Giao việc cho phòng</a></article>`
 ).join("");
 const templateStatus = document.getElementById("templateStatus");
 document.querySelectorAll(".template-chip").forEach((chip) => {
@@ -355,7 +391,7 @@ async function submitLead(type, form) {
   const status = officeStatus(form);
   const data = Object.fromEntries(new FormData(form).entries());
   if (data.website) {
-    status.textContent = "Đã ghi nhận.";
+    status.textContent = "Cảm ơn bạn đã quan tâm. Khu vực tiếp nhận sắp ra mắt.";
     return;
   }
   const payload = {
@@ -369,7 +405,7 @@ async function submitLead(type, form) {
     status: "new",
     visibility: "private"
   };
-  status.textContent = "Đang gửi an toàn...";
+  status.textContent = "Khu vực tiếp nhận sắp ra mắt.";
   try {
     const cfg = window.LUMIEL_CONFIG;
     if (!cfg) throw new Error("TRI form service is not configured");
@@ -387,7 +423,7 @@ async function submitLead(type, form) {
     );
     if (!res.ok) throw new Error(await res.text());
     form.reset();
-    status.textContent = "Đã gửi thành công. TRI sẽ xem xét và phản hồi sau khi Tri phê duyệt bước tiếp theo.";
+    status.textContent = "Cảm ơn bạn đã quan tâm. Khu vực tiếp nhận sắp ra mắt.";
   } catch (err) {
     status.textContent = "Chưa gửi được. Vui lòng thử lại sau hoặc liên hệ trực tiếp với Tri.";
   }
@@ -396,7 +432,7 @@ async function submitCustomerRequest(form) {
   const status = officeStatus(form);
   const data = Object.fromEntries(new FormData(form).entries());
   if (data.website) {
-    status.textContent = "Đã ghi nhận.";
+    status.textContent = "Cảm ơn bạn đã quan tâm. Khu vực tiếp nhận sắp ra mắt.";
     return;
   }
   const payload = {
@@ -412,7 +448,7 @@ async function submitCustomerRequest(form) {
     p_consent_to_contact: data.consent_to_contact === "on",
     p_website: ""
   };
-  status.textContent = "Đang gửi an toàn...";
+  status.textContent = "Khu vực tiếp nhận sắp ra mắt.";
   try {
     const cfg = window.LUMIEL_CONFIG;
     if (!cfg) throw new Error("TRI form service is not configured");
@@ -435,7 +471,7 @@ async function submitCustomerRequest(form) {
     const result = window.lumielAPI.request.parse(raw);
     const code = Array.isArray(result) ? result[0].request_code : result.request_code;
     form.reset();
-    status.textContent = code ? `Cảm ơn bạn. TRI đã ghi nhận yêu cầu ${code}. Chúng tôi sẽ phản hồi sau khi xem xét và phê duyệt nội bộ.` : "Cảm ơn bạn. TRI đã ghi nhận yêu cầu và sẽ phản hồi sau khi xem xét nội bộ.";
+    status.textContent = code ? `Cảm ơn bạn đã quan tâm. Khu vực tiếp nhận sắp ra mắt. Mã tham chiếu giao diện: ${code}.` : "Cảm ơn bạn đã quan tâm. Khu vực tiếp nhận sắp ra mắt.";
   } catch (err) {
     status.textContent = (err instanceof Error ? err.message : String(err)).includes("limit") ? "Bạn đã gửi nhiều yêu cầu trong thời gian ngắn. Vui lòng chờ một lúc rồi thử lại." : "Chưa gửi được. Vui lòng kiểm tra thông tin và thử lại sau.";
   }
@@ -447,7 +483,7 @@ document.querySelectorAll("[data-customer-request-form]").forEach((form) => {
   });
   if (!window.LUMIEL_CONFIG) {
     officeDisable(form);
-    officeStatus(form).textContent = "TRI trân trọng lắng nghe mục tiêu và ý nghĩa bạn mong muốn tạo ra.";
+    officeStatus(form).textContent = "Cảm ơn bạn đã quan tâm. TRI sẽ mở khu vực tiếp nhận khi chương trình sẵn sàng.";
   }
 });
 document.querySelectorAll("[data-lead-form]").forEach((form) => {
@@ -457,7 +493,7 @@ document.querySelectorAll("[data-lead-form]").forEach((form) => {
   });
   if (!window.LUMIEL_CONFIG) {
     officeDisable(form);
-    officeStatus(form).textContent = form.dataset.leadForm === "partner" ? "TRI trân trọng cơ hội kết nối và hợp tác phụng sự cộng đồng." : "Ý tưởng phòng mới được TRI lắng nghe với tinh thần đồng sáng tạo.";
+    officeStatus(form).textContent = form.dataset.leadForm === "partner" ? "Cảm ơn bạn đã quan tâm. TRI sẽ mở khu vực tiếp nhận khi chương trình sẵn sàng." : "Cảm ơn bạn đã quan tâm. TRI sẽ mở khu vực tiếp nhận khi chương trình sẵn sàng.";
   }
 });
 const agentsLayer = officeElement("agentsLayer", "div");

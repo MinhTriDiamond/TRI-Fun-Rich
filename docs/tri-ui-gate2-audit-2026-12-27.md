@@ -419,3 +419,7 @@ production hay backend.
 - Responsive Chromium 390, 360, 768, 1024, 1440, 1920 không tràn ngang, panel sidebar mở và Escape đóng đúng, không yêu cầu ngoài origin trong kiểm chứng local.
 - Sidebar ẩn nội dung click mở giữ nguyên, không Sắp ra mắt, ô nhập, nút gửi và chips khóa kỹ thuật, guard và khóa backend giữ nguyên.
 - Bằng chứng tại docs/evidence/mobile-chat-tri-2026-12-28/. Commit chứa mục này cần kiểm toán lại cổng bị ảnh hưởng. Chưa merge, production hay backend.
+
+## Thanh bên luôn hiện mọi tab - Tri 05:58, 28/12/2026
+- Panel dùng --tri-rail theo breakpoint, nằm phải thanh bên mọi tab, aria-modal false, vòng Tab gồm thanh bên và panel để chuyển tab bằng bàn phím. Active/expanded/current rõ.
+- Bằng chứng sáu mốc và mười panel tại docs/evidence/sidebar-always-2026-12-28/results.json. GATE 2 HOLD tới kiểm toán lại SHA cuối.

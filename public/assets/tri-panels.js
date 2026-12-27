@@ -20,9 +20,9 @@
     });
   }
   function focusables(panel) {
-    return Array.prototype.slice.call(panel.querySelectorAll(
+    return sideItems.concat(Array.prototype.slice.call(panel.querySelectorAll(
       'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'
-    )).filter(function (el) { return !el.hidden && el.offsetParent !== null; });
+    ))).filter(function (el) { return !el.hidden && el.offsetParent !== null; });
   }
   function openPanel(key, trigger) {
     if (key === "chat") { closePanel(trigger); return; }

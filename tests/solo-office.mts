@@ -121,7 +121,7 @@ assert.equal((index.match(/type="submit" disabled/g)||[]).length,4,'chat send pl
 for(const metric of ['Total Invited','Total Registered','Total Connections','Total Gifts','Total Gift Value','Active Connections','Learning Participation','Community Growth']) assert.ok(index.includes(metric),'connector metric '+metric);
 assert.ok(index.includes('/connect-admin.html#hang-doi'),'connector queue link is real');
 for(const page of [index,connect,connectAdmin,admin,agentAdmin]){
-  assert.ok(page.includes('tri-ui-final.css?v=20261228-mobilechat1'),'final CSS cache bust on every page');
+  assert.ok(page.includes('tri-ui-final.css?v=20261228-sidebar2'),'final CSS cache bust on every page');
   assert.ok(page.includes('href="/assets/tri-logo-64.png"'),'TRI favicon on every page');
   assert.ok(!page.includes('<style>')&&!/\sstyle="/.test(page),'no CSP-blocked inline style');
 }
@@ -281,7 +281,7 @@ console.log('A07 honesty remediation checks passed');
 const triPanelsJs=read('public/assets/tri-panels.js');
 const panelKeys=['tasks','templates','workspace','missions','office','rooms','services','connector','partners','private'];
 for(const key of panelKeys){
-  assert.ok(index.includes('id="triPanel-'+key+'" data-tri-panel-view="'+key+'" role="dialog" aria-modal="true"'),'panel dialog '+key);
+  assert.ok(index.includes('id="triPanel-'+key+'" data-tri-panel-view="'+key+'" role="dialog" aria-modal="false"'),'panel dialog '+key);
   assert.ok(index.includes('data-tri-panel="'+key+'" aria-controls="triPanel-'+key+'"'),'sidebar controls panel '+key);
 }
 assert.equal((index.match(/class="tri-panel"[^>]* hidden>/g)||[]).length,10,'all ten content panels hidden in first flow');
@@ -290,11 +290,13 @@ assert.ok(!index.slice(index.indexOf('</section>',index.indexOf('tri-chat-main')
 for(const marker of ['mission-strip','id="command"','id="templates"','id="office"','id="departments"','id="mission-control"','id="services"','id="expand"','id="partners"','id="connector"','tri-private-grid']){
   const at=index.indexOf(marker); assert.ok(at>index.indexOf('class="tri-panel"'),marker+' inside hidden panels');
 }
-assert.ok(index.includes('/assets/tri-panels.js?v=20261228-sidebar1'),'panel script cache bust');
+assert.ok(index.includes('/assets/tri-panels.js?v=20261228-sidebar2'),'panel script cache bust');
 for(const behavior of ['openPanel','closePanel','Escape','aria-expanded','aria-current','history.replaceState','chatScrollY','focusables','data-tri-open-panel','window.TRI_PANELS']) assert.ok(triPanelsJs.includes(behavior),'panel behavior '+behavior);
 assert.ok(triPanelsJs.includes('panel.hidden = item !== panel')||triPanelsJs.includes('item.hidden = item !== panel'),'only one panel open');
 assert.ok(triFinalCss.includes('.tri-panel{position:fixed;z-index:60;top:64px;right:0;bottom:0;left:248px'),'desktop panel replaces chat area beside sidebar');
-assert.ok(triFinalCss.includes('.tri-panel{top:0;left:0;width:100%;height:100dvh}'),'mobile panel full screen');
+assert.ok(triFinalCss.includes('--tri-rail:56px')&&triFinalCss.includes('left:var(--tri-rail)'),'mobile panel beside always-visible icon rail, never covering it');
+assert.ok(triFinalCss.includes('max-width:calc(100vw - var(--tri-rail))'),'panel width co-fits beside rail without overflow');
+assert.ok(triPanelsJs.includes('sideItems.concat'),'tab trap includes sidebar so tabs switch directly by keyboard');
 assert.ok(triFinalCss.includes('.tri-sidebar button.tri-side-item em{position:absolute'),'mobile sidebar labels visually collapsed with aria-label kept');
 assert.ok(index.includes('Hội đồng Ánh Sáng')&&index.includes('Agent Admin')&&index.includes('Connector Admin'),'private panel has real admin destinations');
 assert.ok(!index.includes('Sắp ra mắt'),'no coming-soon wording on chat-first homepage');

@@ -467,3 +467,9 @@ production hay backend.
 - Desktop 1024, 1440, 1920 và tablet 768: TRI sát phải, chữ gọn vùng trên chat, ô nhập và chips đồng bộ.
 - Sidebar ẩn nội dung, click mở panel giữ nguyên. Không nhãn Sắp ra mắt, khóa kỹ thuật giữ nguyên.
 - Bằng chứng Chromium sáu mốc tại docs/evidence/mobile-chat-tri-2026-12-28/. Commit chứa mục này là SHA cuối cần Tri xác nhận GATE 1 phiên bản cuối và Angel GPT kiểm toán lại cổng bị ảnh hưởng. Chưa merge, production hay backend.
+
+## Thanh bên luôn hiện mọi tab - Tri 05:58, 28/12/2026
+- Tri khen đẹp, chỉ đạo thanh bên trái luôn hiện ở mọi tab. Panel nằm bên phải thanh bên, không phủ rail; mobile rail biểu tượng 56px luôn thấy, desktop 248px, tablet 196px.
+- Click chuyển tab trực tiếp không đóng trước, mục đang mở sáng rõ, quay lại/đóng/Escape/focus/bàn phím giữ. Trang đầu chat TRI giữ nguyên, không Sắp ra mắt, khóa kỹ thuật giữ nguyên.
+- Kiểm chứng Chromium sáu mốc 390/360/768/1024/1440/1920, mười panel: rail luôn thấy, panel không chồng rail, một panel tại một thời điểm, không tràn ngang, Escape về chat. Bằng chứng docs/evidence/sidebar-always-2026-12-28/.
+- SHA mới cần Tri xác nhận GATE 1 phiên bản cuối, Angel GPT kiểm toán lại cổng bị ảnh hưởng. Chưa merge/production/backend.

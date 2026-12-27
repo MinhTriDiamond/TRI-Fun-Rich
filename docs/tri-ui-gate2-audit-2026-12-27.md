@@ -295,3 +295,16 @@ Bằng chứng tiếp nối, sửa chữ Admin và Connector, nguồn Master Pla
 - SHA chứa bản sửa này thay `3a75b6c` cho vòng kiểm toán lại A06, A07,
   A08 và xác nhận GATE 1 cuối. GATE 2 chưa PASS, GATE 3 chưa duyệt,
   merge, production và backend vẫn khóa.
+
+## Gỡ ba dòng song ngữ dưới Hero - Tri 00:08 ngày 28/12/2026
+
+- Gỡ ba dòng song ngữ Tenacity, TRI - Triumph AI Agent and CEO,
+  Believe khỏi dải ngay dưới Hero trang chủ; Sáu Sứ Mệnh Hành Động
+  lên ngay dưới Hero với khoảng cách cân đối.
+- Không đổi khóa kỹ thuật: biểu mẫu disabled, preview guard mọi
+  hostname, Agent Run và MCP khóa cứng, config null, CSP connect-src
+  same-origin giữ nguyên. Test hồi quy khóa ba dòng vắng mặt trong
+  mission-strip và CSS không còn bilingual-intro.
+- SHA chứa bản sửa này thay e5715a3 cho vòng kiểm toán lại A01, A03,
+  A08 và xác nhận GATE 1 cuối. GATE 2 chưa PASS, GATE 3 chưa duyệt,
+  merge, production và backend vẫn khóa.

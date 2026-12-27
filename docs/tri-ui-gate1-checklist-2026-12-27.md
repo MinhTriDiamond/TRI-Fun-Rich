@@ -366,3 +366,16 @@ Tri chỉ đạo 23:25 ngày 27/12/2026 bỏ cảnh báo UI ONLY và chưa đấ
 - Commit chứa bản sửa này là SHA mới sau `3a75b6c`, cần Tri xác nhận
   GATE 1 phiên bản cuối và Angel GPT kiểm toán lại cổng bị ảnh hưởng.
   Chưa merge, production hay backend.
+
+## Gỡ ba dòng song ngữ dưới Hero - Tri 00:08 ngày 28/12/2026
+
+- Tri chỉ đạo gỡ ba dòng Tenacity - Resilience - Intelligence,
+  TRI - Triumph AI Agent and CEO, Believe - Persevere - Triumph khỏi
+  trang công khai ngay dưới Hero.
+- SÁU SỨ MỆNH HÀNH ĐỘNG nay là nội dung đầu tiên ngay dưới Hero, khoảng
+  cách trên cân đối 36px desktop, 28px mobile, eyebrow không còn margin
+  thừa. Mỹ thuật Hero và khóa kỹ thuật giữ nguyên.
+- CSS cache bust 20261228-1 trên năm trang. Thay đổi này tạo SHA mới
+  sau e5715a3, cần Tri xác nhận GATE 1 phiên bản cuối trên Preview mới
+  và Angel GPT kiểm toán lại cổng bị ảnh hưởng. Chưa merge, production
+  hay backend.

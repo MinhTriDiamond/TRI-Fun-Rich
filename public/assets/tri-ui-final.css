@@ -34,12 +34,9 @@ body.tri-page .topbar nav .private-link{color:#9a6411!important;border:1px solid
 .tri-final .hero-final .button.ghost{background:rgba(255,253,248,.94);border:1px solid #d4af63;color:var(--tri-sapphire);box-shadow:none}
 .tri-final .hero-action-note{margin:14px 0 0;color:#6a5a35;font-size:13px;font-weight:700;letter-spacing:.01em;text-shadow:0 1px 10px rgba(255,253,248,.9)}
 .tri-final .hero-corner-label{position:absolute;z-index:3;right:16px;bottom:12px;margin:0;padding:4px 10px;border-radius:999px;background:rgba(255,253,248,.72);color:#6a5a35;font-size:11px;font-weight:750;letter-spacing:.06em}
-/* Below hero: bilingual lines + six missions on pearl */
-.tri-final .mission-strip{padding:26px 0 8px;text-align:left}
-.tri-final .bilingual-intro{margin:0 0 6px;color:var(--tri-sapphire);font-size:16px}
-.tri-final .bilingual-intro strong{letter-spacing:.04em}
-.tri-final .bilingual-intro span{color:#6a5a35}
-.tri-final .mission-strip .eyebrow{margin-top:22px}
+/* Below hero: six missions immediately on pearl (Tri 00:08, 28/12/2026) */
+.tri-final .mission-strip{padding:36px 0 12px;text-align:left}
+.tri-final .mission-strip .eyebrow{margin:0}
 .tri-final .mission-grid{gap:12px;margin-top:16px}
 .tri-final .mission-grid span{min-height:76px;display:grid;place-items:center;background:linear-gradient(180deg,#fff,#fffaf0);border-color:#eadfc9;border-top:3px solid var(--tri-gold-bright);color:var(--tri-sapphire);font-size:16px}
 .tri-final .demo-note{background:#fff8e6;border:1px solid #e7cf96;border-radius:14px;color:#5b4a18;font-weight:700;line-height:1.6;padding:12px 14px}
@@ -65,6 +62,7 @@ body.tri-page .topbar nav .private-link{color:#9a6411!important;border:1px solid
  .tri-final .hero-final .actions{justify-content:flex-start}
  .tri-final .hero-final .actions .button{min-height:52px;flex:1 1 150px;justify-content:center}
  .tri-final main>.section,.tri-final main>.mission-strip{width:calc(100% - 32px)}
+ .tri-final .mission-strip{padding:28px 0 8px}
 }
 @media(max-width:520px){.tri-final .mission-grid{grid-template-columns:repeat(2,1fr)}.tri-final .connector-metrics{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.tri-final *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}

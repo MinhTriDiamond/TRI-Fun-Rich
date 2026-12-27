@@ -93,7 +93,7 @@ const triFinalCss=read('public/assets/tri-ui-final.css');
 const nav=index.slice(index.indexOf('<nav id="navigation">'),index.indexOf('</nav>'));
 for(const item of ['>Văn phòng</a>','>12 phòng</a>','>Dịch vụ</a>','>Đề xuất</a>','>Đối tác</a>','>Khu vực riêng tư</a>']) assert.ok(nav.includes(item),'final nav '+item);
 assert.ok(!nav.includes('>Kết nối</a>'),'final nav matches approved mockup without extra item');
-for(const text of ['Công ty AI Agent','Kiên Trì','Bền Bỉ','Trí Tuệ','Tenacity - Resilience - Intelligence','CEO TRI - Triumph đón nhận và thực hiện nhiệm vụ của bạn với yêu thương, trí tuệ và phụng sự.','TRI - Triumph AI Agent and CEO','Giám đốc điều hành','Believe - Persevere - Triumph','Tin tưởng - Kiên trì - Chiến thắng','Tham quan văn phòng','Gửi nhiệm vụ']) assert.ok(index.includes(text),'final hero '+text);
+for(const text of ['Công ty AI Agent','Kiên Trì','Bền Bỉ','Trí Tuệ','CEO TRI - Triumph đón nhận và thực hiện nhiệm vụ của bạn với yêu thương, trí tuệ và phụng sự.','Tham quan văn phòng','Gửi nhiệm vụ']) assert.ok(index.includes(text),'final hero '+text);
 assert.ok(index.indexOf('hero-final')<index.indexOf('mission-strip')&&index.indexOf('mission-strip')<index.indexOf('identityTitle'),'six missions immediately below hero');
 assert.equal((index.match(/class="mission-strip"/g)||[]).length,1,'one six-mission strip');
 assert.ok(index.includes('class="hero-final-art" src="/assets/tri-hero-final.webp"'),'full-frame hero art 1920x1088');
@@ -104,7 +104,10 @@ for(const en of ['Tenacity - Resilience - Intelligence','TRI - Triumph AI Agent 
 assert.ok(!heroBlock.includes('hero-corner-label')&&!heroBlock.includes('hero-action-note'),'Tri 23:25 public hero has no UI ONLY corner or action warning');
 assert.ok(!index.includes('data-preview-slot'),'public homepage has no status banner slot');
 assert.ok(previewGuard.includes('isAdminPage'),'preview guard status banner only on admin pages');
-assert.ok(index.indexOf('Tenacity - Resilience - Intelligence')>index.indexOf('mission-strip'),'bilingual lines below hero');
+const missionBlock=index.slice(index.indexOf('mission-strip'),index.indexOf('identityTitle'));
+for(const line of ['Tenacity - Resilience - Intelligence</strong>','TRI - Triumph AI Agent and CEO','Believe - Persevere - Triumph','bilingual-intro']) assert.ok(!missionBlock.includes(line),'Tri 00:08 removed bilingual line '+line);
+assert.ok(missionBlock.indexOf('Sáu sứ mệnh hành động')<missionBlock.indexOf('mission-grid'),'six missions heading immediately below hero');
+assert.ok(triFinalCss.includes('.tri-final .mission-strip{padding:36px 0 12px')&&triFinalCss.includes('.tri-final .mission-strip .eyebrow{margin:0}')&&!triFinalCss.includes('bilingual-intro'),'balanced spacing, no bilingual intro CSS');
 assert.ok(!index.includes('footer-demo'),'public footer has no status warning strip');
 assert.ok(triFinalCss.includes('object-fit:contain')&&triFinalCss.includes('object-position:right center'),'desktop hero art contained right, full body never cropped');
 assert.ok(!/\.hero-final-art\{[^}]*object-fit:cover/.test(triFinalCss),'hero art never uses cover that cuts feet at 1920x985');
@@ -125,7 +128,7 @@ assert.equal((index.match(/type="submit" disabled/g)||[]).length,3,'all homepage
 for(const metric of ['Total Invited','Total Registered','Total Connections','Total Gifts','Total Gift Value','Active Connections','Learning Participation','Community Growth']) assert.ok(index.includes(metric),'connector metric '+metric);
 assert.ok(index.includes('/connect-admin.html#hang-doi'),'connector queue link is real');
 for(const page of [index,connect,connectAdmin,admin,agentAdmin]){
-  assert.ok(page.includes('tri-ui-final.css?v=20261227-7'),'final CSS cache bust on every page');
+  assert.ok(page.includes('tri-ui-final.css?v=20261228-1'),'final CSS cache bust on every page');
   assert.ok(page.includes('href="/assets/tri-logo-64.png"'),'TRI favicon on every page');
   assert.ok(!page.includes('<style>')&&!/\sstyle="/.test(page),'no CSP-blocked inline style');
 }

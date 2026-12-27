@@ -61,3 +61,7 @@ Năm trang đều có title, description và canonical. Trang công khai có Ope
 - GATE 1: PASS mỹ thuật trên `92ce3e1`; cần Tri xác nhận phiên bản cuối sau sửa chữ Admin và Connector.
 - GATE 2: HOLD, chờ Angel GPT kiểm toán lại A01 đến A09 trên commit cuối và bằng chứng responsive, Network trình duyệt thật.
 - GATE 3: chưa duyệt. Không merge, production, backend, dữ liệu thật, người thật, quà hay tiền.
+
+## Quyết định mỹ thuật Tri 23:25 ngày 27/12/2026
+
+Tri chỉ đạo bỏ hết dòng cảnh báo UI ONLY và chưa đấu nối trên giao diện công khai. Đã gỡ dòng dưới nút Hero, nhãn góc Hero, dải trạng thái dưới Hero, banner và ghi chú cảnh báo tương tự trên trang chủ và Connect, giữ mỹ thuật, bố cục và khoảng trống. Quyết định này thay cách trình bày công khai của TRI-AUD-004, không thay hàng rào kỹ thuật: guard mọi hostname, biểu mẫu và trường nhập khóa, nút Gửi nhiệm vụ chỉ điều hướng nội bộ tới phần biểu mẫu, không tạo cảm giác gửi thành công, Agent Run và MCP khóa cứng, config Supabase null, CSP connect-src same-origin. Nhãn trạng thái chỉ giữ ở khu riêng tư, Admin, Agent Admin, Connect Admin và hồ sơ kiểm toán. Tri cần xác nhận GATE 1 phiên bản cuối, Angel GPT kiểm toán lại trên commit cuối.

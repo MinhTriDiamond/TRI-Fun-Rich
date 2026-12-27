@@ -344,3 +344,5 @@ chưa kích hoạt, chờ Tri duyệt riêng.
 ## Sau GATE 2 HOLD 23:18 ngày 27/12/2026
 
 GATE 1 PASS mỹ thuật trên `92ce3e1` giữ nguyên. Admin và Connector có sửa chữ an toàn sau kiểm toán lại, không đổi Hero. Tri cần xác nhận GATE 1 cho phiên bản cuối trên commit chứa `docs/tri-ui-gate2-evidence-2026-12-27.md` trước GATE 3. GATE 2 HOLD, chưa merge, production hay backend.
+
+Tri chỉ đạo 23:25 ngày 27/12/2026 bỏ cảnh báo UI ONLY và chưa đấu nối khỏi giao diện công khai, giữ mỹ thuật và khóa kỹ thuật. Cần Tri xác nhận GATE 1 phiên bản cuối sau thay đổi này.

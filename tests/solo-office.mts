@@ -101,11 +101,11 @@ assert.ok(!index.includes('tri-ui-design-final-mockup'),'mockup itself never use
 // Hero matches mockup: no large English lines and no DEMO strip inside/above hero
 const heroBlock=index.slice(index.indexOf('hero-final'),index.indexOf('mission-strip'));
 for(const en of ['Tenacity - Resilience - Intelligence','TRI - Triumph AI Agent and CEO','Believe - Persevere - Triumph','DEMO - Dữ liệu mẫu','NOT CONNECTED']) assert.ok(!heroBlock.includes(en),'hero clean of '+en);
-assert.ok(heroBlock.includes('hero-corner-label'),'only subtle UI ONLY corner label in hero');
-assert.ok(index.indexOf('data-preview-slot')>index.indexOf('mission-strip'),'DEMO banner slot below hero');
-assert.ok(previewGuard.includes('data-preview-slot'),'preview guard inserts banner below hero, not on top');
+assert.ok(!heroBlock.includes('hero-corner-label')&&!heroBlock.includes('hero-action-note'),'Tri 23:25 public hero has no UI ONLY corner or action warning');
+assert.ok(!index.includes('data-preview-slot'),'public homepage has no status banner slot');
+assert.ok(previewGuard.includes('isAdminPage'),'preview guard status banner only on admin pages');
 assert.ok(index.indexOf('Tenacity - Resilience - Intelligence')>index.indexOf('mission-strip'),'bilingual lines below hero');
-assert.ok(index.includes('footer-demo')&&index.includes('READ ONLY - Chỉ đọc</span></footer>'),'footer carries full demo labels');
+assert.ok(!index.includes('footer-demo'),'public footer has no status warning strip');
 assert.ok(triFinalCss.includes('object-fit:contain')&&triFinalCss.includes('object-position:right center'),'desktop hero art contained right, full body never cropped');
 assert.ok(!/\.hero-final-art\{[^}]*object-fit:cover/.test(triFinalCss),'hero art never uses cover that cuts feet at 1920x985');
 assert.ok(triFinalCss.includes('.hero-final::before{content:"";position:absolute;z-index:0;inset:0;width:auto;height:auto;transform:none;background:url("/assets/tri-hero-final.webp") center 44%/cover no-repeat'),'backdrop layer inset 0 with cover, celestial width/transform reset, scene reaches left edge');
@@ -119,7 +119,8 @@ assert.ok(!index.includes('tri-ui-design-final-mockup'),'mockup image is not use
 assert.ok(triFinalCss.includes('@media(max-width:820px)'),'mobile hero rules present');
 assert.ok(index.includes('href="#office">Tham quan văn phòng'),'tour button scrolls to office');
 assert.ok(index.includes('href="#services">Gửi nhiệm vụ'),'mission button opens demo form section');
-for(const text of ['DEMO - Dữ liệu mẫu','NOT CONNECTED - Chưa đấu nối','DISABLED - Thực thi thật đã khóa','không cam kết thực thi','Gửi nhiệm vụ - DISABLED']) assert.ok(index.includes(text),'mission demo lock '+text);
+for(const text of ['DEMO - Dữ liệu mẫu','NOT CONNECTED - Chưa đấu nối','UI ONLY - Chỉ giao diện','DISABLED - Thực thi thật đã khóa','READ ONLY - Chỉ đọc','Gửi nhiệm vụ - DISABLED']) assert.ok(!index.includes(text)&&!connect.includes(text),'public pages clean of warning '+text);
+assert.ok(index.includes('aria-label="Gửi nhiệm vụ - biểu mẫu đang tạm khóa"'),'mission submit accessible locked label without public warning strip');
 assert.equal((index.match(/type="submit" disabled/g)||[]).length,3,'all homepage submit buttons disabled in UI-only markup');
 for(const metric of ['Total Invited','Total Registered','Total Connections','Total Gifts','Total Gift Value','Active Connections','Learning Participation','Community Growth']) assert.ok(index.includes(metric),'connector metric '+metric);
 assert.ok(index.includes('/connect-admin.html#hang-doi'),'connector queue link is real');
@@ -131,7 +132,7 @@ for(const page of [index,connect,connectAdmin,admin,agentAdmin]){
 assert.ok(index.includes('property="og:url" content="https://tri.fun.rich/"')&&index.includes('name="twitter:image"'),'homepage share metadata complete');
 assert.ok(connect.includes('property="og:url" content="https://tri.fun.rich/connect"')&&connect.includes('name="twitter:image"'),'connect share metadata complete');
 assert.ok(admin.includes('name="robots" content="noindex,nofollow"'),'private area noindex');
-assert.ok(previewGuard.includes('UI ONLY - Chỉ giao diện'),'preview banner states UI ONLY');
+assert.ok(previewGuard.includes('UI ONLY - Chỉ giao diện'),'admin-only guard banner states UI ONLY');
 console.log('TRI UI Design Final regression checks passed');
 
 assert.ok(triFinalCss.includes('white-space:nowrap')&&triFinalCss.includes('clamp(28px,2.55vw,42px)')&&triFinalCss.includes('width:min(680px,52vw)'),'desktop motto stays on one line at 1536 and 1920');
@@ -156,7 +157,7 @@ assert.ok(!configJs.includes('supabase'),'config carries no backend values');
 assert.ok(headers.includes("connect-src 'self';"),'CSP connect-src self only');
 assert.ok(!headers.includes('supabase')&&!headers.includes('wss://'),'CSP has no backend connect allowance');
 for(const page of [index,connect,connectAdmin,admin,agentAdmin]) assert.ok(!page.includes('supabase.co'),'no backend host in page');
-assert.ok(index.includes('Giao diện trải nghiệm - Chức năng gửi nhiệm vụ chưa đấu nối'),'hero states mission sending not connected beside the button');
+assert.ok(!index.includes('Giao diện trải nghiệm - Chức năng gửi nhiệm vụ chưa đấu nối'),'Tri 23:25 replaces public TRI-AUD-004 presentation, technical lock unchanged');
 assert.ok(agentAdmin.includes('ngân sách cấu hình bằng 0')&&agentAdmin.includes('Chưa có nguồn dữ liệu - chưa đo'),'configured zero budget distinguished from unmeasured spend shown as dash');
 assert.ok(connectAdmin.includes('Giá trị thật hiện tại: - Chưa có nguồn dữ liệu'),'unmeasured real metric values shown as dash, demo numbers labelled');
 assert.ok(connectAdmin.includes('TRI Acquisition Attribution')&&connectAdmin.includes('TRI Service Relationship')&&connectAdmin.includes('FUN Official Connector'),'three attribution records separated');
@@ -175,12 +176,12 @@ console.log('GATE 2 audit remediation regression checks passed');
 import {runInNewContext} from 'node:vm';
 for(const hostname of ['tri.fun.rich','feature-tri-ui-2026-12-27.tri-fun-rich.pages.dev','lumiel999.pages.dev','localhost']){
   const listeners:Record<string,Function[]>={};
-  const submitBtn:any={disabled:false,title:''};
+  const submitBtn:any={disabled:false,title:'',setAttribute:(k:string,v:string)=>{submitBtn[k]=v}};
   const form:any={addEventListener:(ev:string,fn:Function)=>{(listeners['form:'+ev]??=[]).push(fn)},querySelector:()=>null,querySelectorAll:()=>[submitBtn]};
   const bannerSlot:any={appendChild:(b:any)=>{bannerSlot.child=b}};
   const sandbox:any={
     URL, Promise, TypeError,
-    location:{hostname,href:'https://'+hostname+'/',origin:'https://'+hostname},
+    location:{hostname,pathname:'/',href:'https://'+hostname+'/',origin:'https://'+hostname},
     navigator:{sendBeacon:()=>true},
     document:{
       head:{appendChild:()=>{}},
@@ -202,7 +203,7 @@ for(const hostname of ['tri.fun.rich','feature-tri-ui-2026-12-27.tri-fun-rich.pa
   assert.equal(okRes.ok,true,'same-origin static GET allowed on '+hostname);
   for(const fn of listeners['DOMContentLoaded']||[]) fn();
   assert.equal(submitBtn.disabled,true,'submit locked on '+hostname);
-  assert.ok(bannerSlot.child,'banner inserted on '+hostname);
+  assert.ok(!bannerSlot.child,'no public status banner on '+hostname);
 }
 console.log('TRI-AUD-001 hostname simulation checks passed');
 

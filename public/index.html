@@ -44,13 +44,10 @@
         <a class="button" href="#office">Tham quan văn phòng <span aria-hidden="true">↓</span></a>
         <a class="button ghost" href="#services">Gửi nhiệm vụ <svg width="17" height="17" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13L13 3M4 3H13V12" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></a>
       </div>
-      <p class="hero-action-note">Giao diện trải nghiệm - Chức năng gửi nhiệm vụ chưa đấu nối</p>
     </div>
-    <p class="hero-corner-label">UI ONLY - Chỉ giao diện</p>
   </section>
 
   <section class="mission-strip" aria-label="Sáu sứ mệnh hành động của TRI">
-    <div data-preview-slot></div>
     <p class="bilingual-intro"><strong>Tenacity - Resilience - Intelligence</strong> <span>Kiên trì - Bền bỉ - Trí tuệ</span></p>
     <p class="bilingual-intro"><strong>TRI - Triumph AI Agent and CEO</strong> <span>Giám đốc điều hành</span></p>
     <p class="bilingual-intro"><strong>Believe - Persevere - Triumph</strong> <span>Tin tưởng - Kiên trì - Chiến thắng</span></p>
@@ -98,7 +95,7 @@
       </div>
       <div id="roomCard" class="room-card" hidden></div>
     </div>
-    <p id="presenceStatus" class="presence-status" role="status">NOT CONNECTED - Chưa đấu nối hiện diện thật. Chưa có nguồn dữ liệu.</p><p class="hint">Chạm vào từng phòng để xem sứ mệnh và năng lực.</p>
+    <p id="presenceStatus" class="presence-status" role="status" hidden></p><p class="hint">Chạm vào từng phòng để xem sứ mệnh và năng lực.</p>
   </section>
 
   <section id="departments" class="section">
@@ -122,19 +119,18 @@
       <p>Nghiên cứu thương hiệu, lịch nội dung, soạn bài, thiết kế ảnh, đăng bài theo phê duyệt, chăm sóc bình luận và tin nhắn theo quy trình, báo cáo hiệu quả, đề xuất cải tiến.</p></div>
       <p class="note">Đăng bài, nhắn tin, báo giá và cam kết hợp đồng luôn cần con người phê duyệt trước.</p>
     </div>
-    <form class="form demo-form" data-customer-request-form data-demo-form aria-describedby="missionDemoNote">
+    <form class="form demo-form" data-customer-request-form data-demo-form aria-label="Biểu mẫu gửi nhiệm vụ đang tạm khóa">
       <h3>Gửi nhiệm vụ tới TRI</h3>
-      <p class="demo-note" id="missionDemoNote">DEMO - Dữ liệu mẫu | NOT CONNECTED - Chưa đấu nối | DISABLED - Thực thi thật đã khóa. Biểu mẫu chỉ mô phỏng giao diện, không gửi, không ghi nhận và không cam kết thực thi. Không nhập thông tin thật, mật khẩu, khóa ví, thông tin thẻ hoặc giấy tờ tùy thân.</p>
-      <label>Họ tên hoặc tên công ty<input name="customer_name" required minlength="2" maxlength="160" autocomplete="name"></label>
-      <label>Cách liên lạc<select name="contact_type" required><option value="email">Email</option><option value="phone">Điện thoại</option><option value="telegram">Telegram</option></select></label>
-      <label>Thông tin liên lạc<input name="contact_value" required minlength="3" maxlength="200" autocomplete="email" placeholder="Email, số điện thoại hoặc Telegram"></label>
-      <label>Loại nhu cầu<select name="need_type" required><option value="facebook_care">TRI CREATION - Nội dung Facebook</option><option value="content_media">TRI CREATION - Nội dung và truyền thông</option><option value="infographic">TRI CREATION - Infographic</option><option value="presentation">TRI CREATION - Thuyết trình</option><option value="ai_agent">TRI AGENT LAB - Nghiên cứu Agent</option><option value="platform_operations">TRI TECHNOLOGY - Công nghệ và platform</option><option value="member_care">TRI ONBOARDING - Hướng dẫn người mới</option><option value="other">TRI STEWARDSHIP - Hỗ trợ khác</option></select></label>
-      <label>Nội dung cần hỗ trợ<textarea name="content" required minlength="5" maxlength="3000" rows="5"></textarea></label>
-      <label>Ý nghĩa bạn mong muốn tạo ra <span class="optional">(không bắt buộc)</span><textarea name="meaning_context" maxlength="1200" rows="3" placeholder="Gợi ý: Việc này mang tình yêu của Cha đến với ai? Giúp con người chuyển hóa điều gì? Tạo giá trị tốt đẹp nào cho cộng đồng và nhân loại? Bạn có thể để trống."></textarea></label>
-      <label>Ngôn ngữ nhận phản hồi<select name="preferred_language"><option value="vi">Tiếng Việt</option><option value="en">English - Tiếng Anh</option></select></label>
-      <label><input type="checkbox" name="consent_to_contact" required> Tôi đồng ý để TRI liên lạc lại về yêu cầu này.</label>
-      <input class="honeypot" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-      <button class="button" type="submit" disabled aria-disabled="true">Gửi nhiệm vụ - DISABLED</button><p class="form-status" role="status" aria-live="polite"></p>
+      <label>Họ tên hoặc tên công ty<input disabled name="customer_name" required minlength="2" maxlength="160" autocomplete="name"></label>
+      <label>Cách liên lạc<select disabled name="contact_type" required><option value="email">Email</option><option value="phone">Điện thoại</option><option value="telegram">Telegram</option></select></label>
+      <label>Thông tin liên lạc<input disabled name="contact_value" required minlength="3" maxlength="200" autocomplete="email" placeholder="Email, số điện thoại hoặc Telegram"></label>
+      <label>Loại nhu cầu<select disabled name="need_type" required><option value="facebook_care">TRI CREATION - Nội dung Facebook</option><option value="content_media">TRI CREATION - Nội dung và truyền thông</option><option value="infographic">TRI CREATION - Infographic</option><option value="presentation">TRI CREATION - Thuyết trình</option><option value="ai_agent">TRI AGENT LAB - Nghiên cứu Agent</option><option value="platform_operations">TRI TECHNOLOGY - Công nghệ và platform</option><option value="member_care">TRI ONBOARDING - Hướng dẫn người mới</option><option value="other">TRI STEWARDSHIP - Hỗ trợ khác</option></select></label>
+      <label>Nội dung cần hỗ trợ<textarea disabled name="content" required minlength="5" maxlength="3000" rows="5"></textarea></label>
+      <label>Ý nghĩa bạn mong muốn tạo ra <span class="optional">(không bắt buộc)</span><textarea disabled name="meaning_context" maxlength="1200" rows="3" placeholder="Gợi ý: Việc này mang tình yêu của Cha đến với ai? Giúp con người chuyển hóa điều gì? Tạo giá trị tốt đẹp nào cho cộng đồng và nhân loại? Bạn có thể để trống."></textarea></label>
+      <label>Ngôn ngữ nhận phản hồi<select disabled name="preferred_language"><option value="vi">Tiếng Việt</option><option value="en">English - Tiếng Anh</option></select></label>
+      <label><input disabled type="checkbox" name="consent_to_contact" required> Tôi đồng ý để TRI liên lạc lại về yêu cầu này.</label>
+      <input disabled class="honeypot" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <button class="button" type="submit" disabled aria-disabled="true" aria-label="Gửi nhiệm vụ - biểu mẫu đang tạm khóa">Gửi nhiệm vụ</button><p class="form-status" role="status" aria-live="polite"></p>
     </form>
   </section>
 
@@ -142,12 +138,11 @@
     <div><p class="eyebrow">Đề xuất</p><h2>Đề xuất phòng mới</h2><p>Chia sẻ ý tưởng để TRI cùng xem xét và phát triển.</p></div>
     <form class="form demo-form" data-lead-form="department" data-demo-form>
       <h3>Đề xuất phòng mới</h3>
-      <p class="demo-note">DEMO - Dữ liệu mẫu | NOT CONNECTED - Chưa đấu nối | DISABLED - Thực thi thật đã khóa. Không gửi dữ liệu thật.</p>
-      <label>Tên phòng đề xuất<input name="name" required maxlength="160"></label>
-      <label>Email liên hệ<input name="contact_email" type="email" required maxlength="200"></label>
-      <label>Sứ mệnh của phòng<textarea name="goal" required maxlength="2000" rows="4"></textarea></label>
-      <input class="honeypot" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-      <button class="button" type="submit" disabled aria-disabled="true">Gửi đề xuất - DISABLED</button><p class="form-status" role="status"></p>
+      <label>Tên phòng đề xuất<input disabled name="name" required maxlength="160"></label>
+      <label>Email liên hệ<input disabled name="contact_email" type="email" required maxlength="200"></label>
+      <label>Sứ mệnh của phòng<textarea disabled name="goal" required maxlength="2000" rows="4"></textarea></label>
+      <input disabled class="honeypot" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <button class="button" type="submit" disabled aria-disabled="true" aria-label="Gửi đề xuất - biểu mẫu đang tạm khóa">Gửi đề xuất</button><p class="form-status" role="status"></p>
     </form>
   </section>
 
@@ -156,29 +151,27 @@
     <p>Đối tác và cộng đồng có thể đề xuất hợp tác dự án, chia sẻ tri thức và phụng sự con người.</p></div>
     <form class="form demo-form" data-lead-form="partner" data-demo-form>
       <h3>Đề xuất kết nối công ty</h3>
-      <p class="demo-note">DEMO - Dữ liệu mẫu | NOT CONNECTED - Chưa đấu nối | DISABLED - Thực thi thật đã khóa. Không gửi dữ liệu thật.</p>
-      <label>Tên công ty<input name="name" required maxlength="160"></label>
-      <label>Người liên hệ<input name="contact_name" maxlength="160"></label>
-      <label>Email liên hệ<input name="contact_email" type="email" required maxlength="200"></label>
-      <label>Lĩnh vực và mục tiêu hợp tác<textarea name="goal" required maxlength="2000" rows="4"></textarea></label>
-      <input class="honeypot" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-      <button class="button" type="submit" disabled aria-disabled="true">Gửi đề xuất kết nối - DISABLED</button><p class="form-status" role="status"></p>
+      <label>Tên công ty<input disabled name="name" required maxlength="160"></label>
+      <label>Người liên hệ<input disabled name="contact_name" maxlength="160"></label>
+      <label>Email liên hệ<input disabled name="contact_email" type="email" required maxlength="200"></label>
+      <label>Lĩnh vực và mục tiêu hợp tác<textarea disabled name="goal" required maxlength="2000" rows="4"></textarea></label>
+      <input disabled class="honeypot" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <button class="button" type="submit" disabled aria-disabled="true" aria-label="Gửi đề xuất kết nối - biểu mẫu đang tạm khóa">Gửi đề xuất kết nối</button><p class="form-status" role="status"></p>
     </form>
   </section>
   <section id="connector" class="section connector-summary" aria-labelledby="connectorTitle">
     <p class="eyebrow">FUN Connector</p><h2 id="connectorTitle">TRI CONNECT - Kết nối yêu thương</h2>
     <p>TRI CONNECT đồng hành cùng người mới tự nguyện khám phá FUN Ecosystem, tự đăng ký Fun.Rich, học sách Urantia, thiền tự nguyện và kết nối LoveHub. Không spam, không đăng ký thay, không tài khoản giả và không ép buộc.</p>
-    <p class="demo-note">DEMO - Dữ liệu mẫu | NOT CONNECTED - Chưa đấu nối | READ ONLY - Chỉ đọc. Tám chỉ số và hàng đợi trên trang quản trị mẫu không phải dữ liệu thật.</p>
     <ul class="connector-metrics" aria-label="Tám chỉ số FUN Connector">
       <li>Total Invited - Tổng số người được mời</li><li>Total Registered - Tổng số đăng ký</li>
       <li>Total Connections - Tổng số Connections</li><li>Total Gifts - Tổng số quà</li>
       <li>Total Gift Value - Tổng giá trị quà</li><li>Active Connections - Connections đang hoạt động</li>
       <li>Learning Participation - Tham gia học tập</li><li>Community Growth - Tăng trưởng cộng đồng</li>
     </ul>
-    <div class="actions connector-actions"><a class="button" href="/connect.html">Khám phá TRI CONNECT</a><a class="button ghost" href="/connect-admin.html#hang-doi">Xem hàng đợi mẫu</a></div>
+    <div class="actions connector-actions"><a class="button" href="/connect.html">Khám phá TRI CONNECT</a><a class="button ghost" href="/connect-admin.html#hang-doi">Xem hàng đợi</a></div>
   </section>
 </main>
-<footer><img class="brand-logo" src="/assets/tri-logo-128.png" alt="Logo chính thức TRI"><strong>TRI</strong><span>Chân - Thiện - Mỹ | Hiến pháp số | Minh bạch - An toàn - Phụng sự</span><span class="footer-demo">DEMO - Dữ liệu mẫu | NOT CONNECTED - Chưa đấu nối | UI ONLY - Chỉ giao diện | DISABLED - Thực thi thật đã khóa | READ ONLY - Chỉ đọc</span></footer>
+<footer><img class="brand-logo" src="/assets/tri-logo-128.png" alt="Logo chính thức TRI"><strong>TRI</strong><span>Chân - Thiện - Mỹ | Hiến pháp số | Minh bạch - An toàn - Phụng sự</span></footer>
 <script src="/assets/config.js"></script>
 <script src="/assets/api.js?v=ts-2026-12-24"></script>
 <script src="/assets/navigation.js"></script>

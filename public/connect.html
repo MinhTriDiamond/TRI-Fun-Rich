@@ -104,16 +104,16 @@
 
   <section id="nguyen-vong" class="section two-col">
     <div>
-      <p class="eyebrow">Biểu mẫu Preview mẫu</p><h2>Chia sẻ nguyện vọng của bạn</h2>
-      <p>Biểu mẫu mẫu để xem trước trải nghiệm. Bản Preview này không gửi, không lưu và không ghi dữ liệu production. Đừng nhập thông tin thật vào bản mẫu.</p>
-      <p class="note">Khi chương trình vận hành thật, nguyện vọng chỉ được ghi nhận sau đồng ý của bạn, xét duyệt thủ công theo hoàn cảnh, nhu cầu, điều kiện và ngân sách được cấp.</p>
+      <p class="eyebrow">Nguyện vọng và nhu cầu</p><h2>Chia sẻ nguyện vọng của bạn</h2>
+      <p>Chia sẻ nguyện vọng học tập, công nghệ, sinh hoạt thiết yếu hoặc mong muốn phát triển của bạn để TRI hiểu nhu cầu và đồng hành phù hợp.</p>
+      <p class="note">Nguyện vọng được xem xét thủ công theo hoàn cảnh, nhu cầu, điều kiện và ngân sách được cấp, luôn tôn trọng sự tự nguyện và riêng tư của bạn.</p>
     </div>
-    <form class="form" data-sample-form novalidate>
-      <h3>Nguyện vọng mẫu - không gửi dữ liệu</h3>
-      <label>Tên gọi mẫu<input name="sample_name" maxlength="80" placeholder="Ví dụ: Bạn mẫu A" autocomplete="off"></label>
-      <label>Nguyện vọng hoặc nhu cầu<textarea name="sample_wish" rows="4" maxlength="1000" placeholder="Ví dụ mẫu: hỗ trợ học tập, công nghệ, sinh hoạt thiết yếu..."></textarea></label>
+    <form class="form" data-sample-form novalidate aria-label="Biểu mẫu chia sẻ nguyện vọng đang tạm khóa">
+      <h3>Chia sẻ nguyện vọng</h3>
+      <label>Tên gọi của bạn<input disabled name="sample_name" maxlength="80" placeholder="Tên gọi của bạn" autocomplete="off"></label>
+      <label>Nguyện vọng hoặc nhu cầu<textarea disabled name="sample_wish" rows="4" maxlength="1000" placeholder="Hỗ trợ học tập, công nghệ, sinh hoạt thiết yếu..."></textarea></label>
       <label>Mức mong muốn nếu phù hợp
-        <select name="sample_amount">
+        <select disabled name="sample_amount">
           <option value="">Để chương trình xem xét</option>
           <option value="100000">100.000 VNĐ</option>
           <option value="200000">200.000 VNĐ</option>
@@ -121,8 +121,8 @@
           <option value="500000">500.000 VNĐ</option>
           <option value="1000000">1.000.000 VNĐ</option>
         </select></label>
-      <label><input type="checkbox" name="sample_consent"> Tôi đồng ý được liên lạc về nguyện vọng này khi chương trình mở thật.</label>
-      <button class="button" type="submit">Xem trước - không gửi</button>
+      <label><input disabled type="checkbox" name="sample_consent"> Tôi đồng ý được liên lạc về nguyện vọng này.</label>
+      <button class="button" type="submit" disabled aria-disabled="true" aria-label="Chia sẻ nguyện vọng - biểu mẫu đang tạm khóa">Chia sẻ nguyện vọng</button>
       <p class="form-status" role="status" aria-live="polite"></p>
     </form>
   </section>

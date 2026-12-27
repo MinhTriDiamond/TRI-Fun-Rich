@@ -34,18 +34,21 @@
     navigator.sendBeacon=function(){ return false; };
   }
   document.addEventListener("DOMContentLoaded",function(){
-    if(!document.querySelector("[data-preview-banner]")){
+    // Status banners belong only to private/admin pages that declare one in
+    // markup. Public pages stay clean by Tri's 23:25 design decision; the
+    // execution lock below is unchanged on every hostname and page.
+    var isAdminPage=/\/(admin|agent-admin|connect-admin)(\.html)?$/.test(location.pathname);
+    if(isAdminPage&&!document.querySelector("[data-preview-banner]")){
       var b=document.createElement("div");
       b.setAttribute("role","status");
       b.setAttribute("data-preview-banner","");
       b.className="preview-banner";
       b.textContent="DEMO - Dữ liệu mẫu | NOT CONNECTED - Chưa đấu nối | UI ONLY - Chỉ giao diện | DISABLED - Thực thi thật đã khóa | READ ONLY - Chỉ đọc";
-      var slot=document.querySelector("[data-preview-slot]");
-      if(slot){slot.appendChild(b);}else{document.body.prepend(b);}
+      document.body.prepend(b);
     }
     document.querySelectorAll("form").forEach(function(f){
-      f.addEventListener("submit",function(e){e.preventDefault();var s=f.querySelector(".form-status");if(s)s.textContent="DEMO - Mô phỏng nội bộ, không gửi dữ liệu thật.";});
-      f.querySelectorAll("button[type=submit],input[type=submit]").forEach(function(x){x.disabled=true;x.title="DISABLED - UI ONLY, chức năng chưa đấu nối";});
+      f.addEventListener("submit",function(e){e.preventDefault();var s=f.querySelector(".form-status");if(s)s.textContent="Biểu mẫu đang tạm khóa, chưa ghi nhận thông tin.";});
+      f.querySelectorAll("button[type=submit],input[type=submit]").forEach(function(x){x.disabled=true;x.setAttribute("aria-disabled","true");});
     });
   });
 })();

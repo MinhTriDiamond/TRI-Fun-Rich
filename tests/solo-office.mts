@@ -167,6 +167,8 @@ assert.ok(index.indexOf('id="command"')<index.indexOf('id="office"')&&index.inde
 assert.ok(index.includes('<textarea id="taskPrompt" disabled'),'natural task box locked in markup');
 assert.ok(app.includes('template-chip')&&app.includes('Mẫu đã chọn'),'template selection is local interactive UI');
 assert.ok(app.includes('Giao việc cho phòng'),'room capability cards link to command center');
+assert.ok(index.includes('Giao nhiệm vụ cho TRI - Triumph <span class="coming-soon-badge">Sắp ra mắt</span>'),'command center carries subtle coming-soon label');
+assert.equal((app.match(/Giao việc cho phòng - Sắp ra mắt/g)||[]).length,2,'both room assign buttons carry coming-soon label');
 assert.ok(triFinalCss.includes('.tri-command')&&triFinalCss.includes('.mission-board')&&triFinalCss.includes('.zone-grid'),'office redesign CSS present');
 console.log('TRI office redesign regression checks passed');
 

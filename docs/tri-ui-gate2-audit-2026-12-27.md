@@ -327,3 +327,21 @@ Bằng chứng tiếp nối, sửa chữ Admin và Connector, nguồn Master Pla
 Angel GPT kiểm toán e5715a3 kết luận A07 FAIL trung thực, GATE 2 HOLD. Bản khắc phục dung hòa mỹ thuật Tri và không cảnh báo kỹ thuật công khai: Hero đổi câu sứ mệnh được kiến tạo, nút Gửi nhiệm vụ đổi Khám phá dịch vụ điều hướng nội bộ, biểu mẫu Đón đầu cơ hội đồng sáng tạo cùng TRI - Sắp ra mắt với trường khóa và không thông điệp đã gửi, ghi nhận hay phản hồi. Connect ghi quà, nguyện vọng, hỗ trợ và khiếu nại đang chuẩn bị, sắp ra mắt; quy trình xem xét, trao quà và phản hồi chỉ diễn đạt ở tương lai khi chương trình và kênh tiếp nhận mở.
 
 Ảnh Văn phòng TRI chính thức nguyên toàn cảnh được đưa vào mục Văn phòng, CEO và mười hai phòng bấm được bằng bàn phím, panel sứ mệnh, việc có thể hỗ trợ và mẫu nhiệm vụ. Sáu sứ mệnh ngay dưới Hero, ba dòng song ngữ đã gỡ. Khóa kỹ thuật giữ nguyên. Commit chứa bản khắc phục là SHA mới cần Angel GPT kiểm toán lại A01, A03, A06, A07, A08 và Tri xác nhận GATE 1 cuối. GATE 2 HOLD, GATE 3 chưa duyệt, merge, production, backend khóa.
+
+## Final Acceptance sau 26d9dbc - 28/12/2026
+
+- Không thiết kế mới, không đổi Hero, mỹ thuật hay khóa kỹ thuật.
+  Bổ sung nhãn Sắp ra mắt tinh tế tại Trung tâm điều hành và đồng bộ
+  hai nút Giao việc cho phòng - Sắp ra mắt trong panel phòng và thẻ
+  mười hai phòng, sửa tại nguồn src/browser/app.ts để build giữ nhãn.
+- Build, typecheck và toàn bộ test đạt local, gồm hồi quy nhãn mới.
+  Commit chứa mục này là SHA cuối Final Acceptance, cần Angel GPT
+  kiểm toán lại trên đúng SHA và Tri xác nhận GATE 1 phiên bản cuối.
+- ZIP bằng chứng mới gắn SHA cuối: responsive sáu mốc ảnh và JSON,
+  Network, HTTP headers, CSP, Health, Run, MCP, accessibility,
+  ảnh văn phòng checksum, render, hotspot CEO và mười hai phòng,
+  rollback artifact. Manifest bằng chứng thuộc SHA cuối.
+- V2.3.1 nguyên văn là file riêng Tri gửi Angel GPT, không đưa vào
+  repo công khai.
+- GATE 2 chưa PASS, GATE 3 chưa duyệt, merge, production và backend
+  vẫn khóa.

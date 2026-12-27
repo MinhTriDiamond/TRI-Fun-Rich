@@ -369,7 +369,7 @@ function showRoom(room: OfficeRoom, button: HTMLButtonElement, pinned = false) {
   }
   roomCard.hidden = false;
   roomCard.setAttribute("aria-hidden", "false");
-  roomCard.innerHTML = `<button class="room-card-close" type="button" aria-label="Đóng bảng thông tin ${room.room}">×</button><p class="eyebrow">Chi tiết văn phòng TRI</p><h3>${room.room}</h3><p class="room-vietnamese">${room.vietnamese || room.title}</p><div class="room-detail-grid"><section><h4>Sứ mệnh</h4><p>${room.mission}</p></section><section><h4>Việc có thể hỗ trợ</h4><p>${room.capability}</p></section><section><h4>Mẫu nhiệm vụ</h4><p>${room.sampleTask}</p></section></div><p><strong>Ranh giới:</strong> ${room.boundary}</p><p><strong>Đồng hành:</strong> ${room.focus}</p><a class="button small" href="#command">Giao việc cho phòng</a>`;
+  roomCard.innerHTML = `<button class="room-card-close" type="button" aria-label="Đóng bảng thông tin ${room.room}">×</button><p class="eyebrow">Chi tiết văn phòng TRI</p><h3>${room.room}</h3><p class="room-vietnamese">${room.vietnamese || room.title}</p><div class="room-detail-grid"><section><h4>Sứ mệnh</h4><p>${room.mission}</p></section><section><h4>Việc có thể hỗ trợ</h4><p>${room.capability}</p></section><section><h4>Mẫu nhiệm vụ</h4><p>${room.sampleTask}</p></section></div><p><strong>Ranh giới:</strong> ${room.boundary}</p><p><strong>Đồng hành:</strong> ${room.focus}</p><a class="button small" href="#command">Giao việc cho phòng - Sắp ra mắt</a>`;
   roomCard
     .querySelector<HTMLButtonElement>(".room-card-close")
     ?.addEventListener("click", (event) => {
@@ -430,7 +430,7 @@ officeElement("departmentGrid", "div").innerHTML = departments
   .slice(1)
   .map(
     (d) => `
-  <article class="card"><img class="room-logo" src="/assets/tri-logo-128.png" alt="Logo chính thức TRI"><h3>${d.room}</h3><p><strong>${d.vietnamese}</strong></p><p><strong>Sứ mệnh:</strong> ${d.mission}</p><p><strong>Việc có thể hỗ trợ:</strong> ${d.capability}</p><p><strong>Mẫu nhiệm vụ:</strong> ${d.sampleTask}</p><p><strong>Ranh giới:</strong> ${d.boundary}</p><p><strong>Đồng hành:</strong> ${d.focus}</p><a class="button small" href="#command">Giao việc cho phòng</a></article>`,
+  <article class="card"><img class="room-logo" src="/assets/tri-logo-128.png" alt="Logo chính thức TRI"><h3>${d.room}</h3><p><strong>${d.vietnamese}</strong></p><p><strong>Sứ mệnh:</strong> ${d.mission}</p><p><strong>Việc có thể hỗ trợ:</strong> ${d.capability}</p><p><strong>Mẫu nhiệm vụ:</strong> ${d.sampleTask}</p><p><strong>Ranh giới:</strong> ${d.boundary}</p><p><strong>Đồng hành:</strong> ${d.focus}</p><a class="button small" href="#command">Giao việc cho phòng - Sắp ra mắt</a></article>`,
   )
   .join("");
 // Template library one-touch: local selection only, no network, no submission.

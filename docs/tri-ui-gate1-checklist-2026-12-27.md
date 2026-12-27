@@ -379,3 +379,19 @@ Tri chỉ đạo 23:25 ngày 27/12/2026 bỏ cảnh báo UI ONLY và chưa đấ
   sau e5715a3, cần Tri xác nhận GATE 1 phiên bản cuối trên Preview mới
   và Angel GPT kiểm toán lại cổng bị ảnh hưởng. Chưa merge, production
   hay backend.
+
+## Thiết kế lại Văn phòng TRI - 28/12/2026
+
+- Tham khảo mẫu hình AI Agent lớn tại hồ sơ
+  tham-khao-ai-agent-lon-ap-dung-tri-2026-12-28.md, không sao chép
+  thương hiệu hay giao diện nền tảng khác.
+- Trung tâm điều hành CEO TRI, ô giao nhiệm vụ tự nhiên khóa trong
+  markup, thư viện chín mẫu một chạm chọn cục bộ, mười hai phòng thẻ
+  năng lực tương tác có nút giao việc, Mission Control tiến độ, bằng
+  chứng, chi phí dấu gạch khi chưa đo, phê duyệt con người, khu kết
+  quả tám định dạng, năm khu Connector Care, Wisdom Academy, Creation
+  Meditation Studio, Technology Agent Lab, Economy Stewardship Audit.
+- Trang công khai không cảnh báo theo Tri, nhãn dữ liệu mẫu giữ ở khu
+  quản trị và hồ sơ, biểu mẫu và backend khóa nguyên trạng.
+- Cần Tri xác nhận GATE 1 phiên bản cuối trên Preview mới. Chưa merge,
+  production, backend, người thật, quà hay tiền.

@@ -344,7 +344,7 @@ function showRoom(room: OfficeRoom, button: HTMLButtonElement, pinned = false) {
   if (activeButton) activeButton.classList.add("is-active");
   roomCard.hidden = false;
   roomCard.setAttribute("aria-hidden", "false");
-  roomCard.innerHTML = `<button class="room-card-close" type="button" aria-label="Đóng bảng thông tin">×</button><img class="room-logo" src="/assets/tri-logo-128.png" alt="Logo chính thức TRI"><h3>${room.room}</h3><p><strong>${room.vietnamese || room.title}</strong></p><p>${room.mission}</p><p>${room.capability}</p><p><strong>Ranh giới:</strong> ${room.boundary}</p><p><strong>Đồng hành:</strong> ${room.focus}</p>`;
+  roomCard.innerHTML = `<button class="room-card-close" type="button" aria-label="Đóng bảng thông tin">×</button><img class="room-logo" src="/assets/tri-logo-128.png" alt="Logo chính thức TRI"><h3>${room.room}</h3><p><strong>${room.vietnamese || room.title}</strong></p><p>${room.mission}</p><p>${room.capability}</p><p><strong>Ranh giới:</strong> ${room.boundary}</p><p><strong>Đồng hành:</strong> ${room.focus}</p><a class="button small" href="#command">Giao việc cho phòng</a>`;
   roomCard
     .querySelector<HTMLButtonElement>(".room-card-close")
     ?.addEventListener("click", (event) => {
@@ -393,9 +393,18 @@ officeElement("departmentGrid", "div").innerHTML = departments
   .slice(1)
   .map(
     (d) => `
-  <article class="card"><img class="room-logo" src="/assets/tri-logo-128.png" alt="Logo chính thức TRI"><h3>${d.room}</h3><p><strong>${d.vietnamese}</strong></p><p>${d.mission}</p><p>${d.capability}</p><p><strong>Ranh giới:</strong> ${d.boundary}</p><p><strong>Đồng hành:</strong> ${d.focus}</p></article>`,
+  <article class="card"><img class="room-logo" src="/assets/tri-logo-128.png" alt="Logo chính thức TRI"><h3>${d.room}</h3><p><strong>${d.vietnamese}</strong></p><p>${d.mission}</p><p>${d.capability}</p><p><strong>Ranh giới:</strong> ${d.boundary}</p><p><strong>Đồng hành:</strong> ${d.focus}</p><a class="button small" href="#command">Giao việc cho phòng</a></article>`,
   )
   .join("");
+// Template library one-touch: local selection only, no network, no submission.
+const templateStatus = document.getElementById("templateStatus");
+document.querySelectorAll<HTMLButtonElement>(".template-chip").forEach((chip) => {
+  chip.addEventListener("click", () => {
+    document.querySelectorAll(".template-chip").forEach((c) => c.classList.remove("is-selected"));
+    chip.classList.add("is-selected");
+    if (templateStatus) templateStatus.textContent = "Mẫu đã chọn: " + (chip.dataset.template || chip.textContent || "");
+  });
+});
 officeElement("fullscreenBtn", "button").addEventListener("click", async () => {
   const stage = officeStage;
   try {

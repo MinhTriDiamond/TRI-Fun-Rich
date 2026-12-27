@@ -66,3 +66,37 @@ body.tri-page .topbar nav .private-link{color:#9a6411!important;border:1px solid
 }
 @media(max-width:520px){.tri-final .mission-grid{grid-template-columns:repeat(2,1fr)}.tri-final .connector-metrics{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.tri-final *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+/* TRI office redesign 28/12/2026: command center, templates, mission control */
+.tri-final .tri-command{background:linear-gradient(180deg,#fffdf8,#fff6e3);border:1px solid #eadfc9;border-radius:28px;padding:34px;margin-top:28px;box-shadow:0 18px 44px rgba(116,82,20,.08)}
+.tri-final .command-ceo{display:flex;gap:22px;align-items:center}
+.tri-final .command-logo{width:112px;height:112px;border-radius:50%;object-fit:cover;border:2px solid #d9b86f;flex:none}
+.tri-final .command-ceo h2{margin:6px 0 8px;color:var(--tri-sapphire)}
+.tri-final .command-ceo p{margin:0;line-height:1.65}
+.tri-final .task-box{margin-top:26px;background:#fff;border:1px solid #e7cf96;border-radius:20px;padding:20px}
+.tri-final .task-box label{font-weight:800;color:var(--tri-sapphire)}
+.tri-final .task-box textarea{width:100%;margin-top:12px;border:1px solid #d9c9a3;border-radius:14px;padding:14px;font:inherit;background:#fffdf8;color:var(--tri-ink)}
+.tri-final .task-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
+.tri-final .task-tools button{border:1px solid #d4af63;background:#fffdf8;color:var(--tri-sapphire);border-radius:999px;padding:10px 16px;font-weight:700}
+.tri-final .task-tools button[disabled]{opacity:.62;cursor:not-allowed}
+.tri-final .task-tools .button{margin-left:auto}
+.tri-final .template-status{margin:14px 0 0;color:#6a5a35;font-weight:700}
+.tri-final .template-library{margin-top:28px}
+.tri-final .template-grid{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.tri-final .template-chip{border:1px solid #d4af63;background:#fff;color:var(--tri-sapphire);border-radius:999px;padding:11px 17px;font-weight:750;cursor:pointer;min-height:44px}
+.tri-final .template-chip:hover,.tri-final .template-chip:focus-visible,.tri-final .template-chip.is-selected{background:linear-gradient(180deg,#f3d68a,#e8bd62);color:#173f86;outline:2px solid #b98a2e;outline-offset:2px}
+.tri-final .tri-mission-control{background:#fffdf8;border:1px solid #eadfc9;border-radius:28px;padding:34px;margin-top:28px}
+.tri-final .mission-board{display:grid;grid-template-columns:1.2fr .8fr;gap:18px;margin-top:22px}
+.tri-final .mission-card,.tri-final .zone-grid article{background:#fff;border:1px solid #eadfc9;border-top:3px solid var(--tri-gold-bright);border-radius:18px;padding:22px}
+.tri-final .mission-card h3,.tri-final .zone-grid h3{color:var(--tri-sapphire);margin-top:0}
+.tri-final .mission-steps{line-height:1.9;padding-left:22px}
+.tri-final .mission-facts{display:grid;gap:12px;margin:0}
+.tri-final .mission-facts div{display:flex;justify-content:space-between;gap:18px;border-bottom:1px solid #f0e2c8;padding-bottom:10px}
+.tri-final .mission-facts dt{font-weight:800;color:var(--tri-sapphire)}
+.tri-final .mission-facts dd{margin:0;text-align:right}
+.tri-final .result-zone{margin-top:30px}
+.tri-final .result-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:14px}
+.tri-final .result-grid span{display:grid;place-items:center;min-height:64px;background:linear-gradient(180deg,#fff,#fffaf0);border:1px solid #eadfc9;border-radius:14px;color:var(--tri-sapphire);font-weight:800;text-align:center;padding:10px}
+.tri-final .zone-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin-top:30px}
+.tri-final .zone-grid p{line-height:1.6}
+.tri-final .zone-grid a{font-weight:800;color:#9a6411}
+@media(max-width:820px){.tri-final .tri-command,.tri-final .tri-mission-control{padding:24px 18px}.tri-final .command-ceo{align-items:flex-start}.tri-final .command-logo{width:84px;height:84px}.tri-final .mission-board{grid-template-columns:1fr}.tri-final .result-grid{grid-template-columns:repeat(2,1fr)}.tri-final .task-tools .button{margin-left:0;width:100%;justify-content:center}}

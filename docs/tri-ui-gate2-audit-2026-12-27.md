@@ -308,3 +308,16 @@ Bằng chứng tiếp nối, sửa chữ Admin và Connector, nguồn Master Pla
 - SHA chứa bản sửa này thay e5715a3 cho vòng kiểm toán lại A01, A03,
   A08 và xác nhận GATE 1 cuối. GATE 2 chưa PASS, GATE 3 chưa duyệt,
   merge, production và backend vẫn khóa.
+
+## Thiết kế lại Văn phòng TRI - 28/12/2026
+
+- Áp dụng mẫu hình sản phẩm AI Agent lớn: đầu vào tự nhiên, mẫu một
+  chạm, Mission Control minh bạch, sản phẩm hoàn chỉnh, niềm tin qua
+  bằng chứng, phê duyệt, quay lui. Giữ danh tính TRI, không sao chép
+  thương hiệu.
+- Tương tác mới chỉ chọn mẫu cục bộ, không mạng, không gửi dữ liệu.
+  Ô nhiệm vụ và nút giọng nói, ảnh, tệp, liên kết disabled trong
+  markup. Tiến độ và chi phí chưa đo hiển thị dấu gạch ngang.
+- SHA chứa bản sửa này cần kiểm toán lại A01, A03, A06, A07, A08 và
+  xác nhận GATE 1 cuối. GATE 2 chưa PASS, GATE 3 chưa duyệt, merge,
+  production và backend vẫn khóa.

@@ -128,7 +128,7 @@ assert.equal((index.match(/type="submit" disabled/g)||[]).length,3,'all homepage
 for(const metric of ['Total Invited','Total Registered','Total Connections','Total Gifts','Total Gift Value','Active Connections','Learning Participation','Community Growth']) assert.ok(index.includes(metric),'connector metric '+metric);
 assert.ok(index.includes('/connect-admin.html#hang-doi'),'connector queue link is real');
 for(const page of [index,connect,connectAdmin,admin,agentAdmin]){
-  assert.ok(page.includes('tri-ui-final.css?v=20261228-1'),'final CSS cache bust on every page');
+  assert.ok(page.includes('tri-ui-final.css?v=20261228-2'),'final CSS cache bust on every page');
   assert.ok(page.includes('href="/assets/tri-logo-64.png"'),'TRI favicon on every page');
   assert.ok(!page.includes('<style>')&&!/\sstyle="/.test(page),'no CSP-blocked inline style');
 }
@@ -155,11 +155,21 @@ for(const [name,text] of [['index',index],['connect',connect],['app',app],['samp
 assert.ok(app.includes('Mỗi nhiệm vụ được TRI lắng nghe, phân loại và chăm sóc tận tâm'),'12 room cards use positive companionship copy');
 for(const text of ['TRI trân trọng lắng nghe mục tiêu','Ý tưởng phòng mới được TRI lắng nghe','TRI trân trọng cơ hội kết nối']) assert.ok(index.includes(text)&&app.includes(text),'positive public form copy '+text);
 assert.ok(connect.includes('Nguyện vọng của bạn được TRI trân trọng lắng nghe')&&sampleActions.includes('Nguyện vọng của bạn được TRI trân trọng lắng nghe'),'positive connect form copy');
-assert.equal((index.match(/<input disabled|<select disabled|<textarea disabled|<button[^>]*disabled/g)||[]).length,21,'homepage form fields and submits remain disabled');
+assert.equal((index.match(/<input disabled|<select disabled|<textarea disabled|<button[^>]*disabled/g)||[]).length,25,'homepage form fields and submits remain disabled');
 assert.equal((connect.match(/<input disabled|<select disabled|<textarea disabled|<button[^>]*disabled/g)||[]).length,5,'connect form fields and submit remain disabled');
 assert.ok(previewGuard.includes('isAdminPage&&!document.querySelector("[data-preview-banner]")'),'status banner remains admin-only');
 assert.ok(previewGuard.includes('if(s&&isAdminPage)'),'locked-form warning text remains admin-only');
 console.log('Tri 23:25 public warning removal regression checks passed');
+// TRI office redesign 28/12/2026 - patterns from large AI agents, TRI identity kept.
+for(const text of ['Giao nhiệm vụ cho TRI - Triumph','Bạn muốn TRI cùng kiến tạo điều gì?','Thư viện mẫu một chạm','Nghiên cứu FUN Ecosystem','Hướng dẫn người mới','Bài học Urantia','Dẫn thiền','Nội dung yêu thương','Kế hoạch LoveHUB','Kiểm thử sản phẩm','Kinh tế trao tặng','Hợp tác Agent','Mission Control - Trung tâm điều phối nhiệm vụ','Tiến độ minh bạch, bằng chứng rõ ràng','Khu kết quả','Tài liệu song ngữ','Connector Care','Wisdom Academy','Creation Meditation Studio','Technology Agent Lab','Economy Stewardship Audit']) assert.ok(index.includes(text),'office redesign '+text);
+assert.equal((index.match(/class="template-chip"/g)||[]).length,9,'nine one-touch templates');
+assert.ok(index.indexOf('id="command"')<index.indexOf('id="office"')&&index.indexOf('id="departments"')<index.indexOf('id="mission-control"'),'CEO command, rooms, then mission control order');
+assert.ok(index.includes('<textarea id="taskPrompt" disabled'),'natural task box locked in markup');
+assert.ok(app.includes('template-chip')&&app.includes('Mẫu đã chọn'),'template selection is local interactive UI');
+assert.ok(app.includes('Giao việc cho phòng'),'room capability cards link to command center');
+assert.ok(triFinalCss.includes('.tri-command')&&triFinalCss.includes('.mission-board')&&triFinalCss.includes('.zone-grid'),'office redesign CSS present');
+console.log('TRI office redesign regression checks passed');
+
 
 
 // GATE 2 audit remediation TRI-AUD-001..004 - 27/12/2026

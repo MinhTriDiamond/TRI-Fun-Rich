@@ -249,3 +249,94 @@ nếu Tri phê duyệt merge mới quay lui bằng deployment tri-fun-rich trư�
 đó và commit revert. Không khôi phục lumiel999 hay lumiel.fun.rich.
 Kế hoạch backend từng lớp tại docs/tri-backend-ke-hoach-tung-lop-2026-12-27.md,
 chưa kích hoạt, chờ Tri duyệt riêng.
+
+## Sửa Hero phủ kín mép trái - 27/12/2026
+
+- Commit Preview mới c128cd6848d155b9e6e5ce07a5f261ba7ae1f467 trên nhánh
+  feature/tri-ui-2026-12-27, thay commit d872e1c cho vòng xét Hero này.
+  Preview https://feature-tri-ui-2026-12-27.tri-fun-rich.pages.dev/
+  Không merge, không production, không backend.
+- Nguyên nhân mảng trắng và mép dọc: lớp phủ ngọc trai 0,94 ở mép trái che
+  cảnh nền, ảnh sắc nét contain neo phải bắt đầu khoảng một phần ba khung
+  ở desktop rộng nên mép trái của ảnh hiện thành đường dọc.
+- Cách sửa: lớp nền cùng cảnh trời, mây, núi, sông phủ liên tục toàn khung
+  từ mép trái tới mép phải, mờ nhẹ 6px, không mờ trắng; lớp phủ sáng ngọc
+  trai giảm còn 0,48 ở mép trái và chuyển dần về 0; ảnh sắc nét vẫn contain
+  neo phải, trọn mặt, cánh, chân, giày, vạt, lâu đài trung tâm, không kéo
+  giãn, không cắt chân; mask hòa mép trái ảnh sắc nét từ 32 đến 52 phần
+  trăm khung, xóa đường mép dọc và hộp trắng cắt dọc. Chữ TRI, khẩu hiệu
+  một dòng, câu CEO và nút nằm trên nền cảnh với lớp sáng chuyển dần và
+  bóng chữ ngọc trai nhẹ. Nav và nút mẫu giữ nguyên.
+- Mobile 390 và 360: cảnh nền phủ khung, lớp sáng chuyển dần từ trên,
+  ảnh toàn cảnh contain neo đáy, mask desktop được gỡ, chữ phía trên
+  không che mặt, khẩu hiệu một dòng, không tràn ngang theo kiểm tra tĩnh.
+- Test hồi quy CSS mới khóa nền cảnh phủ toàn khung, mask hòa mép, lớp phủ
+  không còn khối trắng 0,94 và mask mobile được gỡ. npm run build đạt,
+  npm test đạt toàn bộ security, council, customer-requests, solo-office,
+  connector, agent-core, agent-phase2. CSS cache bust 20261227-5.
+- Kiểm chứng thị giác trình duyệt thật ở 1920, 1536, 390, 360: NOT
+  VERIFIED - Chưa kiểm chứng bằng ảnh chụp trình duyệt trong môi trường
+  này; đã mô phỏng ghép lớp bằng hình học ảnh và kiểm tra CSS tĩnh. Cần
+  Tri hoặc trình duyệt thật xác nhận trên Preview commit c128cd6 trước
+  khi chốt GATE.
+
+## Sửa dứt điểm Hero mép trái - commit 92ce3e1, 27/12/2026
+
+- Trình duyệt thật 1920 trên commit c128cd6 vẫn FAIL: cảnh bắt đầu khoảng
+  590px, mảng kem trái và mép dọc rõ. Nguyên nhân thật: celestial.css có
+  .hero::before với inset 0 0 0 50%, width 100vw, transform
+  translateX(-50%). Quy tắc TRI ghi đè inset và background nhưng không ghi
+  đè width và transform, nên lớp nền bị dịch nửa màn hình sang trái.
+- Commit mới 92ce3e176d7301ae379759d908c2414ee43c7580 trên nhánh
+  feature/tri-ui-2026-12-27, thay c128cd6 cho vòng xét Hero. Không merge,
+  không production, không backend. Preview
+  https://feature-tri-ui-2026-12-27.tri-fun-rich.pages.dev/
+- Cách sửa: lớp nền ::before inset 0, width auto, height auto, transform
+  none, background tri-hero-final.webp center 44% / cover no-repeat, phủ
+  mép trái tới mép phải. Lớp sáng ngọc trai chuyển dần giữ nguyên. Ảnh sắc
+  nét contain neo phải, mask hòa mép mở rộng transparent tới 36 phần trăm,
+  0,35 tại 46 phần trăm, đặc tại 58 phần trăm. CSS cache bust 20261227-6
+  trên năm trang.
+- Test hồi quy khóa inset 0, width auto, transform none, background-size
+  cover, cấm 175% auto. npm run build và npm test đạt toàn bộ.
+- Bằng chứng thị giác: ảnh ghép mô phỏng đúng lớp CSS ở 1920x720 và
+  1536x720 cho thấy cảnh phủ tới mép trái, không mảng kem, không mép dọc,
+  TRI trọn toàn thân, lâu đài trung tâm. Đây là mô phỏng ghép lớp, không
+  thay ảnh chụp trình duyệt thật. Responsive sáu mốc và Network vẫn NOT
+  VERIFIED - Chưa kiểm chứng, cần trình duyệt thật xác nhận Preview commit
+  92ce3e1 trước khi chốt GATE.
+
+## GATE 1 PASS - Tri duyệt 19:20 ngày 27/12/2026
+
+- Tri đã duyệt GATE 1 giao diện TRI trên Preview
+  https://feature-tri-ui-2026-12-27.tri-fun-rich.pages.dev/ tại commit
+  92ce3e176d7301ae379759d908c2414ee43c7580.
+- Kết luận chính thức: GATE 1 PASS - Đạt cho giao diện Preview đúng SHA
+  trên. Đây không phải GATE 2 PASS, GATE 3, phê duyệt merge, production,
+  backend thật, dữ liệu thật, người thật, quà hay tiền.
+- Không đổi mã giao diện đã duyệt trong vòng ghi hồ sơ. Nếu sửa P0 tạo
+  SHA mới, ghi SHA mới và đánh giá lại cổng bị ảnh hưởng.
+- Bằng chứng bổ sung tại docs/tri-ui-gate1-pass-evidence-2026-12-27.md:
+  HTTP năm trang, CSS, Hero, favicon đều 200 và noindex; Agent health
+  enabled false, mock, ngân sách ngày và tháng 0, MCP tắt, bốn connector
+  tắt; POST run và MCP không xác thực đều 503 chưa bật; npm test đạt
+  toàn bộ. Ảnh Hero sáu mốc là mô phỏng ghép lớp có nhãn SIMULATED,
+  không thay ảnh chụp trình duyệt thật.
+- Responsive 1440, 1024, 768, 390, 360 và Network trình duyệt thật vẫn
+  NOT VERIFIED - Chưa kiểm chứng. Desktop 1920 đã đạt kiểm chứng Hero
+  trình duyệt thật trước phê duyệt, chưa có bộ ảnh toàn trang và trang
+  phụ đầy đủ trong hồ sơ này.
+- Bước tiếp theo: Angel GPT kiểm toán GATE 2 A01 đến A09 cùng commit
+  92ce3e1, bổ sung ảnh responsive và Network thật. Merge, production và
+  backend vẫn khóa tới GATE 2 và GATE 3.
+
+## Sau GATE 1 PASS - khắc phục GATE 2 FAIL, commit 14618d9
+
+- Angel GPT kiểm toán GATE 2 FAIL trên 92ce3e1 lúc 22:13 ngày
+  27/12/2026. Khắc phục TRI-AUD-001 đến 005 ở commit
+  14618d92610e7bad38baa795a975fe76dec2cbe1, chi tiết trong
+  docs/tri-ui-gate2-audit-2026-12-27.md.
+- Mỹ thuật Hero đã duyệt giữ nguyên; thay đổi giao diện duy nhất là
+  dòng trạng thái nhỏ dưới hai nút Hero theo TRI-AUD-004. GATE 1 không
+  cần duyệt lại mỹ thuật, GATE 2 cần kiểm toán lại trên SHA mới.
+  Chưa merge, production, backend trước GATE 2 đạt và Tri duyệt GATE 3.

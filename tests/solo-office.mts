@@ -150,6 +150,8 @@ assert.ok(!previewGuard.includes('tri.fun.rich')&&!previewGuard.includes('lumiel
 assert.ok(previewGuard.includes('window.TRI_UI_ONLY = true'),'guard marks UI ONLY on every hostname');
 assert.ok(previewGuard.includes('/api/')&&previewGuard.includes('sendBeacon'),'guard blocks business network calls at runtime');
 assert.ok(configJs.includes('window.LUMIEL_CONFIG = null'),'config disabled on every hostname');
+const configTs=read('src/browser/config.ts');
+assert.ok(configTs.includes('window.LUMIEL_CONFIG = null')&&!configTs.includes('supabase'),'browser config source disabled, build cannot regenerate backend values');
 assert.ok(!configJs.includes('supabase'),'config carries no backend values');
 assert.ok(headers.includes("connect-src 'self';"),'CSP connect-src self only');
 assert.ok(!headers.includes('supabase')&&!headers.includes('wss://'),'CSP has no backend connect allowance');

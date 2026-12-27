@@ -181,3 +181,86 @@ chưa merge, production và backend khóa.
 
 P0 còn lại trước GATE 2 PASS: nghiệm thu responsive sáu mốc và Network
 bằng trình duyệt thật trên commit cuối.
+
+## Cập nhật sau GATE 1 PASS - commit 92ce3e1, 27/12/2026 19:20
+
+- Tri duyệt GATE 1 lúc 19:20 ngày 27/12/2026 trên commit
+  92ce3e176d7301ae379759d908c2414ee43c7580 và Preview
+  https://feature-tri-ui-2026-12-27.tri-fun-rich.pages.dev/.
+  GATE 1 PASS chỉ cho giao diện Preview. GATE 2 chưa PASS, GATE 3 chưa
+  phê duyệt, chưa merge, production, backend, dữ liệu thật, người thật,
+  quà hay tiền.
+- A01 PASS WITH CONDITIONS: Hero desktop 1920 trình duyệt thật đạt cảnh
+  phủ hết mép trái, không mảng kem hay mép dọc, TRI trọn toàn thân, lâu
+  đài và motto một dòng. Ảnh mô phỏng sáu mốc tại docs/evidence có nhãn
+  SIMULATED; mobile mô phỏng gợi ý mép trên khung ảnh sắc nét có thể hiện
+  đường ngang, cần trình duyệt thật xác nhận P0 hay P1.
+- A02 PASS: một TRI - Triumph, mười hai phòng TRI.
+- A03 PASS WITH CONDITIONS: Master Plan V5.1 và V2.3.1 đối chiếu, định
+  hướng không cấp quyền thực thi.
+- A04 PASS WITH CONDITIONS: Connector mẫu, tám chỉ số, DISABLED, không
+  người thật, quà, tiền hay gửi tin.
+- A05 PASS: không đổi mã phòng, member_id, khóa lịch sử, namespace,
+  migration hay cấu trúc dữ liệu trong vòng giao diện.
+- A06 PASS WITH CONDITIONS: HTTP Preview năm trang 200 noindex; health
+  enabled false, mock, ngân sách 0, MCP và bốn connector tắt; POST run
+  và MCP không xác thực 503; cấu hình Supabase null trên Preview; guard
+  chặn biểu mẫu. Network trình duyệt thật NOT VERIFIED.
+- A07 PASS: DEMO, NOT CONNECTED, UI ONLY, DISABLED, READ ONLY trung
+  thực, không số thật giả.
+- A08 PASS WITH CONDITIONS: npm test sau GATE 1 đạt toàn bộ. Responsive
+  1440, 1024, 768, 390, 360 NOT VERIFIED trình duyệt thật; 1920 mới đạt
+  Hero và chưa có bộ ảnh toàn trang, trang phụ đầy đủ.
+- A09 PASS WITH CONDITIONS: production nguyên trạng, lumiel999 không
+  khôi phục, rollback đóng PR và xóa nhánh trước merge, deployment trước
+  đó và revert sau GATE 3.
+- P0 còn lại trước GATE 2 PASS: Angel GPT kết luận độc lập A01 đến A09
+  cùng SHA; ảnh responsive trình duyệt thật sáu mốc; Network trình duyệt
+  thật; xác nhận mép Hero mobile. Mã thay đổi sau duyệt phải ghi SHA mới
+  và đánh giá lại cổng bị ảnh hưởng.
+
+## Khắc phục kiểm toán Angel GPT 22:13 - commit 14618d9, 27/12/2026
+
+Angel GPT kết luận GATE 2 FAIL trên commit 92ce3e1. Bản khắc phục commit
+14618d92610e7bad38baa795a975fe76dec2cbe1 trên nhánh
+feature/tri-ui-2026-12-27, PR nháp 2, chưa merge, production và backend
+vẫn khóa. Mỹ thuật Hero GATE 1 giữ nguyên, chỉ thêm dòng trạng thái nhỏ
+dưới hai nút Hero theo TRI-AUD-004.
+
+- TRI-AUD-001 P0: preview-guard.js bỏ ngoại lệ hostname production,
+  chạy mọi hostname, khóa biểu mẫu, nút gửi, fetch /api và cross-origin,
+  sendBeacon. Test giả lập vm trên tri.fun.rich, Preview pages.dev,
+  lumiel999.pages.dev và localhost đều khóa, static GET cùng origin qua.
+- TRI-AUD-002 P0: functions health, run, mcp khóa cứng trong mã, không
+  import src/agent hay bất kỳ module nào. Run và MCP luôn 503
+  NOT_CONNECTED kể cả AGENT_API_ENABLED, LUMIEL_MCP_ENABLED bật và khóa
+  đúng, có test. Health chỉ báo UI_ONLY, enabled false, ngân sách 0.
+  Mã nghiên cứu src/agent bảo toàn nguyên vẹn, không migration.
+- TRI-AUD-003 P0: config.js LUMIEL_CONFIG null mọi hostname, không còn
+  giá trị backend trong public. _headers CSP connect-src chỉ còn self,
+  bỏ HTTPS và WebSocket backend lịch sử. Lịch sử Git giữ nguyên, không
+  đổi khóa, RLS hay database.
+- TRI-AUD-004 P1: cạnh nút Gửi nhiệm vụ có dòng "Giao diện trải nghiệm
+  - Chức năng gửi nhiệm vụ chưa đấu nối", CSS v20261227-7 năm trang.
+- TRI-AUD-005 P0: bằng chứng mạnh nhất khả thi trong môi trường không
+  trình duyệt headless: hình học motto sáu mốc 1920, 1440, 1024, 768,
+  390, 360 đều một dòng và vừa cột chữ; tương phản tính toán 4,91 đến
+  14,01; focus-visible, alt đủ 10/10 ảnh, viewport meta, vùng chạm nút
+  Hero 52 đến 54px; quét tài nguyên năm trang chỉ same-origin, liên kết
+  ngoài chỉ là anchor và canonical; guard chặn mạng nghiệp vụ lúc chạy;
+  CSP connect-src self. Ảnh mô phỏng sáu mốc có nhãn SIMULATED. Ảnh chụp
+  và Network trình duyệt thật sáu mốc vẫn NOT VERIFIED, cần trình duyệt
+  thật của Tri hoặc Angel GPT xác nhận trước GATE 2 PASS.
+- Riêng tư và rollback: trang riêng tư noindex, nofollow, Cache-Control
+  no-store cho admin, guard khóa mọi hostname. Dừng phát hành thì đóng
+  PR nhưng giữ nhánh, không xóa nhánh; tag lưu trữ chỉ sau phê duyệt.
+  Rollback production bằng deployment và commit trước GATE 3.
+- A04: ba ghi nhận Acquisition Attribution, Service Relationship,
+  Official Connector tách riêng trong connect-admin, quà không tạo
+  Official Connector. A07: giá trị thật chưa đo hiển thị dấu gạch ngang
+  và "Chưa có nguồn dữ liệu", số DEMO có nhãn, ngân sách cấu hình 0
+  phân biệt chi tiêu chưa đo.
+- Build, typecheck, toàn bộ test đạt local. GATE 1 mỹ thuật không đổi
+  ngoài dòng trạng thái TRI-AUD-004; cổng bị ảnh hưởng là GATE 2 A06,
+  A07, A08, A09 cần Angel GPT kiểm toán lại trên commit 14618d9.
+  GATE 3, merge, production, backend vẫn khóa.

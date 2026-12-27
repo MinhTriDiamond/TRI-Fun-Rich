@@ -78,5 +78,12 @@ assert.ok(!index.includes('living-palace-art.svg'),'old palace artwork with LUMI
 assert.ok(index.includes('tri-room-grid')&&index.includes('TRI - Triumph'),'TRI office grid with CEO card');
 assert.ok(app.includes('tri-room')&&app.includes('rooms.slice(1)'),'12 TRI rooms rendered as visible grid buttons');
 assert.ok(livingPalaceCss.includes('.tri-room-grid')&&livingPalaceCss.includes('.tri-ceo-logo'),'office grid CSS present');
+const styleCss=read('public/assets/style.css');
+assert.ok(styleCss.includes('.office-stage img{display:block;width:100%'),'generic office image rule documented as cascade risk');
+assert.ok(livingPalaceCss.includes('.office-stage .tri-ceo-card img.tri-ceo-logo{display:block;width:112px;height:112px;max-width:112px;max-height:112px'),'CEO logo desktop size beats generic office image rule');
+assert.ok(livingPalaceCss.includes('.office-stage .tri-ceo-card img.tri-ceo-logo{width:96px;height:96px;max-width:96px;max-height:96px;flex-basis:96px}'),'CEO logo mobile size capped at 96px');
+assert.ok(livingPalaceCss.includes('.tri-ceo-card>div{min-width:0;flex:1 1 auto;overflow-wrap:break-word}'),'CEO text can shrink and wrap without being covered');
+assert.ok(index.includes('class="tri-ceo-logo" src="/assets/tri-logo-256.png" width="112" height="112"'),'CEO logo intrinsic display size declared');
+assert.ok(index.includes('living-palace.css?v=4'),'CEO logo CSS cache version bumped');
 assert.ok(!previewGuard.includes('style.cssText'),'preview guard banner uses class, not CSP-blocked inline style');
 console.log('TRI preview UI regression checks passed');

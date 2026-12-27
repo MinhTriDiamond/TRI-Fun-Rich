@@ -54,7 +54,7 @@ Network bằng trình duyệt thật thì ghi NOT VERIFIED - Chưa kiểm chứn
   CONDITIONS - Đạt có điều kiện. Build và test local đạt, canonical
   tri.fun.rich; ảnh desktop/điện thoại và sáu mốc responsive còn chờ chụp
   trình duyệt thật, CI từ xa chưa có trạng thái kiểm chứng.
-- A09 Production, LUMIEL cũ, rollback: NOT VERIFIED - Chưa kiểm chứng.
+- A09 Production, LUMIEL cũ, rollback: PASS WITH CONDITIONS - Đạt có điều kiện.
   Xem hai mốc Git Integration dưới đây.
 
 ## Git Integration hai mốc thời gian
@@ -68,20 +68,17 @@ Network bằng trình duyệt thật thì ghi NOT VERIFIED - Chưa kiểm chứn
 - Sau 15:56 ngày 27/12/2026: Cloudflare API chỉ còn tri-fun-rich cho repo
   này, lumiel999 không còn tồn tại, truy vấn trả Project not found. Kiểm
   chứng lại danh sách project cùng ngày xác nhận không còn lumiel999.
-  Chưa xác định ai xóa hoặc thay đổi giữa hai mốc, không suy đoán, không tự
-  khôi phục, xóa thêm, đổi DNS hay cấu hình.
-- lumiel.fun.rich: DNS còn phân giải tại thời điểm kiểm tra, nhưng project
-  gắn domain không còn trong danh sách. Phân biệt DNS, domain gắn và
-  project đã xóa. Không tuyên bố bảo toàn lumiel999 hay lumiel.fun.rich khi
-  chưa kiểm chứng lại bằng nguồn đáng tin cậy chỉ đọc trước merge.
-- Merge main hiện chỉ bằng chứng kích hoạt tri-fun-rich, vẫn khóa tới
-  GATE 3. Phương án trình Tri trước GATE 3 gồm xác nhận trạng thái
-  lumiel999 và lumiel.fun.rich, quyết định khôi phục hay chấp thuận thay
-  đổi, lưu commit và deployment rollback của tri-fun-rich.
+  Tri xác nhận lúc 15:59 ngày 27/12/2026 Tri chủ động xóa lumiel999.
+  Không khôi phục project hay tên miền cũ.
+- lumiel.fun.rich: DNS fun.rich không còn bản ghi lumiel.fun.rich theo
+  kiểm chứng của Tri. tri.fun.rich là CNAME tới tri-fun-rich.pages.dev,
+  proxied, TTL tự động. Lịch sử LUMIEL trong repo, tài liệu, dữ liệu và
+  bảng ánh xạ được bảo toàn, không xóa.
+- Merge main hiện chỉ kích hoạt tri-fun-rich, vẫn khóa tới GATE 3.
+  Rollback bằng commit và deployment tri-fun-rich trước thay đổi.
 
 ## Rollback
 
 Production tri-fun-rich hiện commit 4761002, deployment 2cc5da4d. Rollback
 trước merge: đóng PR nháp, xóa nhánh. Sau GATE 3 nếu merge: quay lui
-deployment production trước đó và commit revert. Rollback lumiel999 chỉ xét
-sau khi Tri xác nhận trạng thái và phương án, không tự khôi phục.
+deployment production trước đó và commit revert. Không khôi phục lumiel999 hay lumiel.fun.rich.

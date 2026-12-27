@@ -57,3 +57,6 @@ footer{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;paddin
 .identity p{overflow-wrap:anywhere}.room-logo{width:56px;height:56px;border-radius:50%;object-fit:contain;background:#fff}
 .card,.room-card{overflow-wrap:anywhere}
 @media(max-width:640px){.panorama img{object-position:center}.room-logo{width:48px;height:48px}}
+
+.preview-banner{background:linear-gradient(90deg,#123a8f,#0b4fa8);color:#fff;border-bottom:3px solid #d9a62e;padding:12px 16px;text-align:center;font-weight:700;line-height:1.5}
+.brand-logo{width:44px;height:44px;object-fit:contain;border-radius:50%;vertical-align:middle;margin-right:8px}

@@ -63,3 +63,20 @@ assert.ok(index.includes('rel="canonical" href="https://tri.fun.rich/"'));
 assert.ok(index.includes('preview-guard.js'));
 assert.ok(connectAdmin.includes('NOT CONNECTED - Chưa đấu nối'));
 assert.ok(agentAdmin.includes('UI Only'));
+
+const agentAdminCss=read('public/assets/agent-admin.css');
+const livingPalaceCss=read('public/assets/living-palace.css');
+const previewGuard=read('public/assets/preview-guard.js');
+assert.ok(agentAdmin.includes('href="/assets/agent-admin.css"'),'agent-admin external CSS survives CSP style-src self');
+assert.ok(!agentAdmin.includes('<style>'),'agent-admin has no inline style blocked by CSP');
+assert.ok(agentAdminCss.includes('.agent-logo{width:72px;height:72px'),'agent-admin logo sized');
+for(const banner of ['DEMO - Dữ liệu mẫu','NOT CONNECTED - Chưa đấu nối','UI ONLY - Chỉ giao diện','DISABLED - Thực thi thật đã khóa','READ ONLY - Chỉ đọc']){
+  assert.ok(agentAdmin.includes(banner),'agent-admin banner '+banner);
+  assert.ok(admin.includes(banner),'admin banner '+banner);
+}
+assert.ok(!index.includes('living-palace-art.svg'),'old palace artwork with LUMIEL labels removed from office');
+assert.ok(index.includes('tri-room-grid')&&index.includes('TRI - Triumph'),'TRI office grid with CEO card');
+assert.ok(app.includes('tri-room')&&app.includes('rooms.slice(1)'),'12 TRI rooms rendered as visible grid buttons');
+assert.ok(livingPalaceCss.includes('.tri-room-grid')&&livingPalaceCss.includes('.tri-ceo-logo'),'office grid CSS present');
+assert.ok(!previewGuard.includes('style.cssText'),'preview guard banner uses class, not CSP-blocked inline style');
+console.log('TRI preview UI regression checks passed');

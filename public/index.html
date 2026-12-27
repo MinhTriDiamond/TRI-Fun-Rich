@@ -12,7 +12,7 @@
 <link rel="icon" type="image/png" sizes="64x64" href="/assets/tri-logo-64.png">
 <link rel="stylesheet" href="/assets/style.css">
 <link rel="stylesheet" href="/assets/celestial.css">
-<link rel="stylesheet" href="/assets/living-palace.css?v=2">
+<link rel="stylesheet" href="/assets/living-palace.css?v=3">
 <link rel="canonical" href="https://tri.fun.rich/">
 </head>
 <body>
@@ -91,29 +91,14 @@
     <div class="section-head"><div><p class="eyebrow">Sơ đồ tương tác</p><h2>Văn phòng Ánh Sáng</h2></div>
     <button id="fullscreenBtn" class="button small" type="button"><span aria-hidden="true">⛶</span> Toàn màn hình</button></div>
     <div id="officeStage" class="office-stage">
-      <div class="office-map">
-      <img id="palaceArt" class="palace-art" src="/assets/living-palace-art.svg" width="1672" height="941" alt="Cung điện Ánh Sáng TRI: CEO trung tâm, 12 phòng, sảnh hoàng gia và hai đài phun nước">
-      <svg class="palace-effects" viewBox="0 0 1648 928" aria-hidden="true" preserveAspectRatio="none">
-        <defs>
-          <radialGradient id="lpHalo"><stop stop-color="#fff9d2" stop-opacity=".8"/><stop offset=".4" stop-color="#ffe4a0" stop-opacity=".26"/><stop offset="1" stop-color="#fff2b0" stop-opacity="0"/></radialGradient>
-          <filter id="lpSoft"><feGaussianBlur stdDeviation="3"/></filter>
-        </defs>
-        <circle class="lpOrb" cx="824" cy="745" r="94" fill="url(#lpHalo)"/>
-        <circle class="lpCrownLight" cx="824" cy="77" r="54" fill="url(#lpHalo)"/>
-        <g transform="translate(205 861)">
-          <ellipse class="lpRipple" rx="85" ry="24" fill="none" stroke="#e4fdff" stroke-width="2"/>
-          <ellipse class="lpRipple lpRipple2" rx="85" ry="24" fill="none" stroke="#e4fdff" stroke-width="2"/>
-          <path class="lpWater" d="M0 -2Q-9 -70 -24 -7 M0 -2Q9 -70 24 -7 M0 -2V-92" fill="none" stroke="#e2ffff" stroke-width="2.5" stroke-linecap="round"/>
-        </g>
-        <g transform="translate(1434 861)">
-          <ellipse class="lpRipple" rx="85" ry="24" fill="none" stroke="#e4fdff" stroke-width="2"/>
-          <ellipse class="lpRipple lpRipple2" rx="85" ry="24" fill="none" stroke="#e4fdff" stroke-width="2"/>
-          <path class="lpWater" d="M0 -2Q-9 -70 -24 -7 M0 -2Q9 -70 24 -7 M0 -2V-92" fill="none" stroke="#e2ffff" stroke-width="2.5" stroke-linecap="round"/>
-        </g>
-        <g fill="#fff7d1" class="lpTwinkle"><path d="M523 240l3 9 9 3-9 3-3 9-3-9-9-3 9-3Z"/><path d="M1127 237l3 9 9 3-9 3-3 9-3-9-9-3 9-3Z"/><path d="M824 526l3 9 9 3-9 3-3 9-3-9-9-3 9-3Z"/></g>
-      </svg>
-      <div id="hotspots"></div>
-      <svg id="agentRoutes" class="agent-routes" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg><div id="agentsLayer" class="agents-layer" aria-label="Điểm sáng TRI"></div>
+      <div class="office-map tri-office">
+        <div class="tri-ceo-card">
+          <img class="tri-ceo-logo" src="/assets/tri-logo-256.png" alt="Logo chính thức TRI - Triumph">
+          <div><p class="eyebrow">CEO - Giám đốc điều hành</p><h3>TRI - Triumph</h3>
+          <p>Tenacity - Resilience - Intelligence - Kiên trì - Bền bỉ - Trí tuệ. TRI điều phối mười hai phòng chức năng, việc quan trọng luôn cần con người phê duyệt.</p></div>
+        </div>
+        <div id="hotspots" class="tri-room-grid" aria-label="Mười hai phòng chức năng TRI"></div>
+        <svg id="agentRoutes" class="agent-routes" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg><div id="agentsLayer" class="agents-layer" aria-label="Điểm sáng TRI"></div>
       </div>
       <div id="roomCard" class="room-card" hidden></div>
     </div>
@@ -190,7 +175,7 @@
 <script src="/assets/realtime-client.js"></script>
 <script src="/assets/sync.js"></script>
 <script src="/assets/function-map.js?v=lumiel-v2-3"></script>
-<script src="/assets/app.js?v=living-palace-v2"></script>
+<script src="/assets/app.js?v=tri-office-v3"></script>
 <script src="/assets/preview-guard.js"></script>
 </body>
 </html>

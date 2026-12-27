@@ -1,0 +1,27 @@
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#f4f8ff;color:#111;line-height:1.55}
+  .banner{background:#fff3cd;border-bottom:2px solid #e6c200;padding:10px 16px;font-weight:600;text-align:center}
+  header{display:flex;align-items:center;gap:12px;padding:16px 20px;background:#fff;border-bottom:1px solid #dbe6f5;flex-wrap:wrap}
+  header img{width:44px;height:44px;border-radius:50%}
+  header h1{font-size:1.25rem;margin:0}
+  header nav{margin-left:auto;display:flex;gap:14px;flex-wrap:wrap}
+  header nav a{color:#0b4fa8;text-decoration:none;font-weight:600}
+  main{max-width:1080px;margin:0 auto;padding:20px 16px 48px}
+  .tag{display:inline-block;background:#ffe9a8;border:1px solid #e6c200;border-radius:999px;padding:2px 10px;font-size:.8rem;font-weight:700}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:16px 0}
+  .card{background:#fff;border:1px solid #dbe6f5;border-radius:14px;padding:16px}
+  .card h2,.card h3{margin:0 0 8px;font-size:1rem}
+  .value{font-size:1.5rem;font-weight:800;color:#0b4fa8}
+  .ok{color:#137333;font-weight:700}.off{color:#b06000;font-weight:700}.wait{color:#7a4d00;font-weight:700}
+  table{width:100%;border-collapse:collapse;background:#fff}
+  th,td{border:1px solid #dbe6f5;padding:8px 10px;text-align:left;font-size:.92rem}
+  th{background:#eaf2ff}
+  section{margin-top:28px}
+  button{border:1px solid #0b4fa8;background:#fff;color:#0b4fa8;border-radius:999px;padding:6px 14px;font-weight:700;cursor:pointer}
+  button.stop{border-color:#b3261e;color:#b3261e}
+  .note{color:#333;font-size:.92rem}
+.agent-logo{width:72px;height:72px;object-fit:contain;border-radius:50%;flex:0 0 auto}
+  .banner{background:linear-gradient(90deg,#123a8f,#0b4fa8);color:#fff;border-bottom:3px solid #d9a62e;padding:12px 16px;font-weight:700;text-align:center;line-height:1.5}
+  .table-wrap{overflow-x:auto;border:1px solid #dbe6f5;border-radius:12px}
+  .table-wrap table{border:0;min-width:640px}
+  @media(max-width:640px){header nav{margin-left:0}.agent-logo{width:56px;height:56px}header h1{font-size:1.05rem}}

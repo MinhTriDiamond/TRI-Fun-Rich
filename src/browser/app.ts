@@ -329,32 +329,9 @@ function scheduleHide() {
   hideTimer = setTimeout(() => hideRoom(false), 90);
 }
 
-function positionRoomCard(room: OfficeRoom) {
-  if (window.innerWidth <= 820) {
-    roomCard.style.left = "";
-    roomCard.style.top = "";
-    return;
-  }
-  const stageRect = officeStage.getBoundingClientRect();
-  const bounds = roomBounds(room);
-  const roomLeft = (bounds.left / 100) * stageRect.width;
-  const roomTop = (bounds.top / 100) * stageRect.height;
-  const roomWidth = (bounds.width / 100) * stageRect.width;
-  const roomHeight = (bounds.height / 100) * stageRect.height;
-  const cardWidth = roomCard.offsetWidth;
-  const cardHeight = roomCard.offsetHeight;
-  const margin = 14;
-  let left = roomLeft + (roomWidth - cardWidth) / 2;
-  left = Math.max(margin, Math.min(left, stageRect.width - cardWidth - margin));
-  let top;
-  if (bounds.top < 58) {
-    top = roomTop + roomHeight - 22;
-  } else {
-    top = roomTop - cardHeight + 22;
-  }
-  top = Math.max(margin, Math.min(top, stageRect.height - cardHeight - margin));
-  roomCard.style.left = `${left}px`;
-  roomCard.style.top = `${top}px`;
+function positionRoomCard(_room: OfficeRoom) {
+  roomCard.style.left = "";
+  roomCard.style.top = "";
 }
 
 function showRoom(room: OfficeRoom, button: HTMLButtonElement, pinned = false) {
@@ -380,47 +357,20 @@ function showRoom(room: OfficeRoom, button: HTMLButtonElement, pinned = false) {
   });
 }
 
-rooms.forEach((room) => {
-  const bounds = roomBounds(room);
+rooms.slice(1).forEach((room) => {
   const b = document.createElement("button");
-  b.className = "hotspot";
+  b.className = "tri-room";
   b.type = "button";
-  // Room names are printed on the office map; keep accessible hotspots without duplicate signs.
-  b.style.left = bounds.left + "%";
-  b.style.top = bounds.top + "%";
-  b.style.width = bounds.width + "%";
-  b.style.height = bounds.height + "%";
-  b.setAttribute(
-    "aria-label",
-    `${room.room} - ${room.vietnamese || room.title}`,
-  );
-  b.addEventListener("pointerdown", (event) => {
-    lastPointerType = event.pointerType || "mouse";
-  });
-  b.addEventListener("mouseenter", () => {
-    if (lastPointerType === "touch") return;
-    showRoom(room, b, false);
-  });
+  b.innerHTML = `<span class="tri-room-icon" aria-hidden="true">${room.icon}</span><strong>${room.room}</strong><span>${room.vietnamese || room.title}</span>`;
+  b.setAttribute("aria-label", `${room.room} - ${room.vietnamese || room.title}`);
+  b.addEventListener("pointerdown", (event) => { lastPointerType = event.pointerType || "mouse"; });
+  b.addEventListener("mouseenter", () => { if (lastPointerType !== "touch") showRoom(room, b, false); });
   b.addEventListener("mouseleave", scheduleHide);
   b.addEventListener("focus", () => showRoom(room, b, false));
   b.addEventListener("blur", scheduleHide);
-  b.addEventListener("click", (event) => {
-    const isTouch =
-      lastPointerType === "touch" || window.matchMedia("(hover: none)").matches;
-    if (isTouch) {
-      event.preventDefault();
-      if (touchPinned && activeRoom === room && !roomCard.hidden) {
-        hideRoom(true);
-      } else {
-        showRoom(room, b, true);
-      }
-    } else {
-      showRoom(room, b, false);
-    }
-  });
+  b.addEventListener("click", () => showRoom(room, b, lastPointerType === "touch"));
   hotspots.appendChild(b);
 });
-
 roomCard.addEventListener("mouseenter", cancelHide);
 roomCard.addEventListener("mouseleave", scheduleHide);
 officeStage.addEventListener("mouseleave", scheduleHide);

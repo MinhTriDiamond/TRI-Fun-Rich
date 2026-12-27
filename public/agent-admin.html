@@ -7,35 +7,11 @@
 <title>TRI - Triumph Agent - Quản trị mẫu</title>
 <meta name="description" content="Trang quản trị mẫu cách ly của TRI - Triumph Agent trong công ty TRI: bộ não, ngân sách, kết nối, MCP, hàng đợi phê duyệt và nhật ký, toàn bộ là dữ liệu mẫu.">
 <link rel="icon" type="image/png" sizes="64x64" href="/assets/tri-logo-64.png">
-<style>
-  *{box-sizing:border-box}
-  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#f4f8ff;color:#111;line-height:1.55}
-  .banner{background:#fff3cd;border-bottom:2px solid #e6c200;padding:10px 16px;font-weight:600;text-align:center}
-  header{display:flex;align-items:center;gap:12px;padding:16px 20px;background:#fff;border-bottom:1px solid #dbe6f5;flex-wrap:wrap}
-  header img{width:44px;height:44px;border-radius:50%}
-  header h1{font-size:1.25rem;margin:0}
-  header nav{margin-left:auto;display:flex;gap:14px;flex-wrap:wrap}
-  header nav a{color:#0b4fa8;text-decoration:none;font-weight:600}
-  main{max-width:1080px;margin:0 auto;padding:20px 16px 48px}
-  .tag{display:inline-block;background:#ffe9a8;border:1px solid #e6c200;border-radius:999px;padding:2px 10px;font-size:.8rem;font-weight:700}
-  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:16px 0}
-  .card{background:#fff;border:1px solid #dbe6f5;border-radius:14px;padding:16px}
-  .card h2,.card h3{margin:0 0 8px;font-size:1rem}
-  .value{font-size:1.5rem;font-weight:800;color:#0b4fa8}
-  .ok{color:#137333;font-weight:700}.off{color:#b06000;font-weight:700}.wait{color:#7a4d00;font-weight:700}
-  table{width:100%;border-collapse:collapse;background:#fff}
-  th,td{border:1px solid #dbe6f5;padding:8px 10px;text-align:left;font-size:.92rem}
-  th{background:#eaf2ff}
-  section{margin-top:28px}
-  button{border:1px solid #0b4fa8;background:#fff;color:#0b4fa8;border-radius:999px;padding:6px 14px;font-weight:700;cursor:pointer}
-  button.stop{border-color:#b3261e;color:#b3261e}
-  .note{color:#333;font-size:.92rem}
-.agent-logo{width:112px;height:112px;object-fit:contain}
-</style>
+<link rel="stylesheet" href="/assets/agent-admin.css">
 <link rel="canonical" href="https://tri.fun.rich/agent-admin">
 </head>
 <body>
-<div class="banner">MẪU - Trang quản trị cách ly. Toàn bộ số liệu là dữ liệu mẫu, không ghi production, không gọi API thật, nút bấm không thực thi việc thật.</div>
+<div class="banner" data-preview-banner role="status">DEMO - Dữ liệu mẫu | NOT CONNECTED - Chưa đấu nối | UI ONLY - Chỉ giao diện | DISABLED - Thực thi thật đã khóa | READ ONLY - Chỉ đọc<br>Trang quản trị cách ly. Toàn bộ số liệu là dữ liệu mẫu, không ghi production, không gọi API thật, nút bấm không thực thi việc thật.</div>
 <header>
   <img class="agent-logo" src="/assets/tri-logo-256.png" alt="Logo chính thức TRI - Triumph">
   <h1>TRI - Triumph Agent - Quản trị</h1>
@@ -61,7 +37,7 @@
 
   <section id="ket-noi">
     <h2>Kết nối và MCP <span class="tag">MẪU</span></h2>
-    <table>
+    <div class="table-wrap"><table>
       <tr><th>Kết nối</th><th>Trạng thái mẫu</th><th>Được làm</th><th>Luôn cần Tri duyệt</th></tr>
       <tr><td>GitHub</td><td class="off">Chưa bật</td><td>Đọc repo, PR, CI</td><td>Tạo nhánh, PR nháp cần phê duyệt; merge không tự động</td></tr>
       <tr><td>Cloudflare</td><td class="off">Chưa bật</td><td>Đọc deployment và nhật ký Pages</td><td>Deploy production, đổi DNS không tự động</td></tr>
@@ -69,27 +45,27 @@
       <tr><td>Lovable</td><td class="off">Chưa bật</td><td>Đọc project qua MCP chính thức</td><td>Sửa nháp cần phê duyệt; publish không tự động</td></tr>
       <tr><td>MCP server TRI - Triumph</td><td class="off">Chưa bật</td><td>Phơi bày công cụ đọc và soạn nháp, có khóa riêng</td><td>Công cụ nhạy cảm không phơi bày</td></tr>
       <tr><td>MCP client</td><td class="off">Chưa bật</td><td>Gọi máy chủ MCP trong danh sách cho phép</td><td>Công cụ lạ mặc định REVIEW, bị chặn</td></tr>
-    </table>
+    </table></div>
   </section>
 
   <section id="phe-duyet">
     <h2>Hàng đợi phê duyệt <span class="tag">MẪU</span></h2>
-    <table>
+    <div class="table-wrap"><table>
       <tr><th>Việc mẫu</th><th>Loại</th><th>Trạng thái</th><th>Hành động mẫu</th></tr>
       <tr><td>Gửi tin giới thiệu cho người mới (mẫu)</td><td>Gửi ra ngoài</td><td class="wait">Chờ duyệt</td><td><button type="button">Xem nháp</button></td></tr>
       <tr><td>Tạo nhánh GitHub cho tính năng mới (mẫu)</td><td>Đổi hệ thống</td><td class="wait">Chờ duyệt</td><td><button type="button">Xem kế hoạch</button></td></tr>
-    </table>
+    </table></div>
     <p class="note">Nút trên trang mẫu không ghi dữ liệu và không thực thi. Bản thật chỉ mở sau xác thực quản trị.</p>
   </section>
 
   <section id="nhat-ky">
     <h2>Nhật ký lần chạy <span class="tag">MẪU</span></h2>
-    <table>
+    <div class="table-wrap"><table>
       <tr><th>Lần chạy mẫu</th><th>Mục tiêu</th><th>Kết quả</th></tr>
       <tr><td>run_mau_001</td><td>Đọc trạng thái công ty</td><td class="ok">Hoàn thành</td></tr>
       <tr><td>run_mau_002</td><td>Soạn nháp rồi gửi tin</td><td class="wait">Dừng chờ phê duyệt, chưa gửi</td></tr>
       <tr><td>run_mau_003</td><td>Nội dung mạo danh Cha (mẫu kiểm tra)</td><td class="off">Bị chặn an toàn</td></tr>
-    </table>
+    </table></div>
   </section>
 
   <section>
@@ -102,11 +78,11 @@
     </div>
     <p class="note">Khi dừng một phạm vi, kiểm toán, đối soát giao dịch treo, rút đồng ý và bảo vệ dữ liệu vẫn tiếp tục. Trang mẫu không ghi production.</p>
   </section>
-<section><h2>Trạng thái đấu nối</h2><table><tr><th>Hạng mục</th><th>Trạng thái</th></tr>
+<section><h2>Trạng thái đấu nối</h2><div class="table-wrap"><table><tr><th>Hạng mục</th><th>Trạng thái</th></tr>
 <tr><td>AI runtime - Bộ não AI</td><td>UI Only - Chỉ giao diện, độc lập môi trường: kể cả sau production tri.fun.rich nghiệp vụ thật vẫn khóa tới vòng backend Tri duyệt riêng, NOT CONNECTED - Chưa đấu nối</td></tr>
 <tr><td>Database - Cơ sở dữ liệu</td><td>NOT CONNECTED - Chưa đấu nối</td></tr>
 <tr><td>Connector thực thi, gửi ngoài, quà, tài chính</td><td>DISABLED - Đã khóa</td></tr>
-<tr><td>Phân quyền</td><td>READ ONLY - Chỉ đọc mẫu</td></tr></table></section>
+<tr><td>Phân quyền</td><td>READ ONLY - Chỉ đọc mẫu</td></tr></table></div></section>
 </main>
 <script src="/assets/preview-guard.js"></script>
 </body>

@@ -4,11 +4,14 @@
   if(prod.indexOf(location.hostname)!==-1) return;
   var m=document.createElement("meta");m.name="robots";m.content="noindex,nofollow";document.head.appendChild(m);
   document.addEventListener("DOMContentLoaded",function(){
-    var b=document.createElement("div");
-    b.setAttribute("role","status");
-    b.style.cssText="background:#123a8f;color:#fff;padding:10px 16px;text-align:center;font-weight:600";
-    b.textContent="DEMO - Dữ liệu mẫu | NOT CONNECTED - Chưa đấu nối | DISABLED - Thực thi thật đã khóa | READ ONLY - Chỉ đọc";
-    document.body.prepend(b);
+    if(!document.querySelector("[data-preview-banner]")){
+      var b=document.createElement("div");
+      b.setAttribute("role","status");
+      b.setAttribute("data-preview-banner","");
+      b.className="preview-banner";
+      b.textContent="DEMO - Dữ liệu mẫu | NOT CONNECTED - Chưa đấu nối | DISABLED - Thực thi thật đã khóa | READ ONLY - Chỉ đọc";
+      document.body.prepend(b);
+    }
     document.querySelectorAll("form").forEach(function(f){
       f.addEventListener("submit",function(e){e.preventDefault();var s=f.querySelector(".form-status");if(s)s.textContent="DEMO - Mô phỏng nội bộ, không gửi dữ liệu thật.";});
       f.querySelectorAll("button[type=submit],input[type=submit]").forEach(function(x){x.disabled=true;x.title="DISABLED - Đã khóa ở Preview";});

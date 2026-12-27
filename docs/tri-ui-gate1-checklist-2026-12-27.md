@@ -340,3 +340,7 @@ chưa kích hoạt, chờ Tri duyệt riêng.
   dòng trạng thái nhỏ dưới hai nút Hero theo TRI-AUD-004. GATE 1 không
   cần duyệt lại mỹ thuật, GATE 2 cần kiểm toán lại trên SHA mới.
   Chưa merge, production, backend trước GATE 2 đạt và Tri duyệt GATE 3.
+
+## Sau GATE 2 HOLD 23:18 ngày 27/12/2026
+
+GATE 1 PASS mỹ thuật trên `92ce3e1` giữ nguyên. Admin và Connector có sửa chữ an toàn sau kiểm toán lại, không đổi Hero. Tri cần xác nhận GATE 1 cho phiên bản cuối trên commit chứa `docs/tri-ui-gate2-evidence-2026-12-27.md` trước GATE 3. GATE 2 HOLD, chưa merge, production hay backend.

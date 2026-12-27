@@ -205,3 +205,13 @@ for(const hostname of ['tri.fun.rich','feature-tri-ui-2026-12-27.tri-fun-rich.pa
   assert.ok(bannerSlot.child,'banner inserted on '+hostname);
 }
 console.log('TRI-AUD-001 hostname simulation checks passed');
+
+// GATE 2 HOLD evidence follow-up - admin demo, connector GATE 3 wording, headers.
+assert.ok(admin.includes('Bản trình diễn công khai UI ONLY')&&admin.includes('Không nhập email, mật khẩu thật hay mã xác thực'),'admin is a public UI ONLY demo and warns against real credentials');
+assert.ok(admin.includes('<fieldset id="credentials" disabled')&&admin.includes('id="continue" disabled'),'admin login fields and submit disabled in markup');
+assert.ok(admin.includes('noindex, nofollow và no-store chỉ giảm lập chỉ mục và lưu đệm, không phải xác thực'),'admin does not call indexing or cache headers authentication');
+assert.ok(admin.includes('Cloudflare Access trong vòng riêng'),'real access control proposed separately, not auto-enabled');
+assert.ok(connectAdmin.includes('GATE 3 của vòng giao diện')&&connectAdmin.includes('không cấp quyền tiếp cận người thật, gửi tin, tặng quà hay chi tiền'),'UI GATE 3 does not authorize real people, messages, gifts or money');
+assert.ok(connectAdmin.includes('cần phê duyệt backend và vận hành riêng'),'connector real operations need separate backend approval');
+assert.ok(headers.includes('/agent-admin*')&&headers.includes('/connect-admin*')&&headers.includes('Cache-Control: no-store'),'admin pages no-store headers declared');
+console.log('GATE 2 HOLD evidence follow-up checks passed');

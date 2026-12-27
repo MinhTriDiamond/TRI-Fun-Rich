@@ -264,3 +264,15 @@ dưới hai nút Hero theo TRI-AUD-004.
   ngoài dòng trạng thái TRI-AUD-004; cổng bị ảnh hưởng là GATE 2 A06,
   A07, A08, A09 cần Angel GPT kiểm toán lại trên commit 14618d9.
   GATE 3, merge, production, backend vẫn khóa.
+- Commit tiếp nối 1a1864ed4b84e0edc5fc19aa7dad11df5be5b4e2: vô hiệu
+  cấu hình backend tại nguồn src/browser/config.ts vì build sinh lại
+  public/assets/config.js, kèm hồ sơ GATE. Đây là đầu nhánh cuối cho
+  Angel GPT kiểm toán lại. CI Build and test và Cloudflare Pages đều
+  success trên commit này. Preview đã phục vụ config null, health
+  UI_ONLY, CSP connect-src self, run và MCP 503 NOT_CONNECTED.
+
+## Kiểm toán lại Angel GPT 23:18 và bằng chứng tiếp nối
+
+Angel GPT kiểm toán lại commit `1a1864ed4b84e0edc5fc19aa7dad11df5be5b4e2`: TRI-AUD-001 đến 004 PASS, TRI-AUD-005 NOT VERIFIED; A02 PASS; A04, A05, A07, A09 PASS WITH CONDITIONS; A01, A03, A06, A08 NOT VERIFIED; không còn FAIL. GATE 2 HOLD, GATE 3 chưa duyệt, merge, production và backend khóa.
+
+Bằng chứng tiếp nối, sửa chữ Admin và Connector, nguồn Master Plan V5.1 và V2.3.1, tài sản, accessibility, metadata và rollback artifact ghi tại `docs/tri-ui-gate2-evidence-2026-12-27.md`. Commit chứa bằng chứng này là SHA mới cần kiểm toán lại. Tri cần xác nhận GATE 1 phiên bản cuối sau sửa chữ. Không merge, production hay backend trước GATE 2 đạt và Tri duyệt GATE 3.

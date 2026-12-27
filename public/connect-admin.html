@@ -49,7 +49,7 @@
   <section id="tieu-chi" class="section">
     <p class="eyebrow">Đại sứ được giao nhiệm vụ đặc biệt - mẫu</p>
     <h2>Tìm kiếm người phù hợp, tặng quà</h2>
-    <p class="lead">TRI CONNECT điều phối nhiệm vụ cốt lõi: tìm kiếm người phù hợp và tặng quà năm mới 100.000 đến 1.000.000 VNĐ theo quy trình giới thiệu không áp lực, tự đăng ký Fun.Rich, xác minh, đề xuất mức trong ngân sách, phê duyệt trước khi chuyển, ghi nhận mã giao dịch và cập nhật dashboard. Preview dùng dữ liệu mẫu, chưa tìm hay tặng người thật cho tới GATE 3.</p>
+    <p class="lead">TRI CONNECT điều phối nhiệm vụ cốt lõi: tìm kiếm người phù hợp và tặng quà năm mới 100.000 đến 1.000.000 VNĐ theo quy trình giới thiệu không áp lực, tự đăng ký Fun.Rich, xác minh, đề xuất mức trong ngân sách, phê duyệt trước khi chuyển, ghi nhận mã giao dịch và cập nhật dashboard. Preview dùng dữ liệu mẫu. GATE 3 của vòng giao diện, nếu được Tri duyệt, chỉ cho phép merge và deploy giao diện UI ONLY; không cấp quyền tiếp cận người thật, gửi tin, tặng quà hay chi tiền. Nghiệp vụ thật cần phê duyệt backend và vận hành riêng.</p>
     <div class="queue-grid">
       <article class="queue"><h3>Tiêu chí phù hợp</h3><ul>
         <li>Khó khăn cần sẻ chia.</li>
@@ -194,7 +194,7 @@
         <li>GATE 0 Local Development: build/test local, chưa kiểm chứng độc lập.</li>
         <li>GATE 1 Preview Authorization: chờ Tri phê duyệt đẩy nhánh, PR, CI, desktop/mobile.</li>
         <li>GATE 2 Architecture and Governance: chưa PASS.</li>
-        <li>GATE 3 Pilot Authorization: Tri duyệt ngân sách, phạm vi, môi trường người thật, quyền production giới hạn nếu cần, phương án dừng.</li>
+        <li>GATE 3 giao diện: Tri duyệt chính xác PR và commit để merge, deploy giao diện UI ONLY; không cấp quyền tiếp cận người thật, gửi tin, tặng quà, chi tiền hay backend. Pilot và nghiệp vụ thật cần phê duyệt backend, ngân sách, môi trường người thật và phương án dừng trong vòng riêng.</li>
         <li>GATE 4 Production and Expansion: đánh giá pilot, kiểm toán và phê duyệt riêng.</li></ul>
         <p class="note">Không đưa dữ liệu cá nhân thật hay secret production vào Preview. Không Agent nào tự nâng trạng thái GATE.</p></article>
     </div>
@@ -242,10 +242,10 @@
       <tr><td>Duy trì 7 ngày</td><td colspan="2">8 trên 11 Connection</td><td colspan="2">73%</td><td colspan="4">Đo bằng hoạt động tự nguyện thật khi pilot được duyệt</td></tr>
       <tr><td>Duy trì 30 ngày</td><td colspan="2">6 trên 11 Connection</td><td colspan="2">55%</td><td colspan="4">Báo cáo sau 7 và 30 ngày trong pilot thật</td></tr>
     </table></div>
-    <p class="note">Xuất báo cáo thật, tích hợp API hoặc webhook Fun.Rich, xác minh tài khoản thật và trao quà thật đều ngoài phạm vi Preview này, chờ GATE 2 và GATE 3.</p>
+    <p class="note">Xuất báo cáo thật, tích hợp API hoặc webhook Fun.Rich, xác minh tài khoản thật và trao quà thật đều ngoài phạm vi Preview và ngoài GATE 3 giao diện; các việc này cần phê duyệt backend và vận hành riêng sau GATE 2.</p>
   </section>
 </main>
-<footer><strong>TRI CONNECT</strong><span>Preview mẫu cách ly - chờ GATE 1 của Tri</span></footer>
+<footer><strong>TRI CONNECT</strong><span>Preview mẫu cách ly UI ONLY - GATE 2 HOLD, chưa merge hay production</span></footer>
 <script src="/assets/preview-guard.js"></script>
 </body>
 </html>

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="robots" content="noindex,nofollow">
-<meta name="description" content="Khu vực riêng tư TRI - giao diện quản trị, dữ liệu và thực thi thật theo quyền được cấp."><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Bản trình diễn công khai UI ONLY của khu vực quản trị TRI - chưa đấu nối, không đăng nhập, không dữ liệu riêng tư thật."><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Khu vực riêng tư - TRI</title><link rel="icon" type="image/png" sizes="64x64" href="/assets/tri-logo-64.png">
 <link rel="stylesheet" href="/assets/style.css">
 <link rel="stylesheet" href="/assets/celestial.css">
@@ -14,14 +14,15 @@
 <link rel="canonical" href="https://tri.fun.rich/admin">
 </head>
 <body class="tri-page">
-<div class="preview-banner" data-preview-banner role="status">DEMO - Dữ liệu mẫu | NOT CONNECTED - Chưa đấu nối | DISABLED - Thực thi thật đã khóa | READ ONLY - Chỉ đọc | PRIVATE ACCESS - Khu vực riêng tư, UI ONLY - Chỉ giao diện</div>
+<div class="preview-banner" data-preview-banner role="status">DEMO - Dữ liệu mẫu | NOT CONNECTED - Chưa đấu nối | DISABLED - Thực thi thật đã khóa | READ ONLY - Chỉ đọc | BẢN TRÌNH DIỄN CÔNG KHAI UI ONLY - Chỉ giao diện, không phải xác thực</div>
 <header class="topbar"><a class="brand" href="/"><img class="brand-logo" src="/assets/tri-logo-128.png" alt="Logo chính thức TRI"><span>TRI</span></a><nav><a href="/">Văn phòng công khai</a></nav></header>
 <main class="admin-main">
   <section class="section">
     <form id="authForm" class="form narrow">
       <p class="eyebrow">TRI · Khu vực riêng tư</p>
-      <h1 id="loginTitle">Đăng nhập</h1>
-      <fieldset id="credentials">
+      <h1 id="loginTitle">Đăng nhập - Đã vô hiệu hóa</h1>
+      <p class="note"><strong>Bản trình diễn công khai UI ONLY.</strong> Đăng nhập chưa đấu nối và đã vô hiệu hóa. Không nhập email, mật khẩu thật hay mã xác thực tại đây. Trang này không chứa nội dung riêng tư thật; noindex, nofollow và no-store chỉ giảm lập chỉ mục và lưu đệm, không phải xác thực hay kiểm soát truy cập.</p>
+      <fieldset id="credentials" disabled aria-describedby="loginTitle">
         <label>Email<input id="email" type="email" required autocomplete="username"></label>
         <div class="password-field">
           <label for="password">Mật khẩu</label>
@@ -48,9 +49,9 @@
           <input id="otp" autocomplete="one-time-code" inputmode="numeric" required pattern="[0-9]{6}" maxlength="6">
         </label>
       </fieldset>
-      <button class="button" type="submit" id="continue">Tiếp tục</button>
+      <button class="button" type="submit" id="continue" disabled aria-disabled="true">Đăng nhập chưa đấu nối - Đã vô hiệu hóa</button>
       <button class="button ghost" type="button" id="switchMode" hidden>Quay lại đăng nhập</button>
-      <small>Đăng ký công khai đã khóa. Chỉ tài khoản quản trị được cấp quyền riêng mới vào được trang quản trị.</small>
+      <small>Đăng ký và đăng nhập đều đã khóa trong bản UI ONLY. Kiểm soát truy cập thật, nếu cần, sẽ dùng Cloudflare Access trong vòng riêng được Tri duyệt; chưa tự bật.</small>
       <p id="authStatus" class="form-status" role="status" aria-live="polite"></p>
     </form>
     <div id="adminPanel" hidden>

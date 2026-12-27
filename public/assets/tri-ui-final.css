@@ -1,50 +1,60 @@
-/* TRI UI Design Final - Tri approved mockup, 27/12/2026. External CSS for CSP. */
+/* TRI UI Design Final - Tri approved mockup 17:36, 27/12/2026. External CSS for CSP. */
 :root{--tri-pearl:#fffdf8;--tri-pearl-2:#fff8ec;--tri-gold:#a96f16;--tri-gold-bright:#e8bd62;--tri-sapphire:#173f86;--tri-ink:#172a4d}
 body.tri-final{background:var(--tri-pearl);color:var(--tri-ink)}
 body.tri-page .preview-banner,body.tri-page .sample-banner{background:linear-gradient(90deg,#fff8e6,#fffdf8,#eef4ff);color:#5b4a18;border-bottom:1px solid #e7cf96;padding:7px 16px;font-size:13px;font-weight:750;letter-spacing:.01em}
-body.tri-page .topbar{min-height:76px;background:rgba(255,253,248,.97);border-bottom:1px solid #f0e2c8;padding:10px max(4vw,(100vw - 1320px)/2);box-shadow:0 8px 30px rgba(116,82,20,.05)}
-body.tri-page .brand{display:inline-flex;align-items:center;gap:12px;font-size:27px;color:#9a6411}
-body.tri-page .brand-logo{width:52px;height:52px;margin:0;object-fit:cover;border:1px solid #d9b86f}
+.tri-final .mission-strip .preview-banner{border:1px solid #e7cf96;border-radius:12px;margin:0 0 18px;text-align:center}
+/* Nav: thin pearl bar exactly like mockup */
+body.tri-page .topbar{min-height:64px;background:rgba(255,253,248,.98);border-bottom:1px solid #f0e2c8;padding:6px max(4vw,(100vw - 1320px)/2);box-shadow:0 4px 18px rgba(116,82,20,.04)}
+body.tri-page .brand{display:inline-flex;align-items:center;gap:12px;font-family:Georgia,'Times New Roman',serif;font-size:28px;font-weight:700;letter-spacing:.14em;color:#9a6411}
+body.tri-page .brand-logo{width:46px;height:46px;margin:0;object-fit:cover;border:1px solid #d9b86f;border-radius:50%}
 body.tri-page .topbar nav{gap:clamp(18px,2.5vw,38px)}
 body.tri-page .topbar nav a{color:var(--tri-sapphire);font-size:16px;font-weight:600}
-body.tri-page .topbar nav .private-link{color:#9a6411!important;border-color:#d4af63;background:#fffdf8;padding:10px 20px}
+body.tri-page .topbar nav .private-link{color:#9a6411!important;border:1px solid #d4af63;border-radius:999px;background:#fffdf8;padding:9px 20px}
 .tri-final main{max-width:none;padding:0 0 64px}
 .tri-final main>.section,.tri-final main>.mission-strip{width:min(1240px,calc(100% - 40px));margin-inline:auto}
-.tri-final .hero-final{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;min-height:clamp(620px,calc(100svh - 76px),820px);padding:64px max(5vw,(100vw - 1320px)/2);background:linear-gradient(110deg,#fffdf8 0%,#fff7e8 42%,#eaf3ff 100%);border-bottom:1px solid #eddfc4;text-align:left}
-.tri-final .hero-final-art{position:absolute;z-index:0;left:34%;top:0;width:122%;height:100%;object-fit:contain;object-position:center center;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 16%,#000 100%);mask-image:linear-gradient(90deg,transparent 0,#000 16%,#000 100%)}
-.tri-final .hero-final-shade{position:absolute;z-index:1;inset:0;background:linear-gradient(90deg,rgba(255,253,248,.98) 0%,rgba(255,250,238,.9) 34%,rgba(255,250,238,.28) 55%,rgba(255,255,255,0) 72%),linear-gradient(0deg,rgba(255,253,248,.72),rgba(255,255,255,0) 24%)}
-.tri-final .hero-final-copy{position:relative;z-index:2;width:min(620px,52vw)}
-.tri-final .hero-final .eyebrow{color:#9a6411;font-size:14px;letter-spacing:.24em;text-transform:uppercase}
-.tri-final .hero-final h1{font-size:clamp(104px,10vw,168px);line-height:.92;margin:8px 0 18px;background:linear-gradient(180deg,#7c4b08 0%,#c58b24 38%,#8a570f 68%,#d9a83f 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
-.tri-final .hero-final .motto{font-size:clamp(30px,3vw,44px);color:var(--tri-sapphire);font-weight:600}
-.tri-final .hero-english{margin:8px 0 0;color:#8a641f;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
-.tri-final .hero-final .lead{max-width:560px;margin:28px 0 0;color:#24416f;font-size:clamp(19px,1.6vw,23px);line-height:1.65}
-.tri-final .hero-role{margin:18px 0 0;color:#5b4a18;font-weight:750}
-.tri-final .hero-belief{margin:6px 0 0;color:var(--tri-sapphire);font-weight:700}
-.tri-final .hero-belief span{display:block;color:#6a5a35;font-weight:600}
-.tri-final .hero-final .actions{justify-content:flex-start;margin-top:30px}
-.tri-final .hero-final .button{min-height:52px;padding:14px 26px;font-size:16px}
-.tri-final .hero-final .button.ghost{background:rgba(255,253,248,.92);border-color:#d4af63;color:var(--tri-sapphire)}
-.tri-final .hero-ui-only{margin:18px 0 0;max-width:560px;color:#6a5a35;font-size:12px;font-weight:750;letter-spacing:.02em}
-.tri-final .mission-strip{padding:34px 0 8px;text-align:left}
-.tri-final .mission-strip .eyebrow{color:#9a6411;font-size:14px;letter-spacing:.22em;text-transform:uppercase}
-.tri-final .mission-grid{gap:12px}
+/* Hero: full-frame art, TRI large right, gold copy left */
+.tri-final .hero-final{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;min-height:clamp(560px,calc(100svh - 64px),800px);padding:56px max(5vw,(100vw - 1320px)/2);background:#eaf3ff;border-bottom:1px solid #eddfc4;text-align:left}
+.tri-final .hero-final-art{position:absolute;z-index:0;inset:0;width:100%;height:100%;object-fit:cover;object-position:62% center}
+.tri-final .hero-final-shade{position:absolute;z-index:1;inset:0;background:linear-gradient(90deg,rgba(255,253,248,.72) 0%,rgba(255,250,238,.42) 30%,rgba(255,250,238,0) 52%)}
+.tri-final .hero-final-copy{position:relative;z-index:2;width:min(600px,50vw)}
+.tri-final .hero-final .eyebrow,.tri-final .mission-strip .eyebrow{display:flex;align-items:center;gap:14px;color:#9a6411;font-size:14px;font-weight:800;letter-spacing:.24em;text-transform:uppercase}
+.tri-final .hero-final .eyebrow::before,.tri-final .mission-strip .eyebrow::before{content:"";width:44px;height:2px;background:linear-gradient(90deg,#c58b24,#e8bd62);flex:none}
+.tri-final .hero-final h1{font-family:Georgia,'Times New Roman',serif;font-size:clamp(120px,11vw,190px);font-weight:700;letter-spacing:.02em;line-height:.95;margin:10px 0 16px;background:linear-gradient(180deg,#8a570f 0%,#d9a83f 34%,#a96f16 62%,#e8c877 100%);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none}
+.tri-final .hero-final .motto{font-family:Georgia,'Times New Roman',serif;font-style:italic;font-size:clamp(30px,3.1vw,46px);color:var(--tri-sapphire);font-weight:600}
+.tri-final .hero-final .motto i{color:#c58b24;font-size:.55em;vertical-align:.35em;font-style:normal}
+.tri-final .hero-final .lead{max-width:540px;margin:26px 0 0;color:#24416f;font-size:clamp(19px,1.6vw,23px);line-height:1.65}
+.tri-final .hero-final .actions{justify-content:flex-start;margin-top:32px;gap:16px}
+.tri-final .hero-final .button{min-height:54px;padding:14px 28px;font-size:16px;font-weight:750;border-radius:999px;background:linear-gradient(180deg,#f3d68a,#e8bd62);color:#173f86;border:1px solid #d9b86f;box-shadow:0 10px 24px rgba(169,111,22,.22)}
+.tri-final .hero-final .button.ghost{background:rgba(255,253,248,.94);border:1px solid #d4af63;color:var(--tri-sapphire);box-shadow:none}
+.tri-final .hero-corner-label{position:absolute;z-index:2;right:16px;bottom:12px;margin:0;padding:4px 10px;border-radius:999px;background:rgba(255,253,248,.72);color:#6a5a35;font-size:11px;font-weight:750;letter-spacing:.06em}
+/* Below hero: bilingual lines + six missions on pearl */
+.tri-final .mission-strip{padding:26px 0 8px;text-align:left}
+.tri-final .bilingual-intro{margin:0 0 6px;color:var(--tri-sapphire);font-size:16px}
+.tri-final .bilingual-intro strong{letter-spacing:.04em}
+.tri-final .bilingual-intro span{color:#6a5a35}
+.tri-final .mission-strip .eyebrow{margin-top:22px}
+.tri-final .mission-grid{gap:12px;margin-top:16px}
 .tri-final .mission-grid span{min-height:76px;display:grid;place-items:center;background:linear-gradient(180deg,#fff,#fffaf0);border-color:#eadfc9;border-top:3px solid var(--tri-gold-bright);color:var(--tri-sapphire);font-size:16px}
 .tri-final .demo-note{background:#fff8e6;border:1px solid #e7cf96;border-radius:14px;color:#5b4a18;font-weight:700;line-height:1.6;padding:12px 14px}
 .tri-final .demo-form button[disabled]{cursor:not-allowed;opacity:.62;box-shadow:none}
 .tri-final .connector-metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;list-style:none;padding:0;margin:24px 0}
 .tri-final .connector-metrics li{background:#fff;border:1px solid #eadfc9;border-top:3px solid var(--tri-gold-bright);border-radius:16px;color:var(--tri-sapphire);font-weight:750;line-height:1.45;padding:16px}
 .tri-final .connector-actions{justify-content:flex-start}
-@media(max-width:1100px){.tri-final .hero-final-art{left:28%;width:132%}.tri-final .hero-final-copy{width:min(600px,58vw)}.tri-final .connector-metrics{grid-template-columns:repeat(2,1fr)}}
+.tri-final .footer-demo{display:block;margin-top:8px;color:#6a5a35;font-size:12px;font-weight:700}
+@media(max-width:1100px){.tri-final .hero-final-copy{width:min(560px,56vw)}.tri-final .connector-metrics{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:960px){body.tri-page .topbar nav a{font-size:15px}.tri-final .menu{color:#9a6411;border-color:#d4af63}}
 @media(max-width:820px){
- body.tri-page .topbar{min-height:68px;padding:8px 16px}body.tri-page .brand{font-size:23px}body.tri-page .brand-logo{width:46px;height:46px}
- .tri-final .hero-final{display:flex;flex-direction:column;align-items:stretch;min-height:0;padding:38px 20px 0;background:linear-gradient(180deg,#fffdf8,#fff7e8)}
- .tri-final .hero-final-copy{order:1;width:100%;text-align:left}.tri-final .hero-final .eyebrow{justify-content:flex-start}.tri-final .hero-final .eyebrow::after{display:none}
- .tri-final .hero-final h1{font-size:clamp(82px,24vw,118px)}.tri-final .hero-final .motto{font-size:clamp(27px,7.4vw,36px)}
- .tri-final .hero-final .lead{font-size:18px}.tri-final .hero-final .actions{justify-content:flex-start}
- .tri-final .hero-final-art{position:relative;order:2;left:auto;top:auto;width:calc(100% + 40px);max-width:none;height:auto;aspect-ratio:1920/817;object-fit:contain;object-position:center;margin:30px -20px 0;-webkit-mask-image:none;mask-image:none}
- .tri-final .hero-final-shade{display:none}.tri-final main>.section,.tri-final main>.mission-strip{width:calc(100% - 32px)}
+ body.tri-page .topbar{min-height:60px;padding:6px 16px}body.tri-page .brand{font-size:23px}body.tri-page .brand-logo{width:42px;height:42px}
+ .tri-final .hero-final{align-items:flex-start;min-height:calc(100svh - 60px);padding:34px 20px 64px}
+ .tri-final .hero-final-art{object-position:74% center}
+ .tri-final .hero-final-shade{background:linear-gradient(180deg,rgba(255,253,248,.78) 0%,rgba(255,250,238,.45) 42%,rgba(255,250,238,0) 68%)}
+ .tri-final .hero-final-copy{width:min(430px,88vw)}
+ .tri-final .hero-final h1{font-size:clamp(84px,24vw,120px)}
+ .tri-final .hero-final .motto{font-size:clamp(26px,7.2vw,34px)}
+ .tri-final .hero-final .lead{font-size:18px;max-width:360px}
+ .tri-final .hero-final .actions{justify-content:flex-start}
+ .tri-final .hero-final .actions .button{min-height:52px;flex:1 1 150px;justify-content:center}
+ .tri-final main>.section,.tri-final main>.mission-strip{width:calc(100% - 32px)}
 }
-@media(max-width:520px){.tri-final .mission-grid{grid-template-columns:repeat(2,1fr)}.tri-final .connector-metrics{grid-template-columns:1fr}.tri-final .hero-final .actions .button{width:auto;flex:1 1 160px}}
+@media(max-width:520px){.tri-final .mission-grid{grid-template-columns:repeat(2,1fr)}.tri-final .connector-metrics{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.tri-final *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}

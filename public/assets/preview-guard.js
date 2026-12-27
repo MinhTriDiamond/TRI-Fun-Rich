@@ -10,7 +10,8 @@
       b.setAttribute("data-preview-banner","");
       b.className="preview-banner";
       b.textContent="DEMO - Dữ liệu mẫu | NOT CONNECTED - Chưa đấu nối | UI ONLY - Chỉ giao diện | DISABLED - Thực thi thật đã khóa | READ ONLY - Chỉ đọc";
-      document.body.prepend(b);
+      var slot=document.querySelector("[data-preview-slot]");
+      if(slot){slot.appendChild(b);}else{document.body.prepend(b);}
     }
     document.querySelectorAll("form").forEach(function(f){
       f.addEventListener("submit",function(e){e.preventDefault();var s=f.querySelector(".form-status");if(s)s.textContent="DEMO - Mô phỏng nội bộ, không gửi dữ liệu thật.";});

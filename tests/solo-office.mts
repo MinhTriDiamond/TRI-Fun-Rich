@@ -106,7 +106,11 @@ assert.ok(index.indexOf('data-preview-slot')>index.indexOf('mission-strip'),'DEM
 assert.ok(previewGuard.includes('data-preview-slot'),'preview guard inserts banner below hero, not on top');
 assert.ok(index.indexOf('Tenacity - Resilience - Intelligence')>index.indexOf('mission-strip'),'bilingual lines below hero');
 assert.ok(index.includes('footer-demo')&&index.includes('READ ONLY - Chỉ đọc</span></footer>'),'footer carries full demo labels');
-assert.ok(triFinalCss.includes('object-fit:cover')&&triFinalCss.includes('object-position:74% center'),'hero art covers frame, mobile keeps TRI right');
+assert.ok(triFinalCss.includes('object-fit:contain')&&triFinalCss.includes('object-position:right center'),'desktop hero art contained right, full body never cropped');
+assert.ok(!/\.hero-final-art\{[^}]*object-fit:cover/.test(triFinalCss),'hero art never uses cover that cuts feet at 1920x985');
+assert.ok(triFinalCss.includes('.hero-final::before')&&triFinalCss.includes('blur(24px)')&&triFinalCss.includes('background:url("/assets/tri-hero-final.webp")'),'blurred pearl backdrop fills hero frame without stretching art');
+assert.ok(triFinalCss.includes('height:46%;object-fit:contain;object-position:center bottom'),'mobile hero scene contained at bottom, copy never covers face');
+assert.ok(triFinalCss.includes('font-size:clamp(20px,6vw,28px);white-space:nowrap'),'mobile motto stays one line without overflow');
 assert.ok(!index.includes('tri-ui-design-final-mockup'),'mockup image is not used as website');
 assert.ok(triFinalCss.includes('@media(max-width:820px)'),'mobile hero rules present');
 assert.ok(index.includes('href="#office">Tham quan văn phòng'),'tour button scrolls to office');
@@ -116,7 +120,7 @@ assert.equal((index.match(/type="submit" disabled/g)||[]).length,3,'all homepage
 for(const metric of ['Total Invited','Total Registered','Total Connections','Total Gifts','Total Gift Value','Active Connections','Learning Participation','Community Growth']) assert.ok(index.includes(metric),'connector metric '+metric);
 assert.ok(index.includes('/connect-admin.html#hang-doi'),'connector queue link is real');
 for(const page of [index,connect,connectAdmin,admin,agentAdmin]){
-  assert.ok(page.includes('tri-ui-final.css?v=20261227-3'),'final CSS cache bust on every page');
+  assert.ok(page.includes('tri-ui-final.css?v=20261227-4'),'final CSS cache bust on every page');
   assert.ok(page.includes('href="/assets/tri-logo-64.png"'),'TRI favicon on every page');
   assert.ok(!page.includes('<style>')&&!/\sstyle="/.test(page),'no CSP-blocked inline style');
 }
@@ -127,4 +131,4 @@ assert.ok(previewGuard.includes('UI ONLY - Chỉ giao diện'),'preview banner s
 console.log('TRI UI Design Final regression checks passed');
 
 assert.ok(triFinalCss.includes('white-space:nowrap')&&triFinalCss.includes('clamp(28px,2.55vw,42px)')&&triFinalCss.includes('width:min(680px,52vw)'),'desktop motto stays on one line at 1536 and 1920');
-assert.ok(triFinalCss.includes('min-height:clamp(540px,calc(100svh - 176px),730px)'),'hero leaves room for six missions to peek into first screen');
+assert.ok(triFinalCss.includes('min-height:clamp(560px,calc(100svh - 190px),720px)'),'hero full body first, six missions peek into first screen at 1920x985 when space allows');

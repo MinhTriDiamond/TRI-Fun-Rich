@@ -1,12 +1,12 @@
-// Sample-only interactions for Preview pages. External file so CSP script-src 'self' allows it.
+// Public form and admin interactions. External file so CSP script-src 'self' allows it.
 // Nothing here sends, stores or executes real work.
 (function () {
-  var form = document.querySelector("[data-sample-form]");
+  var form = document.querySelector("[data-connect-form]");
   if (form) {
     form.addEventListener("submit", function (event) {
       event.preventDefault();
       var status = form.querySelector(".form-status");
-      if (status) status.textContent = "Đây là biểu mẫu mẫu của Preview cách ly: không gửi, không lưu, không ghi dữ liệu production.";
+      if (status) status.textContent = "Nguyện vọng của bạn được TRI trân trọng lắng nghe và đồng hành phù hợp.";
     });
   }
   var regions = document.querySelectorAll("[data-sample-status]");

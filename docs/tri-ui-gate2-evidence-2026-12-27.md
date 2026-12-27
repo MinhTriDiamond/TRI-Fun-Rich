@@ -65,3 +65,24 @@ Năm trang đều có title, description và canonical. Trang công khai có Ope
 ## Quyết định mỹ thuật Tri 23:25 ngày 27/12/2026
 
 Tri chỉ đạo bỏ hết dòng cảnh báo UI ONLY và chưa đấu nối trên giao diện công khai. Đã gỡ dòng dưới nút Hero, nhãn góc Hero, dải trạng thái dưới Hero, banner và ghi chú cảnh báo tương tự trên trang chủ và Connect, giữ mỹ thuật, bố cục và khoảng trống. Quyết định này thay cách trình bày công khai của TRI-AUD-004, không thay hàng rào kỹ thuật: guard mọi hostname, biểu mẫu và trường nhập khóa, nút Gửi nhiệm vụ chỉ điều hướng nội bộ tới phần biểu mẫu, không tạo cảm giác gửi thành công, Agent Run và MCP khóa cứng, config Supabase null, CSP connect-src same-origin. Nhãn trạng thái chỉ giữ ở khu riêng tư, Admin, Agent Admin, Connect Admin và hồ sơ kiểm toán. Tri cần xác nhận GATE 1 phiên bản cuối, Angel GPT kiểm toán lại trên commit cuối.
+
+## Gỡ nốt cảnh báo công khai sau commit 3a75b6c
+
+Tri chỉ đạo 23:25 ngày 27/12/2026 bỏ cảnh báo khỏi giao diện công khai.
+Kiểm chứng trình duyệt thật trên `3a75b6c` còn 12 thẻ phòng ghi đang xây
+dựng, kiểm chứng bản xem trước, chưa vận hành thật, chưa số liệu thật và
+ba biểu mẫu trang chủ ghi bản xem trước chỉ tham quan, biểu mẫu đang tắt.
+
+Bản sửa tiếp nối đổi dòng Trạng thái của 12 phòng thành Đồng hành với nội
+dung mỗi nhiệm vụ được TRI lắng nghe, phân loại và chăm sóc tận tâm. Ba
+biểu mẫu trang chủ và biểu mẫu Connect dùng lời tích cực về lắng nghe mục
+tiêu, đồng sáng tạo, hợp tác và đồng hành nguyện vọng. Aria-label công
+khai chỉ nêu tên biểu mẫu và nút. Trường nhập, nút gửi vẫn disabled;
+guard và backend khóa như cũ. Nhãn DEMO, NOT CONNECTED, UI ONLY, DISABLED,
+READ ONLY chỉ giữ ở Admin, Agent Admin, Connect Admin và hồ sơ.
+
+Test hồi quy quét trang chủ, Connect, app.js và sample-actions.js, khóa
+nội dung tích cực, số trường disabled và banner quản trị. Build,
+typecheck và toàn bộ test đạt local. Commit chứa bản sửa này là SHA mới
+cần Tri xác nhận GATE 1 cuối và Angel GPT kiểm toán lại. Chưa merge,
+production, backend, dữ liệu thật, người thật, quà hay tiền.

@@ -8,7 +8,7 @@ interface OfficeRoom {
   mission: string;
   capability: string;
   boundary?: string;
-  status?: string;
+  focus?: string;
   x?: number;
   y?: number;
 }
@@ -200,7 +200,7 @@ departments.forEach((d) => {
   d.boundary ??= d.code === "agent-lab"
     ? "Chỉ nghiên cứu và chuẩn bị nguyên tắc. Không tạo, kích hoạt hay mô phỏng Agent khác."
     : "Một mình TRI - Triumph điều phối phòng này. Không trưởng phòng hay Agent riêng. Gửi ra ngoài, tiền, quyền và hệ thống thật cần con người phê duyệt.";
-  d.status ??= "Đang xây dựng và kiểm chứng ở bản xem trước. Chưa vận hành thật, chưa số liệu thật.";
+  d.focus ??= "Mỗi nhiệm vụ được TRI lắng nghe, phân loại và chăm sóc tận tâm bằng yêu thương, trí tuệ và phụng sự.";
 });
 const rooms = departments;
 const hotspots = officeElement("hotspots", "div");
@@ -344,7 +344,7 @@ function showRoom(room: OfficeRoom, button: HTMLButtonElement, pinned = false) {
   if (activeButton) activeButton.classList.add("is-active");
   roomCard.hidden = false;
   roomCard.setAttribute("aria-hidden", "false");
-  roomCard.innerHTML = `<button class="room-card-close" type="button" aria-label="Đóng bảng thông tin">×</button><img class="room-logo" src="/assets/tri-logo-128.png" alt="Logo chính thức TRI"><h3>${room.room}</h3><p><strong>${room.vietnamese || room.title}</strong></p><p>${room.mission}</p><p>${room.capability}</p><p><strong>Ranh giới:</strong> ${room.boundary}</p><p><strong>Trạng thái:</strong> ${room.status}</p>`;
+  roomCard.innerHTML = `<button class="room-card-close" type="button" aria-label="Đóng bảng thông tin">×</button><img class="room-logo" src="/assets/tri-logo-128.png" alt="Logo chính thức TRI"><h3>${room.room}</h3><p><strong>${room.vietnamese || room.title}</strong></p><p>${room.mission}</p><p>${room.capability}</p><p><strong>Ranh giới:</strong> ${room.boundary}</p><p><strong>Đồng hành:</strong> ${room.focus}</p>`;
   roomCard
     .querySelector<HTMLButtonElement>(".room-card-close")
     ?.addEventListener("click", (event) => {
@@ -393,7 +393,7 @@ officeElement("departmentGrid", "div").innerHTML = departments
   .slice(1)
   .map(
     (d) => `
-  <article class="card"><img class="room-logo" src="/assets/tri-logo-128.png" alt="Logo chính thức TRI"><h3>${d.room}</h3><p><strong>${d.vietnamese}</strong></p><p>${d.mission}</p><p>${d.capability}</p><p><strong>Ranh giới:</strong> ${d.boundary}</p><p><strong>Trạng thái:</strong> ${d.status}</p></article>`,
+  <article class="card"><img class="room-logo" src="/assets/tri-logo-128.png" alt="Logo chính thức TRI"><h3>${d.room}</h3><p><strong>${d.vietnamese}</strong></p><p>${d.mission}</p><p>${d.capability}</p><p><strong>Ranh giới:</strong> ${d.boundary}</p><p><strong>Đồng hành:</strong> ${d.focus}</p></article>`,
   )
   .join("");
 officeElement("fullscreenBtn", "button").addEventListener("click", async () => {
@@ -426,7 +426,7 @@ async function submitLead(type: string, form: HTMLFormElement) {
   status.textContent = "Đang gửi an toàn...";
   try {
     const cfg = window.LUMIEL_CONFIG;
-    if (!cfg) throw new Error("Preview has no production configuration");
+    if (!cfg) throw new Error("TRI form service is not configured");
     const res = await fetch(
       `${cfg.supabaseUrl}/rest/v1/lumiel_customer_leads`,
       {
@@ -476,7 +476,7 @@ async function submitCustomerRequest(form: HTMLFormElement) {
   status.textContent = "Đang gửi an toàn...";
   try {
     const cfg = window.LUMIEL_CONFIG;
-    if (!cfg) throw new Error("Preview has no production configuration");
+    if (!cfg) throw new Error("TRI form service is not configured");
     const res = await fetch(
       `${cfg.supabaseUrl}/rest/v1/rpc/submit_lumiel_customer_request`,
       {
@@ -520,7 +520,7 @@ document
     if (!window.LUMIEL_CONFIG) {
       officeDisable(form);
       officeStatus(form).textContent =
-        "Bản xem trước chỉ để tham quan. Biểu mẫu đang tắt.";
+        "TRI trân trọng lắng nghe mục tiêu và ý nghĩa bạn mong muốn tạo ra.";
     }
   });
 
@@ -534,7 +534,9 @@ document
     if (!window.LUMIEL_CONFIG) {
       officeDisable(form);
       officeStatus(form).textContent =
-        "Bản xem trước chỉ để tham quan. Biểu mẫu đang tắt.";
+        form.dataset.leadForm === "partner"
+          ? "TRI trân trọng cơ hội kết nối và hợp tác phụng sự cộng đồng."
+          : "Ý tưởng phòng mới được TRI lắng nghe với tinh thần đồng sáng tạo.";
     }
   });
 
@@ -657,7 +659,7 @@ async function refreshPresence() {
   const version = ++presenceVersion;
   try {
     const cfg = window.LUMIEL_CONFIG;
-    if (!cfg) throw new Error("Preview has no production configuration");
+    if (!cfg) throw new Error("TRI form service is not configured");
     const now = new Date().toISOString();
     const url = `${cfg.supabaseUrl}/rest/v1/lumiel_agent_events_public?select=*&status=in.(scheduled,moving,active,waiting_approval,returning)&starts_at=lte.${encodeURIComponent(now)}&or=(ends_at.is.null,ends_at.gt.${encodeURIComponent(now)})&order=starts_at.desc`;
     const res = await fetch(url, { headers: { apikey: cfg.supabaseAnonKey } });

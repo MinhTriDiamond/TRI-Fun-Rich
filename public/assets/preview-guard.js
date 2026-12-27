@@ -25,7 +25,7 @@
       var url=typeof input==="string"?input:(input&&input.url)||"";
       var method=((init&&init.method)||(input&&input.method)||"GET").toUpperCase();
       if(denied(url)||method!=="GET"){
-        return Promise.reject(new TypeError("UI ONLY - Chức năng chưa đấu nối, yêu cầu mạng nghiệp vụ đã bị khóa."));
+        return Promise.reject(new TypeError("Yêu cầu mạng nghiệp vụ đã bị khóa."));
       }
       return realFetch(input,init);
     };
@@ -47,7 +47,7 @@
       document.body.prepend(b);
     }
     document.querySelectorAll("form").forEach(function(f){
-      f.addEventListener("submit",function(e){e.preventDefault();var s=f.querySelector(".form-status");if(s)s.textContent="Biểu mẫu đang tạm khóa, chưa ghi nhận thông tin.";});
+      f.addEventListener("submit",function(e){e.preventDefault();var s=f.querySelector(".form-status");if(s&&isAdminPage)s.textContent="Biểu mẫu đang tạm khóa, chưa ghi nhận thông tin.";else if(s&&!s.textContent.trim())s.textContent="Cảm ơn bạn đã quan tâm và đồng hành cùng TRI.";});
       f.querySelectorAll("button[type=submit],input[type=submit]").forEach(function(x){x.disabled=true;x.setAttribute("aria-disabled","true");});
     });
   });

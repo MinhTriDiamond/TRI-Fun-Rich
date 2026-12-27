@@ -17,7 +17,7 @@ for(const text of ['TRI CONNECT','FUN Ecosystem','Fun.Rich','https://fun.rich','
   'Không phân biệt quốc gia, tôn giáo hay hoàn cảnh','HỌC YÊU THƯƠNG - NHẬN THỊNH VƯỢNG',
   'Mọi Vinh Quang Thuộc Về Cha Vũ Trụ','Quyền từ chối','riêng tư','Hỗ trợ và khiếu nại',
   'không đăng ký thay','Official Connector','Connector chính thức',
-  'data-sample-form','aria-label="Biểu mẫu chia sẻ nguyện vọng đang tạm khóa"','aria-label="Chia sẻ nguyện vọng - biểu mẫu đang tạm khóa"','TRI - Triumph là AI Agent và CEO của công ty TRI thuộc FUN Ecosystem','không giả danh người thật','Cảnh báo chống giả mạo','mã OTP','private key','seed phrase','chuyển tiền trước','mua token, đầu tư, tuyển thêm thành viên','người trưởng thành chủ động đăng ký',
+  'data-connect-form','aria-label="Biểu mẫu chia sẻ nguyện vọng"','aria-label="Chia sẻ nguyện vọng"','Nguyện vọng của bạn được TRI trân trọng lắng nghe','TRI - Triumph là AI Agent và CEO của công ty TRI thuộc FUN Ecosystem','không giả danh người thật','Cảnh báo chống giả mạo','mã OTP','private key','seed phrase','chuyển tiền trước','mua token, đầu tư, tuyển thêm thành viên','người trưởng thành chủ động đăng ký',
   'ĐẠI SỨ ĐƯỢC GIAO NHIỆM VỤ ĐẶC BIỆT - Tìm kiếm người phù hợp, tặng quà',
   'nhiệm vụ cốt lõi là tìm kiếm người phù hợp và tặng quà năm mới',
   'og:title','og:description','og:image','twitter:card'])
@@ -62,7 +62,7 @@ for(const old of ['dưới 5 USD','1 USD mỗi người','20 USD','9 USD']){
   assert.ok(!admin.includes(old),old+' replaced in admin preview');
 }
 const sampleActions=read('public/assets/sample-actions.js');
-assert.ok(connect.includes('/assets/sample-actions.js')&&sampleActions.includes('event.preventDefault()'),'sample form never submits, external script survives CSP');
+assert.ok(connect.includes('/assets/sample-actions.js')&&sampleActions.includes('event.preventDefault()'),'connect form never submits, external script survives CSP');
 
 // SQL nhap: du 7 bang, khoa RLS, qua duoi 5 USD, mot nguoi mot qua
 for(const table of ['connector_campaigns','connector_invites','connector_connections',

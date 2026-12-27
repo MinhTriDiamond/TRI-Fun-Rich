@@ -43,7 +43,7 @@ body.tri-page .topbar nav .private-link{color:#9a6411!important;border:1px solid
 .tri-final .mission-grid{gap:12px;margin-top:16px}
 .tri-final .mission-grid span{min-height:76px;display:grid;place-items:center;background:linear-gradient(180deg,#fff,#fffaf0);border-color:#eadfc9;border-top:3px solid var(--tri-gold-bright);color:var(--tri-sapphire);font-size:16px}
 .tri-final .demo-note{background:#fff8e6;border:1px solid #e7cf96;border-radius:14px;color:#5b4a18;font-weight:700;line-height:1.6;padding:12px 14px}
-.tri-final .demo-form button[disabled]{cursor:not-allowed;opacity:.62;box-shadow:none}
+.tri-final .tri-form button[disabled]{cursor:not-allowed;opacity:.62;box-shadow:none}
 .tri-final .connector-metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;list-style:none;padding:0;margin:24px 0}
 .tri-final .connector-metrics li{background:#fff;border:1px solid #eadfc9;border-top:3px solid var(--tri-gold-bright);border-radius:16px;color:var(--tri-sapphire);font-weight:750;line-height:1.45;padding:16px}
 .tri-final .connector-actions{justify-content:flex-start}

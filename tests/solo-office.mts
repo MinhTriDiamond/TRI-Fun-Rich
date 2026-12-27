@@ -28,7 +28,7 @@ assert.ok(index.includes('property="og:image" content="https://tri.fun.rich/asse
 assert.ok(index.includes('src="/assets/tri-hero-final.webp"'),'hero art in UI');
 assert.ok(index.includes('TRI là AI do con người đồng sáng tạo và giám sát'));
 assert.ok(index.includes('Founders - Người sáng lập'));
-assert.ok(app.includes('Ranh giới:')&&app.includes('Trạng thái:'));
+assert.ok(app.includes('Ranh giới:')&&app.includes('Đồng hành:')&&!app.includes('Trạng thái:'));
 assert.ok(app.includes('Chỉ nghiên cứu và chuẩn bị nguyên tắc'));
 assert.ok(app.includes('/assets/tri-logo-128.png'),'round logo on room cards');
 assert.equal((app.match(/lumiel-marker/g)||[]).length,1);
@@ -120,7 +120,7 @@ assert.ok(triFinalCss.includes('@media(max-width:820px)'),'mobile hero rules pre
 assert.ok(index.includes('href="#office">Tham quan văn phòng'),'tour button scrolls to office');
 assert.ok(index.includes('href="#services">Gửi nhiệm vụ'),'mission button opens demo form section');
 for(const text of ['DEMO - Dữ liệu mẫu','NOT CONNECTED - Chưa đấu nối','UI ONLY - Chỉ giao diện','DISABLED - Thực thi thật đã khóa','READ ONLY - Chỉ đọc','Gửi nhiệm vụ - DISABLED']) assert.ok(!index.includes(text)&&!connect.includes(text),'public pages clean of warning '+text);
-assert.ok(index.includes('aria-label="Gửi nhiệm vụ - biểu mẫu đang tạm khóa"'),'mission submit accessible locked label without public warning strip');
+assert.ok(index.includes('aria-label="Gửi nhiệm vụ"')&&!index.includes('đang tạm khóa'),'mission submit has a plain accessible name, disabled state carries the lock');
 assert.equal((index.match(/type="submit" disabled/g)||[]).length,3,'all homepage submit buttons disabled in UI-only markup');
 for(const metric of ['Total Invited','Total Registered','Total Connections','Total Gifts','Total Gift Value','Active Connections','Learning Participation','Community Growth']) assert.ok(index.includes(metric),'connector metric '+metric);
 assert.ok(index.includes('/connect-admin.html#hang-doi'),'connector queue link is real');
@@ -141,8 +141,23 @@ assert.ok(triFinalCss.includes('min-height:clamp(560px,calc(100svh - 190px),720p
 const sampleActions=read('public/assets/sample-actions.js');
 assert.ok(!connect.includes('<script>')&&connect.includes('/assets/sample-actions.js'),'connect sample form uses external script allowed by CSP');
 assert.ok(agentAdmin.includes('data-sample-action')&&agentAdmin.includes('data-sample-status')&&agentAdmin.includes('/assets/sample-actions.js'),'agent admin sample buttons have real sample handlers');
-assert.ok(sampleActions.includes('data-sample-form')&&sampleActions.includes('data-sample-action'),'sample actions wired for form and buttons');
+assert.ok(sampleActions.includes('data-connect-form')&&sampleActions.includes('data-sample-action'),'public connect form and admin sample buttons wired');
 console.log('TRI whole-site audit regression checks passed');
+// Tri 23:25 follow-up: public pages and public-rendering scripts carry no
+// status warnings. Admin-only labels stay in admin pages and the gated guard.
+const publicWarnings=['UI ONLY','DEMO','NOT CONNECTED','DISABLED','READ ONLY','chưa đấu nối','bản xem trước','chưa vận hành','biểu mẫu đang tắt','Đang xây dựng và kiểm chứng','chưa số liệu thật','đang tạm khóa','biểu mẫu mẫu','Preview cách ly','demo-form','data-demo-form','data-sample-form'];
+for(const [name,text] of [['index',index],['connect',connect],['app',app],['sample-actions',sampleActions]]){
+  for(const warning of publicWarnings) assert.ok(!text.includes(warning),name+' public content clean of '+warning);
+}
+assert.ok(app.includes('Mỗi nhiệm vụ được TRI lắng nghe, phân loại và chăm sóc tận tâm'),'12 room cards use positive companionship copy');
+for(const text of ['TRI trân trọng lắng nghe mục tiêu','Ý tưởng phòng mới được TRI lắng nghe','TRI trân trọng cơ hội kết nối']) assert.ok(index.includes(text)&&app.includes(text),'positive public form copy '+text);
+assert.ok(connect.includes('Nguyện vọng của bạn được TRI trân trọng lắng nghe')&&sampleActions.includes('Nguyện vọng của bạn được TRI trân trọng lắng nghe'),'positive connect form copy');
+assert.equal((index.match(/<input disabled|<select disabled|<textarea disabled|<button[^>]*disabled/g)||[]).length,21,'homepage form fields and submits remain disabled');
+assert.equal((connect.match(/<input disabled|<select disabled|<textarea disabled|<button[^>]*disabled/g)||[]).length,5,'connect form fields and submit remain disabled');
+assert.ok(previewGuard.includes('isAdminPage&&!document.querySelector("[data-preview-banner]")'),'status banner remains admin-only');
+assert.ok(previewGuard.includes('if(s&&isAdminPage)'),'locked-form warning text remains admin-only');
+console.log('Tri 23:25 public warning removal regression checks passed');
+
 
 // GATE 2 audit remediation TRI-AUD-001..004 - 27/12/2026
 const configJs=read('public/assets/config.js');
@@ -197,8 +212,8 @@ for(const hostname of ['tri.fun.rich','feature-tri-ui-2026-12-27.tri-fun-rich.pa
   runInNewContext(previewGuard,sandbox);
   assert.equal(sandbox.TRI_UI_ONLY,true,'UI ONLY on '+hostname);
   assert.equal(sandbox.navigator.sendBeacon('https://example.com','x'),false,'beacon blocked on '+hostname);
-  await assert.rejects(sandbox.fetch('/api/agent/run',{method:'POST'}),/UI ONLY/,'api fetch blocked on '+hostname);
-  await assert.rejects(sandbox.fetch('https://example.com/x'),/UI ONLY/,'cross-origin fetch blocked on '+hostname);
+  await assert.rejects(sandbox.fetch('/api/agent/run',{method:'POST'}),/bị khóa/,'api fetch blocked on '+hostname);
+  await assert.rejects(sandbox.fetch('https://example.com/x'),/bị khóa/,'cross-origin fetch blocked on '+hostname);
   const okRes=await sandbox.fetch('/assets/tri-logo-64.png');
   assert.equal(okRes.ok,true,'same-origin static GET allowed on '+hostname);
   for(const fn of listeners['DOMContentLoaded']||[]) fn();

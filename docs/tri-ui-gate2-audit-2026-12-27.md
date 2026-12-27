@@ -276,3 +276,22 @@ dưới hai nút Hero theo TRI-AUD-004.
 Angel GPT kiểm toán lại commit `1a1864ed4b84e0edc5fc19aa7dad11df5be5b4e2`: TRI-AUD-001 đến 004 PASS, TRI-AUD-005 NOT VERIFIED; A02 PASS; A04, A05, A07, A09 PASS WITH CONDITIONS; A01, A03, A06, A08 NOT VERIFIED; không còn FAIL. GATE 2 HOLD, GATE 3 chưa duyệt, merge, production và backend khóa.
 
 Bằng chứng tiếp nối, sửa chữ Admin và Connector, nguồn Master Plan V5.1 và V2.3.1, tài sản, accessibility, metadata và rollback artifact ghi tại `docs/tri-ui-gate2-evidence-2026-12-27.md`. Commit chứa bằng chứng này là SHA mới cần kiểm toán lại. Tri cần xác nhận GATE 1 phiên bản cuối sau sửa chữ. Không merge, production hay backend trước GATE 2 đạt và Tri duyệt GATE 3.
+
+## Gỡ nốt cảnh báo công khai theo Tri 23:25 - sau commit 3a75b6c
+
+- Phát hiện trình duyệt thật: 12 thẻ phòng và ba biểu mẫu trang chủ còn
+  cảnh báo bản xem trước, chưa vận hành và biểu mẫu đang tắt. Đã thay
+  bằng nội dung Đồng hành cho phòng và lời tích cực cho biểu mẫu trang
+  chủ, Connect. Aria-label công khai rút gọn theo tên biểu mẫu và nút.
+- Hàng rào kỹ thuật không đổi: trường và nút disabled, preview guard
+  khóa biểu mẫu, fetch API, cross-origin và sendBeacon mọi hostname;
+  Agent Run, MCP khóa cứng; config null; CSP connect-src same-origin.
+  Cảnh báo trạng thái chỉ còn ở Admin, Agent Admin, Connect Admin và hồ
+  sơ. Guard chỉ ghi cảnh báo biểu mẫu khóa trên trang quản trị.
+- Test hồi quy mới quét index, connect, app.js và sample-actions.js với
+  UI ONLY, DEMO, NOT CONNECTED, DISABLED, READ ONLY, chưa đấu nối, bản
+  xem trước, chưa vận hành, biểu mẫu đang tắt và các cụm tương tự.
+  Build, typecheck, toàn bộ test đạt local.
+- SHA chứa bản sửa này thay `3a75b6c` cho vòng kiểm toán lại A06, A07,
+  A08 và xác nhận GATE 1 cuối. GATE 2 chưa PASS, GATE 3 chưa duyệt,
+  merge, production và backend vẫn khóa.

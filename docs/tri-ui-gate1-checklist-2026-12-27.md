@@ -346,3 +346,23 @@ chưa kích hoạt, chờ Tri duyệt riêng.
 GATE 1 PASS mỹ thuật trên `92ce3e1` giữ nguyên. Admin và Connector có sửa chữ an toàn sau kiểm toán lại, không đổi Hero. Tri cần xác nhận GATE 1 cho phiên bản cuối trên commit chứa `docs/tri-ui-gate2-evidence-2026-12-27.md` trước GATE 3. GATE 2 HOLD, chưa merge, production hay backend.
 
 Tri chỉ đạo 23:25 ngày 27/12/2026 bỏ cảnh báo UI ONLY và chưa đấu nối khỏi giao diện công khai, giữ mỹ thuật và khóa kỹ thuật. Cần Tri xác nhận GATE 1 phiên bản cuối sau thay đổi này.
+
+## Gỡ nốt cảnh báo công khai theo Tri 23:25 - sau commit 3a75b6c
+
+- Trình duyệt thật trên commit `3a75b6c` còn thấy 12 thẻ phòng ghi trạng
+  thái xây dựng, kiểm chứng bản xem trước và ba biểu mẫu trang chủ ghi
+  bản xem trước, biểu mẫu đang tắt. Bản sửa tiếp nối thay dòng trạng
+  thái phòng bằng nội dung Đồng hành tích cực, thay ghi chú ba biểu mẫu
+  trang chủ và biểu mẫu Connect bằng lời lắng nghe, đồng sáng tạo và hợp
+  tác bình thường. Aria-label công khai dùng tên biểu mẫu và nút ngắn gọn,
+  không phô cảnh báo thị giác hay qua trình đọc màn hình.
+- Trường nhập và nút gửi vẫn disabled trong markup, guard vẫn khóa biểu
+  mẫu và mạng nghiệp vụ mọi hostname, backend vẫn khóa cứng. Nhãn trạng
+  thái chỉ giữ ở Admin, Agent Admin, Connect Admin và hồ sơ kiểm toán.
+- Test hồi quy quét trang chủ, Connect và script tạo nội dung công khai
+  với danh sách cảnh báo bị cấm, đồng thời khóa số trường disabled và
+  banner chỉ dành cho trang quản trị. Build, typecheck và toàn bộ test
+  đạt local trước khi đẩy.
+- Commit chứa bản sửa này là SHA mới sau `3a75b6c`, cần Tri xác nhận
+  GATE 1 phiên bản cuối và Angel GPT kiểm toán lại cổng bị ảnh hưởng.
+  Chưa merge, production hay backend.

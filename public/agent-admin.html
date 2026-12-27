@@ -53,10 +53,11 @@
     <h2>Hàng đợi phê duyệt <span class="tag">MẪU</span></h2>
     <div class="table-wrap"><table>
       <tr><th>Việc mẫu</th><th>Loại</th><th>Trạng thái</th><th>Hành động mẫu</th></tr>
-      <tr><td>Gửi tin giới thiệu cho người mới (mẫu)</td><td>Gửi ra ngoài</td><td class="wait">Chờ duyệt</td><td><button type="button">Xem nháp</button></td></tr>
-      <tr><td>Tạo nhánh GitHub cho tính năng mới (mẫu)</td><td>Đổi hệ thống</td><td class="wait">Chờ duyệt</td><td><button type="button">Xem kế hoạch</button></td></tr>
+      <tr><td>Gửi tin giới thiệu cho người mới (mẫu)</td><td>Gửi ra ngoài</td><td class="wait">Chờ duyệt</td><td><button type="button" data-sample-action="Nháp mẫu: lời giới thiệu yêu thương, tự nguyện, không áp lực. Chưa gửi, chờ Tri duyệt thật ở bản vận hành.">Xem nháp</button></td></tr>
+      <tr><td>Tạo nhánh GitHub cho tính năng mới (mẫu)</td><td>Đổi hệ thống</td><td class="wait">Chờ duyệt</td><td><button type="button" data-sample-action="Kế hoạch mẫu: tạo nhánh, PR nháp, CI, Preview cách ly, Tri duyệt mới merge. Chưa thực thi.">Xem kế hoạch</button></td></tr>
     </table></div>
     <p class="note">Nút trên trang mẫu không ghi dữ liệu và không thực thi. Bản thật chỉ mở sau xác thực quản trị.</p>
+    <p data-sample-status class="note" role="status" aria-live="polite"></p>
   </section>
 
   <section id="nhat-ky">
@@ -72,11 +73,12 @@
   <section>
     <h2>Dừng khẩn cấp theo phạm vi <span class="tag">MẪU</span></h2>
     <div class="grid">
-      <article class="card"><h3>Tiếp cận và mời</h3><button class="stop" type="button">Dừng phạm vi này (mẫu)</button></article>
-      <article class="card"><h3>Đề xuất quà và giữ chỗ ngân sách</h3><button class="stop" type="button">Dừng phạm vi này (mẫu)</button></article>
-      <article class="card"><h3>Chi tiền</h3><button class="stop" type="button">Dừng phạm vi này (mẫu)</button></article>
-      <article class="card"><h3>Ghi ra hệ thống ngoài</h3><button class="stop" type="button">Dừng phạm vi này (mẫu)</button></article>
+      <article class="card"><h3>Tiếp cận và mời</h3><button class="stop" type="button" data-sample-action="Mẫu: phạm vi Tiếp cận và mời sẽ dừng ngay khi bật thật, kiểm toán và bảo vệ dữ liệu vẫn tiếp tục. Trang mẫu không ghi production.">Dừng phạm vi này (mẫu)</button></article>
+      <article class="card"><h3>Đề xuất quà và giữ chỗ ngân sách</h3><button class="stop" type="button" data-sample-action="Mẫu: phạm vi Đề xuất quà và giữ chỗ ngân sách sẽ dừng ngay khi bật thật, kiểm toán và bảo vệ dữ liệu vẫn tiếp tục. Trang mẫu không ghi production.">Dừng phạm vi này (mẫu)</button></article>
+      <article class="card"><h3>Chi tiền</h3><button class="stop" type="button" data-sample-action="Mẫu: phạm vi Chi tiền sẽ dừng ngay khi bật thật, kiểm toán và bảo vệ dữ liệu vẫn tiếp tục. Trang mẫu không ghi production.">Dừng phạm vi này (mẫu)</button></article>
+      <article class="card"><h3>Ghi ra hệ thống ngoài</h3><button class="stop" type="button" data-sample-action="Mẫu: phạm vi Ghi ra hệ thống ngoài sẽ dừng ngay khi bật thật, kiểm toán và bảo vệ dữ liệu vẫn tiếp tục. Trang mẫu không ghi production.">Dừng phạm vi này (mẫu)</button></article>
     </div>
+    <p data-sample-status class="note" role="status" aria-live="polite"></p>
     <p class="note">Khi dừng một phạm vi, kiểm toán, đối soát giao dịch treo, rút đồng ý và bảo vệ dữ liệu vẫn tiếp tục. Trang mẫu không ghi production.</p>
   </section>
 <section><h2>Trạng thái đấu nối</h2><div class="table-wrap"><table><tr><th>Hạng mục</th><th>Trạng thái</th></tr>
@@ -85,6 +87,7 @@
 <tr><td>Connector thực thi, gửi ngoài, quà, tài chính</td><td>DISABLED - Đã khóa</td></tr>
 <tr><td>Phân quyền</td><td>READ ONLY - Chỉ đọc mẫu</td></tr></table></div></section>
 </main>
+<script src="/assets/sample-actions.js"></script>
 <script src="/assets/preview-guard.js"></script>
 </body>
 </html>

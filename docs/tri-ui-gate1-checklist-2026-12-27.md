@@ -112,3 +112,140 @@ bằng deployment production trước đó trên Cloudflare Pages và commit rev
 - Responsive sáu mốc và Network trình duyệt thật: NOT VERIFIED - Chưa
   kiểm chứng, chờ kiểm tra trên Preview của commit mới. Không merge,
   không production, không backend, không migration.
+
+## Chốt hồ sơ GATE 1 trên commit cuối - 27/12/2026 18:30
+
+Tri khen ảnh Preview đẹp và bảo tiếp tục lúc 18:30. Đây chưa phải ghi nhận
+GATE 1 chính thức. Không merge, không production, không backend.
+
+- Nhánh feature/tri-ui-2026-12-27, PR nháp 2, head cuối
+  af7d27c43bb53c25edfa1989331ee0521f180324, base main
+  4761002b69f0c64b980e8257fa4bee8fa9ea4b3f, mergeable clean, chưa merge.
+- Preview https://feature-tri-ui-2026-12-27.tri-fun-rich.pages.dev/
+  Cloudflare Pages check completed success. Production tri.fun.rich vẫn
+  tiêu đề LUMIEL cũ, không đổi.
+- Diff PR: 92 file, thêm 9183 dòng, xóa 452 dòng, 12 commit. Nhóm file:
+  public 28, src 28, docs 21, tests 5, functions 3, scripts 3,
+  database/review 2, README 1, tsconfig.tools 1. SQL chỉ nháp review,
+  chưa migration.
+- Tinh chỉnh cuối: motto Kiên Trì, Bền Bỉ, Trí Tuệ white-space nowrap ở
+  desktop, cỡ clamp 28px, 2.55vw, 42px, cột chữ min 680px, 52vw. Ước
+  tính tĩnh bề rộng chữ khoảng 556px ở 1536 và 596px ở 1920, mép phải
+  cột chữ khoảng 51 phần trăm màn hình, không lấn vùng TRI phía phải.
+  Mobile dưới 820px cho xuống dòng, cỡ clamp 24px, 6.7vw, 32px.
+- Hero min-height clamp 540px, 100svh trừ 176px, 730px để khối Sáu sứ
+  mệnh hành động bắt đầu ló vào màn hình đầu ở desktop thông thường.
+- Build local npm run build đạt gồm typecheck hai cấu hình. Test local
+  npm test đạt security, council, customer-requests, solo-office,
+  connector, agent-core, agent-phase2. CI GitHub Build and test trên
+  commit cuối completed success, Cloudflare Pages completed success.
+- Metadata kiểm chứng HTTP Preview: năm trang /, /connect,
+  /connect-admin, /admin, /agent-admin đều 200, x-robots-tag noindex,
+  canonical tri.fun.rich, CSS tri-ui-final.css?v=20261227-3. Favicon logo
+  TRI 64 trả 200 image/png. og:image trang chủ toàn cảnh tri.fun.rich,
+  og:image connect ảnh ngang tri.fun.rich, cả hai ảnh 200 image/jpeg.
+  Hero webp 200 image/webp.
+- Ánh xạ: TRI công ty, TRI - Triumph Agent và CEO, 12 phòng TRI, mã
+  phòng, member_id, khóa lịch sử và namespace giữ nguyên. Đối chiếu
+  Master Plan V5.1 và V2.3.1: sáu sứ mệnh, tám nguyên tắc, ba câu hỏi,
+  một Agent điều phối 12 phòng, AGENT LAB chỉ nghiên cứu, phụ lục đổi tên
+  giữ nguyên văn lịch sử.
+- Chức năng khóa: biểu mẫu DEMO, NOT CONNECTED, DISABLED; Preview guard
+  chặn submit và vô hiệu nút; cấu hình Supabase chỉ bật origin
+  lumiel999.pages.dev cũ nên Preview và tri.fun.rich đều null; Agent API
+  health enabled false, provider mock, ngân sách ngày và tháng 0; run
+  trả 503 chưa bật; MCP trả 503 chưa bật.
+- Rollback: đóng PR nháp và xóa nhánh, production không đổi. Sau GATE 3
+  nếu merge mới quay lui bằng deployment tri-fun-rich trước đó và commit
+  revert. Không khôi phục lumiel999 hay lumiel.fun.rich.
+
+### Responsive và Network - trạng thái thật
+
+Chrome headless trong môi trường kiểm tra bị chặn khởi động bởi chính
+sách miền WebGL, lỗi Hatch WebGL domain policy is required for browser
+startup. Không có ảnh desktop/mobile mới, không ghi Network trình duyệt
+thật. Kiểm tra tĩnh CSS và HTTP không thay nghiệm thu trình duyệt.
+
+- 1920: NOT VERIFIED - Chưa kiểm chứng trình duyệt thật.
+- 1440: NOT VERIFIED - Chưa kiểm chứng trình duyệt thật.
+- 1024: NOT VERIFIED - Chưa kiểm chứng trình duyệt thật.
+- 768: NOT VERIFIED - Chưa kiểm chứng trình duyệt thật.
+- 390: NOT VERIFIED - Chưa kiểm chứng trình duyệt thật.
+- 360: NOT VERIFIED - Chưa kiểm chứng trình duyệt thật.
+- Nav, Hero, nhân vật, chữ, nút, sáu sứ mệnh, 12 phòng, biểu mẫu, Admin,
+  Agent Admin về tràn và che mặt: NOT VERIFIED ở trình duyệt thật từng
+  mốc trên. Ảnh Tri khen lúc 18:30 là bằng chứng thị giác desktop do Tri
+  cung cấp cho commit trước tinh chỉnh motto, không thay sáu mốc.
+- Network trình duyệt thật: NOT VERIFIED - Chưa kiểm chứng. Quét mã và
+  HTTP cho thấy không đường tự kích hoạt Supabase production, API nghiệp
+  vụ, AI runtime, email, tin, thông báo, analytics hay tác vụ nền trên
+  Preview. CSP vẫn cho phép connect-src Supabase hạ tầng cũ, nhưng cấu
+  hình null và mọi fetch, realtime đều có cổng cấu hình hoặc phê duyệt.
+
+## Sửa chân TRI và rà soát toàn website - 27/12/2026 18:44
+
+Tri chỉ đạo làm mạnh, liên tục, chuẩn chỉnh, nhanh hoàn thành sản phẩm rồi
+hoàn thiện tiếp, không phá hàng rào và ba cổng. Commit nội dung Hero
+52af5b9a5cf1859746c3ae337711749c2675c350 trên nhánh
+feature/tri-ui-2026-12-27, sau tinh chỉnh af7d27c. Commit hồ sơ cuối cùng
+ghi trong báo cáo bàn giao, ba cổng xét cùng commit cuối đó.
+
+### Hero desktop 1920x985
+
+- Nguyên nhân chân bị cắt: ảnh 1920x1088, object-fit cover trong khung
+  Hero cao 730px cắt khoảng 358px chiều dọc, chân và vạt ở sát đáy ảnh.
+- Cách sửa: ảnh sắc nét object-fit contain, object-position right center,
+  toàn thân trọn mặt, cánh, chân, giày và vạt. Lớp nền ngọc trai mờ cùng
+  cảnh phủ kín khung, không kéo giãn ảnh, không che chữ. Hero min-height
+  clamp 560px, 100svh trừ 190px, 720px. Ở 1920x985, nav 64px, Hero 720px,
+  ảnh hiển thị 1271x720 neo phải, còn 201px màn hình đầu cho dòng song ngữ,
+  tiêu đề Sáu Sứ Mệnh Hành Động và thẻ bắt đầu ló. Ưu tiên trọn nhân vật
+  hơn ló thẻ khi không cân được.
+- Dòng Kiên Trì, Bền Bỉ, Trí Tuệ một dòng desktop, white-space nowrap.
+  Nav và nút giữ đúng mẫu Tri duyệt.
+- Mobile: chữ trên nền ngọc trai phía trên, toàn cảnh contain neo đáy,
+  khẩu hiệu một dòng cỡ clamp 20px, 6vw, 28px, không che mặt, không tràn
+  ngang theo kiểm tra tĩnh và hình học.
+
+### Rà soát toàn website mức sản phẩm dùng được
+
+- Trang chủ đủ giới thiệu, danh tính, sứ mệnh, sáu sứ mệnh, tám nguyên
+  tắc, ba câu hỏi, văn phòng, CEO, 12 phòng, Dịch vụ, Đề xuất, Đối tác,
+  Connector, tám chỉ số, hàng đợi mẫu, khu vực riêng tư. Connect đủ hành
+  trình, quà năm mới, cảnh báo giả mạo, nguyện vọng mẫu, quyền, hỗ trợ và
+  khiếu nại. Connect Admin đủ tám chỉ số, tiêu chí, hàng đợi, ngân sách
+  mẫu, kiểm toán, GATE. Admin đủ đăng nhập, nhiệm vụ, Hội đồng, chờ duyệt,
+  12 mảng, nhật ký, sự kiện, dữ liệu riêng. Agent Admin đủ bộ não, ngân
+  sách, kiến thức, kết nối, MCP, phê duyệt, nhật ký, dừng khẩn cấp.
+- Quét tự động năm trang: không liên kết chết, không neo gãy, không src
+  thiếu. Metadata, favicon logo TRI, canonical tri.fun.rich đủ năm trang.
+  og và twitter đủ trang công khai trang chủ và connect. Trang riêng tư
+  admin, connect-admin, agent-admin noindex, nofollow nên không cần og.
+- Lỗi thật đã sửa: script inline ở connect.html bị CSP script-src self
+  chặn, đã chuyển ra sample-actions.js. Sáu nút mẫu Agent Admin chưa có
+  handler, đã nối handler mẫu hiển thị trạng thái, không thực thi thật.
+  Không mục rỗng, không nút giả, mẫu đều có nhãn DEMO, MẪU, NOT
+  CONNECTED, DISABLED, READ ONLY.
+- Build npm run build đạt, npm test đạt toàn bộ gồm hồi quy Hero CSS,
+  rà soát toàn website, connector, agent-core, agent-phase2.
+
+### Responsive và Network - trạng thái thật
+
+- Kiểm chứng khả thi đã làm: hình học 1920x985 và mobile 390, quét CSS
+  breakpoint, máy chủ local trả 200 cho năm trang, CSS, JS mẫu, Hero webp
+  và favicon, quét tham chiếu ngoài chỉ có tri.fun.rich, fun.rich,
+  urantia.fun.rich và cấu hình Supabase khóa theo origin cũ lumiel999 nên
+  Preview null.
+- Responsive trình duyệt thật sáu mốc 1920, 1440, 1024, 768, 390, 360:
+  NOT VERIFIED - Chưa kiểm chứng. Network trình duyệt thật: NOT VERIFIED -
+  Chưa kiểm chứng. Chrome headless vẫn bị chặn chính sách miền WebGL.
+  Kiểm tra tĩnh và HTTP không thay nghiệm thu trình duyệt thật.
+
+### Rollback trên commit cuối
+
+Chưa merge nên rollback là đóng PR nháp 2 và xóa nhánh
+feature/tri-ui-2026-12-27, production tri.fun.rich không đổi. Sau GATE 3
+nếu Tri phê duyệt merge mới quay lui bằng deployment tri-fun-rich trước
+đó và commit revert. Không khôi phục lumiel999 hay lumiel.fun.rich.
+Kế hoạch backend từng lớp tại docs/tri-backend-ke-hoach-tung-lop-2026-12-27.md,
+chưa kích hoạt, chờ Tri duyệt riêng.

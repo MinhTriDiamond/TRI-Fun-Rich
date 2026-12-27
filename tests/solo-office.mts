@@ -132,3 +132,9 @@ console.log('TRI UI Design Final regression checks passed');
 
 assert.ok(triFinalCss.includes('white-space:nowrap')&&triFinalCss.includes('clamp(28px,2.55vw,42px)')&&triFinalCss.includes('width:min(680px,52vw)'),'desktop motto stays on one line at 1536 and 1920');
 assert.ok(triFinalCss.includes('min-height:clamp(560px,calc(100svh - 190px),720px)'),'hero full body first, six missions peek into first screen at 1920x985 when space allows');
+
+const sampleActions=read('public/assets/sample-actions.js');
+assert.ok(!connect.includes('<script>')&&connect.includes('/assets/sample-actions.js'),'connect sample form uses external script allowed by CSP');
+assert.ok(agentAdmin.includes('data-sample-action')&&agentAdmin.includes('data-sample-status')&&agentAdmin.includes('/assets/sample-actions.js'),'agent admin sample buttons have real sample handlers');
+assert.ok(sampleActions.includes('data-sample-form')&&sampleActions.includes('data-sample-action'),'sample actions wired for form and buttons');
+console.log('TRI whole-site audit regression checks passed');

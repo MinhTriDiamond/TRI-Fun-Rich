@@ -459,3 +459,11 @@ production hay backend.
 - CSS và script cache bust 20261228-sidebar1. Commit chứa mục này là
   SHA cuối cần Tri xác nhận GATE 1 phiên bản cuối và Angel GPT kiểm
   toán lại cổng bị ảnh hưởng. Chưa merge, production hay backend.
+
+## Tinh chỉnh mobile chat TRI - Tri 03:04 ngày 28/12/2026
+
+- Mobile 390 và 360: TRI toàn thân đưa lên vùng trên khung chat sát phải, rõ mặt, cánh, thân, chân và vạt; không còn khối ảnh lớn dưới chips.
+- Câu chào và giới thiệu bên trái TRI thu nhỏ, xuống dòng gọn, không che mặt TRI. Ô nhập và chips dưới vùng chào và TRI, placeholder rút gọn Hỏi hoặc giao việc cho TRI... hiện đủ, không tràn.
+- Desktop 1024, 1440, 1920 và tablet 768: TRI sát phải, chữ gọn vùng trên chat, ô nhập và chips đồng bộ.
+- Sidebar ẩn nội dung, click mở panel giữ nguyên. Không nhãn Sắp ra mắt, khóa kỹ thuật giữ nguyên.
+- Bằng chứng Chromium sáu mốc tại docs/evidence/mobile-chat-tri-2026-12-28/. Commit chứa mục này là SHA cuối cần Tri xác nhận GATE 1 phiên bản cuối và Angel GPT kiểm toán lại cổng bị ảnh hưởng. Chưa merge, production hay backend.

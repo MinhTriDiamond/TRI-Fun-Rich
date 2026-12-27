@@ -412,3 +412,10 @@ production hay backend.
   Commit chứa mục này cần kiểm toán lại A01, A03, A06, A07, A08 trên
   đúng SHA cuối. GATE 2 chưa PASS, GATE 3 chưa duyệt, merge,
   production và backend vẫn khóa.
+
+## Tinh chỉnh mobile chat TRI - Tri 03:04 ngày 28/12/2026
+
+- TRI toàn thân vùng trên sát phải ở mobile, lời chào nhỏ gọn bên trái, ô nhập và chips dưới cả hai, placeholder hiện đủ, không khối ảnh lớn dưới chips.
+- Responsive Chromium 390, 360, 768, 1024, 1440, 1920 không tràn ngang, panel sidebar mở và Escape đóng đúng, không yêu cầu ngoài origin trong kiểm chứng local.
+- Sidebar ẩn nội dung click mở giữ nguyên, không Sắp ra mắt, ô nhập, nút gửi và chips khóa kỹ thuật, guard và khóa backend giữ nguyên.
+- Bằng chứng tại docs/evidence/mobile-chat-tri-2026-12-28/. Commit chứa mục này cần kiểm toán lại cổng bị ảnh hưởng. Chưa merge, production hay backend.

@@ -243,3 +243,66 @@ body.tri-panel-open{overflow:hidden}
 @media(max-width:820px){.tri-chat-hero{height:calc(100svh - 60px);min-height:0}.tri-sidebar{padding-top:12px;padding-bottom:12px}.tri-sidebar button.tri-side-item{padding:9px 4px}}
 body.tri-page main{height:calc(100svh - 64px);min-height:0}
 @media(max-width:820px){body.tri-page main{height:calc(100svh - 60px)}}
+
+/* Mobile chat TRI upper-right refinement - Tri 03:04, 28/12/2026.
+   TRI full body lives in the upper chat area at the right edge; greeting is
+   compact at left; input and chips sit below both. No large art block
+   below chips. Desktop keeps TRI at right with compact upper chat copy. */
+.tri-chat-main{align-self:start;padding-top:clamp(44px,7svh,76px)}
+.tri-chat-main h1 em{font-size:clamp(29px,2.25vw,40px)}
+.tri-chat-main h1 span{font-size:clamp(18px,1.3vw,23px)}
+@media(max-width:1100px) and (min-width:821px){
+ .tri-chat-main{width:min(390px,40vw);padding-top:42px}
+ .tri-chat-main h1 em{font-size:30px}.tri-chat-main h1 span{font-size:18px}
+}
+@media(max-width:820px){
+ .tri-chat-hero{grid-template-columns:56px 1fr}
+ .tri-sidebar{padding:14px 6px}
+ .tri-chat-art{inset:0 0 auto auto;width:64%;height:min(46svh,390px);object-fit:cover;object-position:right center;transform:none;-webkit-mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.55) 12%,#000 26%);mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.55) 12%,#000 26%)}
+ .tri-chat-shade{background:linear-gradient(90deg,rgba(255,253,248,.72) 0%,rgba(255,250,238,.38) 34%,rgba(255,250,238,.04) 58%,rgba(255,250,238,0) 72%),linear-gradient(180deg,rgba(255,253,248,.08) 0%,rgba(255,250,238,0) 42%,rgba(255,248,232,.34) 78%,rgba(255,248,232,.72) 100%)}
+ .tri-chat-main{align-self:start;width:calc(100% - 20px);margin:0 10px;padding:20px 0 24px}
+ .tri-chat-main h1{width:49%;max-width:230px}
+ .tri-chat-main h1 em{font-size:clamp(20px,5.6vw,25px);line-height:1.18}
+ .tri-chat-main h1 span{max-width:210px;margin-top:7px;font-size:clamp(14.5px,4vw,17px);line-height:1.32}
+ .tri-chat-rule{width:42%;margin:12px 0 0}
+ .tri-chat-box{width:100%;margin-top:clamp(132px,21svh,190px);padding:6px 7px 6px 14px}
+ .tri-chat-box input{font-size:14.5px;padding:9px 0}
+ .tri-chat-send{width:43px;height:43px}
+ .tri-chat-chips{gap:7px;margin-top:11px}
+ .tri-chat-chips button{padding:8px 11px;font-size:13px}
+}
+@media(max-width:820px) and (min-width:600px){
+ .tri-chat-art{width:52%;height:min(52svh,470px)}
+ .tri-chat-main{width:calc(100% - 36px);margin:0 18px;padding-top:30px}
+ .tri-chat-main h1{width:52%;max-width:340px}
+ .tri-chat-main h1 em{font-size:32px}.tri-chat-main h1 span{max-width:320px;font-size:19px}
+ .tri-chat-box{width:min(620px,88%);margin-top:clamp(170px,25svh,240px)}
+ .tri-chat-chips{width:min(620px,88%)}
+}
+@media(max-width:400px){
+ .tri-chat-main h1{width:48%}
+ .tri-chat-main h1 em{font-size:20px}
+ .tri-chat-main h1 span{font-size:14.5px}
+ .tri-chat-chips button{padding:7px 10px;font-size:12.5px}
+}
+
+@media(max-width:820px){
+ .tri-chat-hero::before{background-position:18% 18%}
+ .tri-chat-main h1{width:43%;max-width:150px}
+ .tri-chat-main h1 em{font-size:19px}
+ .tri-chat-main h1 span{font-size:13.5px;max-width:140px}
+ .tri-chat-box input{font-size:14px;letter-spacing:normal}
+}
+@media(max-width:820px) and (min-width:600px){
+ .tri-chat-main h1{width:48%;max-width:330px}
+ .tri-chat-main h1 em{font-size:31px}.tri-chat-main h1 span{font-size:18px;max-width:310px}
+ .tri-chat-box{margin-top:clamp(250px,29svh,300px)}
+}
+@media(max-width:599px){
+ .tri-chat-art{width:62%}
+ .tri-chat-main h1{width:40%;max-width:128px}
+ .tri-chat-main h1 em{font-size:18.5px}
+ .tri-chat-main h1 span{font-size:13px;max-width:126px}
+ .tri-chat-box{margin-top:clamp(150px,23svh,205px)}
+}
+@media(max-width:400px){.tri-chat-main h1{width:38%;max-width:118px}.tri-chat-main h1 span{max-width:116px}}

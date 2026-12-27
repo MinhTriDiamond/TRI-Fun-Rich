@@ -18,8 +18,8 @@ body.tri-page .topbar nav .private-link{color:#9a6411!important;border:1px solid
    shoes stay whole; its left scene edge dissolves into the backdrop by mask,
    so there is no white block and no vertical image seam. */
 .tri-final .hero-final{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;min-height:clamp(560px,calc(100svh - 190px),720px);padding:48px max(5vw,(100vw - 1320px)/2);background:linear-gradient(180deg,#8ec9f2 0%,#dcefff 48%,#f7ead0 100%);border-bottom:1px solid #eddfc4;text-align:left}
-.tri-final .hero-final::before{content:"";position:absolute;z-index:0;inset:-18px;background:url("/assets/tri-hero-final.webp") 0% 44%/175% auto no-repeat;filter:blur(6px) saturate(1.08) brightness(1.03);opacity:1}
-.tri-final .hero-final-art{position:absolute;z-index:1;inset:0;width:100%;height:100%;object-fit:contain;object-position:right center;-webkit-mask-image:linear-gradient(90deg,transparent 0%,transparent 32%,rgba(0,0,0,.35) 42%,#000 52%);mask-image:linear-gradient(90deg,transparent 0%,transparent 32%,rgba(0,0,0,.35) 42%,#000 52%)}
+.tri-final .hero-final::before{content:"";position:absolute;z-index:0;inset:0;width:auto;height:auto;transform:none;background:url("/assets/tri-hero-final.webp") center 44%/cover no-repeat;filter:blur(6px) saturate(1.08) brightness(1.03);opacity:1}
+.tri-final .hero-final-art{position:absolute;z-index:1;inset:0;width:100%;height:100%;object-fit:contain;object-position:right center;-webkit-mask-image:linear-gradient(90deg,transparent 0%,transparent 36%,rgba(0,0,0,.35) 46%,#000 58%);mask-image:linear-gradient(90deg,transparent 0%,transparent 36%,rgba(0,0,0,.35) 46%,#000 58%)}
 .tri-final .hero-final-shade{position:absolute;z-index:2;inset:0;background:linear-gradient(90deg,rgba(255,253,248,.48) 0%,rgba(255,250,238,.28) 27%,rgba(255,250,238,.08) 47%,rgba(255,250,238,0) 62%)}
 .tri-final .hero-final-copy{position:relative;z-index:3;width:min(680px,52vw)}
 .tri-final .hero-final .eyebrow,.tri-final .mission-strip .eyebrow{display:flex;align-items:center;gap:14px;color:#9a6411;font-size:14px;font-weight:800;letter-spacing:.24em;text-transform:uppercase}

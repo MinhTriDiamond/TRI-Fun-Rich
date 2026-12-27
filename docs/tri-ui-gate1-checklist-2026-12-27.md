@@ -409,3 +409,25 @@ cho phòng đồng bộ Sắp ra mắt. Hero và mỹ thuật đã duyệt khôn
 Commit chứa mục này là SHA cuối, chờ Tri xác nhận GATE 1 phiên bản
 cuối và Angel GPT kiểm toán lại GATE 2 trên đúng SHA. Chưa merge,
 production hay backend.
+
+## Tinh chỉnh chat TRI theo ảnh Tri 01:45 ngày 28/12/2026
+
+- Dịch lớp TRI toàn thân sát mép phải hơn bằng `translateX` có giới
+  hạn 36px đến 84px, giữ trọn mặt, cánh, tay, chân, giày và vạt,
+  không cắt nhân vật. Nền cảnh phủ toàn khung và căn 62% để hòa lớp.
+- Thu gọn vùng chữ desktop tối đa 720px và 40vw, laptop 560px và
+  40vw, tablet 420px và 41vw. Lời chào 30px đến 44px, câu hỏi 19px
+  đến 26px, giãn dòng và khoảng cách giảm, lời chào gọn hai dòng,
+  câu hỏi, ô nhập và chips kết thúc trước vùng cánh và thân TRI.
+- Ô nhập và chips cùng chiều rộng vùng chữ, cỡ chữ, đệm và khoảng
+  cách giảm. Mobile, tablet dọc đặt chữ phía trên, chips kết thúc
+  trước lớp ảnh TRI neo phải phía dưới, không che mặt hay thân.
+- Sidebar, slogan, Sáu Sứ Mệnh Hành Động, Văn phòng TRI giữ nguyên.
+  Không nhãn Sắp ra mắt. Khóa kỹ thuật giữ nguyên: trường, nút gửi và
+  chips disabled, preview guard mọi hostname, config null, CSP
+  connect-src same-origin, Agent Run và MCP khóa cứng.
+- CSS cache bust `20261228-chat2` trên năm trang. Responsive kiểm
+  chứng Chromium headless 1920, 1536, 1440, 1280, 1024, 768, 390,
+  360, không tràn ngang. Commit chứa mục này là SHA cuối cần Tri xác
+  nhận GATE 1 phiên bản cuối và Angel GPT kiểm toán lại cổng bị ảnh
+  hưởng. Chưa merge, production hay backend.

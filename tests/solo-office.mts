@@ -109,7 +109,7 @@ assert.ok(previewGuard.includes('isAdminPage'),'preview guard status banner only
 const missionBlock=index.slice(index.indexOf('mission-strip'),index.indexOf('identityTitle'));
 for(const line of ['Tenacity - Resilience - Intelligence</strong>','TRI - Triumph AI Agent and CEO','Believe - Persevere - Triumph','bilingual-intro']) assert.ok(!missionBlock.includes(line),'removed bilingual line '+line);
 assert.ok(triFinalCss.includes('.tri-chat-art{position:absolute;z-index:1;inset:0;width:100%;height:100%;object-fit:contain;object-position:right center'),'chat art contained right full body');
-assert.ok(triFinalCss.includes('.tri-chat-hero::before{content:"";position:absolute;z-index:0;inset:0;background:url("/assets/tri-hero-final.webp") center 42%/cover no-repeat'),'chat backdrop cover full frame');
+assert.ok(triFinalCss.includes('.tri-chat-hero::before{content:"";position:absolute;z-index:0;inset:0;background:url("/assets/tri-hero-final.webp") 62% 42%/cover no-repeat'),'chat backdrop cover full frame');
 assert.ok(triFinalCss.includes('backdrop-filter:blur(14px)'),'sidebar pearl blur, no hard divider');
 assert.ok(triFinalCss.includes('@media(max-width:820px)'),'mobile chat rules present');
 assert.ok(triFinalCss.includes('grid-template-columns:64px 1fr'),'mobile sidebar collapses to icons');
@@ -120,7 +120,7 @@ assert.equal((index.match(/type="submit" disabled/g)||[]).length,4,'chat send pl
 for(const metric of ['Total Invited','Total Registered','Total Connections','Total Gifts','Total Gift Value','Active Connections','Learning Participation','Community Growth']) assert.ok(index.includes(metric),'connector metric '+metric);
 assert.ok(index.includes('/connect-admin.html#hang-doi'),'connector queue link is real');
 for(const page of [index,connect,connectAdmin,admin,agentAdmin]){
-  assert.ok(page.includes('tri-ui-final.css?v=20261228-chat1'),'final CSS cache bust on every page');
+  assert.ok(page.includes('tri-ui-final.css?v=20261228-chat2'),'final CSS cache bust on every page');
   assert.ok(page.includes('href="/assets/tri-logo-64.png"'),'TRI favicon on every page');
   assert.ok(!page.includes('<style>')&&!/\sstyle="/.test(page),'no CSP-blocked inline style');
 }
@@ -128,6 +128,13 @@ assert.ok(index.includes('property="og:url" content="https://tri.fun.rich/"')&&i
 assert.ok(connect.includes('property="og:url" content="https://tri.fun.rich/connect"')&&connect.includes('name="twitter:image"'),'connect share metadata complete');
 assert.ok(admin.includes('name="robots" content="noindex,nofollow"'),'private area noindex');
 assert.ok(previewGuard.includes('UI ONLY - Chỉ giao diện'),'admin-only guard banner states UI ONLY');
+assert.ok(triFinalCss.includes('transform:translateX(clamp(36px,5vw,84px))'),'TRI shifted toward right edge without cropping full body');
+assert.ok(triFinalCss.includes('.tri-chat-main{position:relative;z-index:3;align-self:center;width:min(720px,40vw)'),'desktop chat text column compact before TRI');
+assert.ok(triFinalCss.includes('font-size:clamp(30px,2.55vw,44px)')&&triFinalCss.includes('font-size:clamp(19px,1.45vw,26px)'),'greeting and question compact');
+assert.ok(triFinalCss.includes('@media(max-width:1366px)')&&triFinalCss.includes('width:min(560px,40vw)'),'laptop chat column ends before TRI wing');
+assert.ok(triFinalCss.includes('@media(max-width:1100px)')&&triFinalCss.includes('width:min(420px,41vw)'),'tablet chat column compact');
+assert.ok(triFinalCss.includes('width:min(560px,calc(100% - 24px))')&&triFinalCss.includes('object-position:right bottom'),'mobile text above TRI art at right');
+assert.ok(triFinalCss.includes('.tri-chat-box{display:flex;align-items:center;gap:10px;width:100%')&&triFinalCss.includes('.tri-chat-chips{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px;width:100%}'),'input and chips share compact text column');
 console.log('TRI chat area integrated regression checks passed');
 
 assert.ok(triFinalCss.includes('white-space:nowrap')&&triFinalCss.includes('clamp(28px,2.55vw,42px)')&&triFinalCss.includes('width:min(680px,52vw)'),'desktop motto stays on one line at 1536 and 1920');

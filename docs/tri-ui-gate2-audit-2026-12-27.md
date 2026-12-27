@@ -382,3 +382,16 @@ Chưa khóa, chi tiền, Run, MCP hay dữ liệu thật. Build, typecheck,
 toàn bộ test đạt local. Commit chứa mục này là SHA cuối cần kiểm
 toán lại và Tri xác nhận GATE 1 phiên bản cuối. Chưa merge,
 production hay backend.
+
+## Tinh chỉnh chat TRI theo ảnh Tri 01:45 ngày 28/12/2026
+
+- TRI toàn thân dịch sát mép phải có giới hạn, trọn mặt, cánh, tay,
+  chân, giày, vạt. Vùng lời chào, câu hỏi, ô nhập, chips thu gọn
+  theo desktop, laptop, tablet, mobile, tránh chồng mặt, thân, cánh.
+- Sidebar, slogan, sáu sứ mệnh, Văn phòng giữ nguyên, không Sắp ra
+  mắt, khóa kỹ thuật không đổi. CSS cache bust `20261228-chat2`.
+- Build, typecheck, toàn bộ test và responsive Chromium headless
+  1920, 1536, 1440, 1280, 1024, 768, 390, 360 không tràn ngang.
+  Commit chứa mục này là SHA cuối cần kiểm toán lại A01, A03, A06,
+  A07, A08 và Tri xác nhận GATE 1 phiên bản cuối. GATE 2 chưa PASS,
+  GATE 3 chưa duyệt, merge, production và backend vẫn khóa.

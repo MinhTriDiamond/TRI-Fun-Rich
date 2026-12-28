@@ -5,6 +5,7 @@
 
 export interface ProviderUsage {
   inputTokens: number;
+  cachedInputTokens?: number;
   outputTokens: number;
   billableTokens: number;
   providerRequestId: string;
@@ -79,6 +80,10 @@ export function validUsage(usage: ProviderUsage | undefined): usage is ProviderU
   if (!usage) return false;
   const ints = [usage.inputTokens, usage.outputTokens, usage.billableTokens];
   if (!ints.every((n) => Number.isInteger(n) && n >= 0)) return false;
+  if (usage.cachedInputTokens !== undefined &&
+      (!Number.isInteger(usage.cachedInputTokens) ||
+       usage.cachedInputTokens < 0 ||
+       usage.cachedInputTokens > usage.inputTokens)) return false;
   if (usage.billableTokens < usage.inputTokens + usage.outputTokens) return false;
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(usage.providerRequestId)) return false;
   if (!/^[a-z][a-z0-9_-]{0,63}$/.test(usage.finishReason)) return false;

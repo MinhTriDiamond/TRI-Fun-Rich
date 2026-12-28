@@ -710,6 +710,7 @@ export class IntegratedTriGateway {
         self.usages.set(requestId, usage);
         const actualUsd = maxCallCostUsd(
           route.priceModel, usage.inputTokens, usage.outputTokens,
+          usage.cachedInputTokens ?? 0,
         );
         if (!Number.isFinite(actualUsd) || actualUsd < 0) {
           await authority.markUncertain(requestId).catch(() => undefined);

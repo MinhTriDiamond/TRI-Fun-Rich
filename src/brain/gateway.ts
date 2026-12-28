@@ -522,20 +522,31 @@ export class CostGovernor {
   }
 }
 
-export const MODEL_PRICES_USD_PER_MTOK: Record<string, { input: number; output: number }> = {
-  "muse-ember-1.1": { input: 0.07, output: 0.35 },
-  "muse-spark-1.3": { input: 1.25, output: 4.25 },
-  "muse-wonder-1.0": { input: 4.0, output: 20.0 },
+export const MODEL_PRICES_USD_PER_MTOK: Record<string, { input: number; cachedInput?: number; output: number }> = {
+  "muse-ember-1.1": { input: 0.07, cachedInput: 0.002, output: 0.35 },
+  "muse-spark-1.3": { input: 1.25, cachedInput: 0.15, output: 4.25 },
+  "muse-wonder-1.0": { input: 4.0, cachedInput: 0.20, output: 20.0 },
   mock: { input: 0, output: 0 },
 };
 
-export function estimateCostUsd(model: string, inputTokens: number, maxOutputTokens: number): number {
+export function estimateCostUsd(
+  model: string,
+  inputTokens: number,
+  maxOutputTokens: number,
+  cachedInputTokens = 0,
+): number {
   const p = MODEL_PRICES_USD_PER_MTOK[model];
   if (!p) return Number.POSITIVE_INFINITY;
-  if (!validAmount(inputTokens) || !validAmount(maxOutputTokens)) {
+  if (!validAmount(inputTokens) || !validAmount(maxOutputTokens) ||
+      !validAmount(cachedInputTokens) || cachedInputTokens > inputTokens) {
     return Number.POSITIVE_INFINITY;
   }
-  return (inputTokens * p.input + maxOutputTokens * p.output) / 1_000_000;
+  const uncachedInputTokens = inputTokens - cachedInputTokens;
+  return (
+    uncachedInputTokens * p.input +
+    cachedInputTokens * (p.cachedInput ?? p.input) +
+    maxOutputTokens * p.output
+  ) / 1_000_000;
 }
 
 // ---------- Audit Log (BRAIN-FIND-004) ----------

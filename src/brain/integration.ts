@@ -3,7 +3,7 @@
 // Idempotency -> Model Router -> Durable Cost Governor reserve ->
 // Emergency Stop recheck -> Provider Adapter (System Instructions v4
 // server-side) -> SSE -> Usage Settlement -> Durable Audit + external
-// checkpoint. Mock/fake provider, model budget 0 USD, Preview only.
+// checkpoint. Mock/Simulation provider, model budget 0 USD, Preview only.
 // No real key, paid resource, real data, or production chat.
 
 import {
@@ -42,7 +42,7 @@ import {
   type CapabilityFacts,
 } from "./admin-control";
 
-export const INTEGRATION_LAYER = "layer-2a-integration-fake-provider";
+export const INTEGRATION_LAYER = "layer-2a-integration-simulation-provider";
 
 export interface IntegratedRoute {
   provider: string;
@@ -381,7 +381,7 @@ export class IntegratedTriGateway {
         providerAdapter.model !== route.model) {
       return failAfterClaim(503, "provider-route-mismatch");
     }
-    if (route.provider !== "fake") {
+    if (route.provider !== "simulation") {
       // Durable State is the spending authority. Environment budget
       // values are only deployment declarations; a real route needs
       // approval bound to the exact Durable caps, budget version and

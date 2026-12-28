@@ -1,6 +1,6 @@
 # TRI Brain Layer 2A Integration - Bằng chứng 28/12/2026
 
-Tri đồng ý phương án lai linh hoạt lúc 11:04 ngày 28/12/2026, yêu cầu giao diện chuyển đổi linh hoạt nút gạt on/off thuận tiện admin. Vòng này dùng fake provider, ngân sách mô hình 0 USD, Preview cách ly, production tri.fun.rich giữ UI ONLY. Không khóa API thật, không chi tiền, không tài nguyên trả phí, không dữ liệu thật, không merge production, Agent Run, MCP, Connector, gửi tin, quà hay tài chính vẫn khóa.
+Tri đồng ý phương án lai linh hoạt lúc 11:04 ngày 28/12/2026, yêu cầu giao diện chuyển đổi linh hoạt nút gạt on/off thuận tiện admin. Vòng này dùng simulation provider, ngân sách mô hình 0 USD, Preview cách ly, production tri.fun.rich giữ UI ONLY. Không khóa API thật, không chi tiền, không tài nguyên trả phí, không dữ liệu thật, không merge production, Agent Run, MCP, Connector, gửi tin, quà hay tài chính vẫn khóa.
 
 ## Đường thực thi thống nhất
 
@@ -17,7 +17,7 @@ Một đường duy nhất `POST /api/chat`:
 9. Usage Settlement: input, output, billable token, provider request ID, finish reason, settlement. Thiếu hoặc sai usage thì PENDING_RECONCILIATION, không mặc định 0.
 10. Durable Audit: SHA-256 hash chain, metadata allowlist, checkpoint ký HMAC lưu kho riêng ngoài dữ liệu audit, phát hiện cắt cuối chuỗi.
 
-Test end-to-end qua chính handler `POST /api/chat` bằng fake provider xác nhận đúng thứ tự auth, policy, idempotency, router, reserve, emergency-recheck, provider, settlement, audit.
+Test end-to-end qua chính handler `POST /api/chat` bằng simulation provider xác nhận đúng thứ tự auth, policy, idempotency, router, reserve, emergency-recheck, provider, settlement, audit.
 
 ## Provider Adapter và giới hạn token
 
@@ -30,11 +30,11 @@ Test end-to-end qua chính handler `POST /api/chat` bằng fake provider xác nh
 ## Admin Control Panel lai linh hoạt
 
 - Panel riêng tư chỉ hiện trên Preview, song ngữ, responsive, trong Khu vực riêng tư.
-- Nút gạt từng provider Muse, Gemini, OpenAI và fake; từng model Ember, Spark, Wonder, Gemini specialist, OpenAI specialist, fake và model tương lai thêm vào registry.
+- Nút gạt từng provider Muse, Gemini, OpenAI và simulation; từng model Ember, Spark, Wonder, Gemini specialist, OpenAI specialist, simulation và model tương lai thêm vào registry.
 - Vai trò chính, dự phòng, chuyên biệt, tắt; dự phòng tự động mặc định tắt, chỉ chạy khi admin bật, lỗi trước delta đầu tiên, tối đa một lần, không fallback khi auth, policy hay ngân sách từ chối.
 - Emergency Stop, ngân sách ngày và tháng, phiên bản cấu hình và ngân sách hiển thị rõ.
 - Trạng thái khóa, chưa cấu hình, chưa phê duyệt hiển thị và nút bị vô hiệu hóa.
-- Mặc định an toàn: chỉ fake bật, mọi provider và model thật tắt.
+- Mặc định an toàn: chỉ simulation bật, mọi provider và model thật tắt.
 - Nút gạt không tự cấp khóa, ngân sách hay quyền gọi thật. Bật thật cần đồng thời cấu hình phía máy chủ, phê duyệt nhà cung cấp, ngân sách, System Instructions, xác thực admin, phiên bản tăng dần, approval ID, audit và rollback.
 - Rollback tạo phiên bản mới từ cấu hình trước, không sửa lịch sử.
 
@@ -57,3 +57,6 @@ Test end-to-end qua chính handler `POST /api/chat` bằng fake provider xác nh
 - Chưa xác minh quyền tài khoản, model ID thật, endpoint thật, giá hiện hành và điều khoản dữ liệu tại thời điểm cấp khóa.
 - System Instructions v4 vẫn chờ Tri phê duyệt riêng cho chat thật.
 - Layer 2B cần kiểm toán Integration đạt, rồi Tri phê duyệt riêng một nhà cung cấp, một mô hình, khóa qua trang bảo mật, ngân sách và phạm vi thử nghiệm.
+
+
+Cập nhật thuật ngữ 11:53 ngày 28/12/2026 theo chỉ đạo Tri: provider và model kiểm thử hiển thị Simulation - Mô phỏng, trạng thái kiểm thử hiển thị Test - Kiểm thử. Định danh kỹ thuật chính là simulation; định danh cũ chỉ còn là alias tương thích ở tầng cấu hình lưu trữ, biến môi trường, audit và import, được chuẩn hóa thành simulation và không hiển thị trên UI, chat response hay hồ sơ hiện hành.

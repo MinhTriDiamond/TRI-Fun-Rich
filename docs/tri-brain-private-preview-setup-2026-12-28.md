@@ -29,13 +29,13 @@ Tri phê duyệt lúc 11:15 ngày 28/12/2026: kiểm tra chi phí trước, ngâ
 
 ## Hạ tầng và nghiệm thu
 
-Cập nhật sau khi tạo tài nguyên 0 USD, bind Pages Preview, cấu hình Access và AI Gateway, rồi kiểm thử Fake Provider trên Private Preview thật. Rollback là gỡ binding và env Preview, tắt Access app nếu cần, giữ production UI ONLY; không xóa lịch sử audit hay namespace khi chưa có phê duyệt riêng.
+Cập nhật sau khi tạo tài nguyên 0 USD, bind Pages Preview, cấu hình Access và AI Gateway, rồi kiểm thử Simulation Provider trên Private Preview thật. Rollback là gỡ binding và env Preview, tắt Access app nếu cần, giữ production UI ONLY; không xóa lịch sử audit hay namespace khi chưa có phê duyệt riêng.
 
 ## Kết quả hạ tầng 0 USD đã tạo
 
 - Commit mã đầu vòng: ec4d600f6d6422e3ca06483cd840d4562af13ab5. Cloudflare Preview deployment ae97a2cf success đúng commit, trước khi bind Durable Objects.
 - Worker tri-brain-state-preview đã deploy thành công, không route công khai, hai SQLite Durable Object namespaces: TriBrainStateDurableObject 4c2b22a2289e4701921c4811fd21abb0 và TriBrainCheckpointDurableObject fdba8f2f301c4553bdad321811df0a16.
-- Pages Preview deployment_configs đã bind TRI_BRAIN_STATE và TRI_BRAIN_CHECKPOINT, đặt environment preview, deployment tri-fun-rich-preview, provider fake, ngân sách ngày/tháng 0, team domain fun-ecosystem.cloudflareaccess.com, allowlist chỉ email Tri, internal token và checkpoint secret dạng secret_text. Production deployment_configs vẫn không env var và không Durable Object binding.
+- Pages Preview deployment_configs đã bind TRI_BRAIN_STATE và TRI_BRAIN_CHECKPOINT, đặt environment preview, deployment tri-fun-rich-preview, provider simulation, ngân sách ngày/tháng 0, team domain fun-ecosystem.cloudflareaccess.com, allowlist chỉ email Tri, internal token và checkpoint secret dạng secret_text. Production deployment_configs vẫn không env var và không Durable Object binding.
 - Secret hạ tầng được tạo ngẫu nhiên và chỉ gửi qua Cloudflare API dạng secret_text, không ghi vào git, tài liệu hay báo cáo.
 
 ## Điểm chặn quyền token hiện tại
@@ -43,9 +43,9 @@ Cập nhật sau khi tạo tài nguyên 0 USD, bind Pages Preview, cấu hình A
 - Tạo Cloudflare Access One-time PIN identity provider bị 403 auth.forbidden. Token hiện tại thiếu Access Identity Providers Write và Access Apps and Policies Write, nên chưa tạo được Access application chỉ Tri, chưa có audience để đặt TRI_ACCESS_AUDIENCE.
 - Tạo AI Gateway tri-brain-private-preview bị 403 Authentication error. Token hiện tại thiếu AI Gateway Write, nên chưa tạo gateway authentication, cache tắt, collect_logs tắt, retry 1, byok_only và Unified Billing tắt.
 - Đọc subscriptions bị 403 vì thiếu Billing Read. Không suy đoán plan trả phí và không tạo tài nguyên có thể tính tiền ngoài hạn mức Free đã kiểm chứng.
-- Vì thiếu Access audience, endpoint chat Preview tiếp tục fail closed 503 integrated-gateway-not-configured. Đây là trạng thái an toàn, chưa phải Fake Provider Private Preview acceptance hoàn chỉnh.
+- Vì thiếu Access audience, endpoint chat Preview tiếp tục fail closed 503 integrated-gateway-not-configured. Đây là trạng thái an toàn, chưa phải Simulation Provider Private Preview acceptance hoàn chỉnh.
 - Cần Tri cấp lại credential Cloudflare qua trang bảo mật với quyền tối thiểu Access Apps and Policies Write, Access Identity Providers Write, AI Gateway Write và Billing Read, hoặc tự bật Enable access policy cho Pages project tri-fun-rich và tạo AI Gateway trong dashboard. Không gửi token qua chat.
-- Sau khi có Access app và audience: đặt TRI_ACCESS_AUDIENCE vào Pages Preview, redeploy Preview, Tri đăng nhập One-time PIN, kiểm thử Fake Provider, Admin Control, Emergency Stop, checkpoint và rollback trên hạ tầng thật.
+- Sau khi có Access app và audience: đặt TRI_ACCESS_AUDIENCE vào Pages Preview, redeploy Preview, Tri đăng nhập One-time PIN, kiểm thử Simulation Provider, Admin Control, Emergency Stop, checkpoint và rollback trên hạ tầng thật.
 
 ## Rollback
 
@@ -55,7 +55,7 @@ Cập nhật sau khi tạo tài nguyên 0 USD, bind Pages Preview, cấu hình A
 
 ## Bốn điều kiện Private Preview Acceptance sau kiểm toán ff96be4
 
-Angel GPT kết luận Private Preview Setup PASS WITH CONDITIONS, Private Preview Acceptance HOLD vì Access, AI Gateway và Fake Provider acceptance trên hạ tầng thật chưa hoàn tất. Bốn điều kiện kỹ thuật cuối đã khắc phục trong mã và kiểm thử, vẫn Mock/fake, ngân sách mô hình 0 USD, không sửa tài nguyên Angel AI, không khóa mô hình, không chi tiền, không merge, production UI ONLY:
+Angel GPT kết luận Private Preview Setup PASS WITH CONDITIONS, Private Preview Acceptance HOLD vì Access, AI Gateway và Simulation Provider acceptance trên hạ tầng thật chưa hoàn tất. Bốn điều kiện kỹ thuật cuối đã khắc phục trong mã và kiểm thử, vẫn Mock/simulation, ngân sách mô hình 0 USD, không sửa tài nguyên Angel AI, không khóa mô hình, không chi tiền, không merge, production UI ONLY:
 
 1. Approval configSha256: canonical config gồm target version, fallback, providers và models đã sắp xếp, gồm enabled, role, priceModel, configured và approved; loại approvalId, updatedBy, updatedAtUtc biến động. Admin API tính SHA phía máy chủ từ đúng config ứng viên hoặc rollback target, không tin checksum client gửi. Durable State yêu cầu configSha256 cho admin-control và admin-rollback, đối chiếu khi tiêu thụ; approval của cấu hình này không áp dụng được cấu hình khác cùng version và không bị tiêu thụ khi checksum sai.
 2. Checkpoint chống ghi lùi: checkpoint Durable Object serialize compare-and-put, từ chối seq thấp hơn, từ chối cùng seq khác lastHash, instructionsVersion hoặc signature, retry giống hệt là idempotent, hai writer đồng thời chỉ một checkpoint mới nhất thắng. Recovery xác minh checkpoint ký là prefix đúng của audit chain rồi mới tiến checkpoint; checkpoint thiếu khi audit không rỗng, checkpoint vượt audit hoặc sai hash/chữ ký đều fail closed chờ operator recovery. Ghi checkpoint sau audit có readback và một retry có giới hạn khi lỗi thoáng qua hoặc mất response.
@@ -64,14 +64,17 @@ Angel GPT kết luận Private Preview Setup PASS WITH CONDITIONS, Private Previ
 
 Kiểm thử bổ sung trong brain-integration.mts và brain-private-preview.mts: config khác bị approval cũ từ chối, rollback approval gắn checksum đích, checkpoint regression/conflict/idempotent/concurrent, lagging prefix recovery, missing checkpoint fail closed, transient checkpoint put recovery, Durable budget mismatch, STOP khi không checkpoint, RESUME không tiêu thụ approval khi recovery lỗi, RESUME ghi checkpoint lỗi thì re-stop.
 
-Giới hạn còn lại không đổi: Cloudflare Access riêng TRI, audience, AI Gateway riêng TRI, Billing Read và Fake Provider acceptance sau đăng nhập thật vẫn chờ Tri cấp quyền tối thiểu qua trang bảo mật hoặc cấu hình dashboard. Không tái sử dụng Access application Angel AI Control Center Preview, AI Gateway angel-ai, secret hay ngân sách Angel AI cho TRI.
+Giới hạn còn lại không đổi: Cloudflare Access riêng TRI, audience, AI Gateway riêng TRI, Billing Read và Simulation Provider acceptance sau đăng nhập thật vẫn chờ Tri cấp quyền tối thiểu qua trang bảo mật hoặc cấu hình dashboard. Không tái sử dụng Access application Angel AI Control Center Preview, AI Gateway angel-ai, secret hay ngân sách Angel AI cho TRI.
 
 ## Cập nhật Private Preview Infrastructure PASS và điều kiện trước Layer 2B
 
-Sau kiểm toán SHA 0707a1a, Angel GPT xác nhận Private Preview Infrastructure PASS trong phạm vi cấu hình đã kiểm tra: Access TRI Brain Private Preview Owner Only, audience khớp Pages Preview, Durable State và Checkpoint riêng, AI Gateway tri-brain-private-preview authentication ON, BYOK Only ON, cache TTL 0, collect logs OFF, multiprovider OFF, retry tối đa 1, rate limit 1 request mỗi 60 giây, Fake Provider, ngân sách ngày và tháng 0 USD, production không env hoặc binding bộ não. Phần điểm chặn token ở trên là lịch sử trước khi Tri kết nối trực tiếp Cloudflare qua đăng nhập, không còn là trạng thái hiện hành. Billing Read vẫn chưa xác minh hóa đơn trực tiếp; không nâng gói, mua credit hoặc bật Unified Billing.
+Sau kiểm toán SHA 0707a1a, Angel GPT xác nhận Private Preview Infrastructure PASS trong phạm vi cấu hình đã kiểm tra: Access TRI Brain Private Preview Owner Only, audience khớp Pages Preview, Durable State và Checkpoint riêng, AI Gateway tri-brain-private-preview authentication ON, BYOK Only ON, cache TTL 0, collect logs OFF, multiprovider OFF, retry tối đa 1, rate limit 1 request mỗi 60 giây, Simulation Provider, ngân sách ngày và tháng 0 USD, production không env hoặc binding bộ não. Phần điểm chặn token ở trên là lịch sử trước khi Tri kết nối trực tiếp Cloudflare qua đăng nhập, không còn là trạng thái hiện hành. Billing Read vẫn chưa xác minh hóa đơn trực tiếp; không nâng gói, mua credit hoặc bật Unified Billing.
 
 Điều kiện RESUMING đã hoàn thiện trong mã và kiểm thử: trạng thái Emergency bền vững gồm RUNNING, STOPPED và RESUMING. RESUME tiêu thụ approval một lần và chuyển STOPPED sang RESUMING trong cùng mutation Durable; stopped vẫn true suốt RESUMING nên reserve, execution claim và mọi provider recheck đều bị khóa trong lúc audit append và checkpoint write. Chỉ sau audit và checkpoint thành công mới chuyển RESUMING sang RUNNING. Lỗi audit hoặc checkpoint chuyển RESUMING về STOPPED. Lệnh trực tiếp setEmergencyStop(false) không thể mở STOPPED hoặc RESUMING. Kiểm thử quan sát ngay trong checkpoint put: state RESUMING, stopped true, claimExecution false, reserve null.
 
 Cách ly URL deployment cố định đã kiểm tra và khắc phục ngày 28/12/2026: trước cập nhật, branch Preview trả 302 Cloudflare Access nhưng các deployment cố định 8a96450c, d71381a9 và f8995868 trả giao diện 200, chat bị chặn 503 fail closed. Access application TRI đã bổ sung self-hosted domain *.tri-fun-rich.pages.dev bên cạnh hostname branch, giữ nguyên policy chỉ email Tri và audience. Sau cập nhật, branch và cả ba deployment cố định đều GET 302 và POST /api/chat 302 sang Cloudflare Access. Apex tri-fun-rich.pages.dev và production tri.fun.rich vẫn GET 200, POST /api/chat 405 UI ONLY. Tài nguyên Angel AI không sửa hoặc tái sử dụng.
 
-Giới hạn còn lại: Tri đăng nhập One-time PIN và nghiệm thu Fake Provider, Admin Control, Emergency Stop, audit, checkpoint, settlement trên Private Preview; Billing Read để xác minh hóa đơn; Layer 2B vẫn cần phê duyệt riêng System Instructions, nhà cung cấp, model ID, khóa qua trang bảo mật, ngân sách và phạm vi. Không khóa mô hình, chi AI, dữ liệu thật, merge production, Agent Run, MCP, Connector, gửi tin, quà hay tài chính.
+Giới hạn còn lại: Tri đăng nhập One-time PIN và nghiệm thu Simulation Provider, Admin Control, Emergency Stop, audit, checkpoint, settlement trên Private Preview; Billing Read để xác minh hóa đơn; Layer 2B vẫn cần phê duyệt riêng System Instructions, nhà cung cấp, model ID, khóa qua trang bảo mật, ngân sách và phạm vi. Không khóa mô hình, chi AI, dữ liệu thật, merge production, Agent Run, MCP, Connector, gửi tin, quà hay tài chính.
+
+
+Cập nhật thuật ngữ 11:53 ngày 28/12/2026 theo chỉ đạo Tri: provider và model kiểm thử hiển thị Simulation - Mô phỏng, trạng thái kiểm thử hiển thị Test - Kiểm thử. Định danh kỹ thuật chính là simulation; định danh cũ chỉ còn là alias tương thích ở tầng cấu hình lưu trữ, biến môi trường, audit và import, được chuẩn hóa thành simulation và không hiển thị trên UI, chat response hay hồ sơ hiện hành.

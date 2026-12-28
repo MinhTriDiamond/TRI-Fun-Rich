@@ -32,7 +32,7 @@ import {
 } from "../src/brain/gateway.ts";
 import { handleChat, createIntegratedChatHandler } from "../functions/api/chat.ts";
 import { TriBrainDurableStateCore } from "../src/brain/layer2a.ts";
-import { createFakeProvider } from "../src/brain/provider.ts";
+import { createSimulationProvider } from "../src/brain/provider.ts";
 import { handleAgentRun } from "../functions/api/agent/run.ts";
 import { handleMcpHttp } from "../functions/api/mcp.ts";
 
@@ -442,10 +442,10 @@ assert.equal(authorizeResourceAccess({ userId: "test-a", role: "tri-tester", syn
       authority,
       handler: createIntegratedChatHandler({
         authority,
-        provider: createFakeProvider({
+        provider: createSimulationProvider({
           chunks: ["chunk-1 ", "chunk-2 "], delayMs: 200,
         }),
-        route: { provider: "fake", model: "fake", priceModel: "mock" },
+        route: { provider: "simulation", model: "simulation", priceModel: "mock" },
         authenticateOverride: async () => principal,
         checkpointSecret: "test-checkpoint-secret",
         checkpointStore: (() => { let v:any=null; return {

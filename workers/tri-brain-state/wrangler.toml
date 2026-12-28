@@ -1,5 +1,5 @@
 # TRI Brain Private Preview Setup - Tri approved 28/12/2026.
-# Zero-cost resources only, model budget 0 USD, Fake Provider.
+# Zero-cost resources only, model budget 0 USD, Simulation Provider.
 # Secrets are set through Cloudflare API/dashboard, never in git:
 # TRI_BRAIN_INTERNAL_TOKEN (Worker and Pages Preview must match).
 name = "tri-brain-state-preview"

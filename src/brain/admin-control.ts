@@ -2,7 +2,11 @@
 // Admin toggles never grant a key, budget, or real-call permission by
 // themselves: enabling a real provider/model also requires server-side
 // configured + approved capability facts, a versioned approval record,
-// audit, and rollback history. Default: only fake enabled, budget 0.
+// audit, and rollback history. Default: only Simulation enabled, budget 0.
+// Canonical provider/model ID is "simulation" (Simulation - Mô phỏng).
+// The pre-rename technical ID is accepted only as a legacy alias in
+// stored config, env and capability facts, then normalized away; it is
+// never used as a display label.
 
 export type RouteRole = "primary" | "fallback" | "specialist" | "off";
 
@@ -39,18 +43,18 @@ export interface BrainControlConfig {
 
 export const DEFAULT_BRAIN_CONTROL: BrainControlConfig = {
   version: 1,
-  approvalId: "layer-2a-integration-fake-only",
+  approvalId: "layer-2a-integration-simulation-only",
   updatedBy: "system-default",
   updatedAtUtc: "2026-12-28T00:00:00.000Z",
   fallbackEnabled: false,
   providers: [
-    { provider: "fake", labelVi: "Nhà cung cấp giả lập", labelEn: "Fake Provider", enabled: true, configured: true, approved: true },
+    { provider: "simulation", labelVi: "Simulation - Mô phỏng", labelEn: "Simulation Provider", enabled: true, configured: true, approved: true },
     { provider: "meta-model-api", labelVi: "Meta Model API - Muse", labelEn: "Meta Model API - Muse", enabled: false, configured: false, approved: false },
     { provider: "google-gemini", labelVi: "Google Gemini", labelEn: "Google Gemini", enabled: false, configured: false, approved: false },
     { provider: "openai", labelVi: "OpenAI", labelEn: "OpenAI", enabled: false, configured: false, approved: false },
   ],
   models: [
-    { provider: "fake", model: "fake", labelVi: "Fake - Kiểm thử tích hợp", labelEn: "Fake - Integration Test", enabled: true, role: "primary", priceModel: "mock", configured: true, approved: true },
+    { provider: "simulation", model: "simulation", labelVi: "Simulation - Mô phỏng kiểm thử tích hợp", labelEn: "Simulation - Integration Test", enabled: true, role: "primary", priceModel: "mock", configured: true, approved: true },
     { provider: "meta-model-api", model: "muse-ember-1.1", labelVi: "Muse Ember 1.1 - Việc nhẹ, định tuyến", labelEn: "Muse Ember 1.1 - Light tasks, routing", enabled: false, role: "specialist", priceModel: "muse-ember-1.1", configured: false, approved: false },
     { provider: "meta-model-api", model: "muse-spark-1.3", labelVi: "Muse Spark 1.3 - Chính hằng ngày", labelEn: "Muse Spark 1.3 - Daily primary", enabled: false, role: "primary", priceModel: "muse-spark-1.3", configured: false, approved: false },
     { provider: "meta-model-api", model: "muse-wonder-1.0", labelVi: "Muse Wonder 1.0 - Việc khó, đang khóa", labelEn: "Muse Wonder 1.0 - Hard tasks, locked", enabled: false, role: "specialist", priceModel: "muse-wonder-1.0", configured: false, approved: false },
@@ -68,15 +72,62 @@ export interface CapabilityFacts {
   models: Record<string, { configured: boolean; approved: boolean }>;
 }
 
-export const FAKE_ONLY_CAPABILITIES: CapabilityFacts = {
-  providers: { fake: { configured: true, approved: true } },
-  models: { "fake/fake": { configured: true, approved: true } },
+export const SIMULATION_ONLY_CAPABILITIES: CapabilityFacts = {
+  providers: { simulation: { configured: true, approved: true } },
+  models: { "simulation/simulation": { configured: true, approved: true } },
 };
+// Legacy export alias for older imports; display name is Simulation.
+export const FAKE_ONLY_CAPABILITIES = SIMULATION_ONLY_CAPABILITIES;
+
+const LEGACY_SIMULATION_ID = "fake";
+export const normalizeSimulationId = (id: string) =>
+  id === LEGACY_SIMULATION_ID ? "simulation" : id;
+const normalizeLabel = (label: string) =>
+  label.replace(/Fake/g, "Simulation").replace(/fake/g, "simulation")
+    .replace("Nhà cung cấp giả lập", "Simulation - Mô phỏng");
+export function normalizeBrainControlConfig(
+  config: BrainControlConfig,
+): BrainControlConfig {
+  const copy = structuredClone(config);
+  copy.approvalId = copy.approvalId.replace(/fake/g, "simulation");
+  copy.providers = copy.providers.map((p) => ({
+    ...p,
+    provider: normalizeSimulationId(p.provider),
+    labelVi: p.provider === LEGACY_SIMULATION_ID || p.provider === "simulation"
+      ? "Simulation - Mô phỏng" : normalizeLabel(p.labelVi),
+    labelEn: p.provider === LEGACY_SIMULATION_ID || p.provider === "simulation"
+      ? "Simulation Provider" : normalizeLabel(p.labelEn),
+  }));
+  copy.models = copy.models.map((m) => ({
+    ...m,
+    provider: normalizeSimulationId(m.provider),
+    model: normalizeSimulationId(m.model),
+    labelVi: m.model === LEGACY_SIMULATION_ID || m.model === "simulation"
+      ? "Simulation - Mô phỏng kiểm thử tích hợp" : normalizeLabel(m.labelVi),
+    labelEn: m.model === LEGACY_SIMULATION_ID || m.model === "simulation"
+      ? "Simulation - Integration Test" : normalizeLabel(m.labelEn),
+  }));
+  return copy;
+}
+function normalizeCapabilityFacts(facts: CapabilityFacts): CapabilityFacts {
+  const providers: CapabilityFacts["providers"] = {};
+  for (const [k, v] of Object.entries(facts.providers)) {
+    providers[normalizeSimulationId(k)] = v;
+  }
+  const models: CapabilityFacts["models"] = {};
+  for (const [k, v] of Object.entries(facts.models)) {
+    const [provider, ...rest] = k.split("/");
+    models[`${normalizeSimulationId(provider)}/${normalizeSimulationId(rest.join("/"))}`] = v;
+  }
+  return { providers, models };
+}
 
 export function applyCapabilities(
   config: BrainControlConfig,
   facts: CapabilityFacts,
 ): BrainControlConfig {
+  config = normalizeBrainControlConfig(config);
+  facts = normalizeCapabilityFacts(facts);
   return {
     ...structuredClone(config),
     providers: config.providers.map((p) => ({
@@ -99,6 +150,7 @@ export function applyCapabilities(
 export function canonicalBrainControlConfig(
   config: BrainControlConfig,
 ): string {
+  config = normalizeBrainControlConfig(config);
   const providers = [...config.providers]
     .sort((a, b) => a.provider.localeCompare(b.provider))
     .map((p) => ({
@@ -134,6 +186,7 @@ export function canonicalBrainControlConfig(
 export function validateControlConfig(
   config: BrainControlConfig,
 ): { ok: boolean; errors: string[] } {
+  config = normalizeBrainControlConfig(config);
   const errors: string[] = [];
   if (!Number.isInteger(config.version) || config.version < 1) {
     errors.push("version-invalid");
@@ -184,6 +237,8 @@ export function selectRoute(
   config: BrainControlConfig,
   requestedModel: string,
 ): ModelControl | null {
+  config = normalizeBrainControlConfig(config);
+  requestedModel = normalizeSimulationId(requestedModel);
   const enabled = config.models.filter((m) => {
     const provider = config.providers.find((p) => p.provider === m.provider);
     return m.enabled && provider?.enabled && m.configured && m.approved &&

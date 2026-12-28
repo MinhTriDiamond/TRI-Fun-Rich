@@ -8,7 +8,7 @@ import {
   verifyAccessWithJwks,
   type DurableObjectStub,
 } from "../../../src/brain/layer2a";
-import { createFakeProvider } from "../../../src/brain/provider";
+import { createSimulationProvider } from "../../../src/brain/provider";
 import { environmentGuard } from "../../../src/brain/gateway";
 import type { ChatEnv } from "../chat";
 
@@ -86,8 +86,8 @@ export async function onRequest(context: {
   } : undefined;
   const gateway = new IntegratedTriGateway({
     authority: new DurableStateClient(stub, env.TRI_BRAIN_INTERNAL_TOKEN),
-    provider: createFakeProvider(),
-    route: { provider: "fake", model: "fake", priceModel: "mock" },
+    provider: createSimulationProvider(),
+    route: { provider: "simulation", model: "simulation", priceModel: "mock" },
     checkpointSecret: env.TRI_AUDIT_CHECKPOINT_SECRET,
     checkpointStore,
   });

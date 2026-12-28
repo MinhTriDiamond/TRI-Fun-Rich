@@ -1,5 +1,5 @@
 // TRI Brain provider contract - Layer 2A Integration (28/12/2026).
-// One contract for fake provider (tests, budget 0) and the future
+// One contract for simulation provider (tests, budget 0) and the future
 // approved real provider. System Instructions are loaded server-side
 // and are part of every provider request; users can never supply them.
 
@@ -86,22 +86,22 @@ export function validUsage(usage: ProviderUsage | undefined): usage is ProviderU
     usage.settlement === "PENDING_RECONCILIATION";
 }
 
-// Fake provider for end-to-end integration tests. Budget 0, no network,
+// Simulation provider for end-to-end integration tests. Budget 0, no network,
 // clearly labelled in its reply. It proves the unified execution path
 // including System Instructions delivery and usage settlement.
-export function createFakeProvider(options: {
+export function createSimulationProvider(options: {
   chunks?: string[];
   usage?: ProviderUsage | null;
   onRequest?: (request: ProviderRequest) => void;
   delayMs?: number;
 } = {}): IntegratedProviderAdapter {
   return {
-    name: "fake",
-    model: "fake",
+    name: "simulation",
+    model: "simulation",
     async *streamEvents(request: ProviderRequest) {
       options.onRequest?.(request);
       const chunks = options.chunks ?? [
-        "[FAKE - kiểm thử tích hợp Layer 2A, không phải TRI thật] ",
+        "[SIMULATION - Mô phỏng kiểm thử tích hợp Layer 2A, không phải TRI thật] ",
         "Đường thực thi thống nhất đã nhận System Instructions phía máy chủ.",
       ];
       for (let i = 0; i < chunks.length; i++) {
@@ -121,7 +121,7 @@ export function createFakeProvider(options: {
             billableTokens:
               estimateProviderInputTokens(request) +
               estimateTokensConservative(chunks.join("")),
-            providerRequestId: `fake-${request.requestId}`,
+            providerRequestId: `simulation-${request.requestId}`,
             finishReason: "stop",
             settlement: "SETTLED",
           },
@@ -130,3 +130,6 @@ export function createFakeProvider(options: {
     },
   };
 }
+
+// Legacy import alias; canonical display and IDs are Simulation.
+export const createFakeProvider = createSimulationProvider;

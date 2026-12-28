@@ -85,7 +85,7 @@ assert.equal(LAYER2A_STATUS.paidResourcesProvisioned, false);
 }
 
 // Durable state: restart recovery, over-cap actual recorded + stop later
-class FakeStorage implements DurableStorage {
+class SimulationStorage implements DurableStorage {
   map = new Map<string, unknown>();
   async get<T>(key: string) {
     const v = this.map.get(key);
@@ -96,7 +96,7 @@ class FakeStorage implements DurableStorage {
   }
 }
 {
-  const storage = new FakeStorage();
+  const storage = new SimulationStorage();
   const core = new TriBrainDurableStateCore(storage, {
     dailyCapUsd: 0.5, monthlyCapUsd: 10,
   });
@@ -147,7 +147,7 @@ class FakeStorage implements DurableStorage {
   assert.equal(fresh.replay, false);
 
   // Emergency stop persists across restart and blocks reserve
-  const storage2 = new FakeStorage();
+  const storage2 = new SimulationStorage();
   const core2 = new TriBrainDurableStateCore(storage2, {
     dailyCapUsd: 1, monthlyCapUsd: 10,
   });
@@ -289,7 +289,7 @@ const key = () => `idem-layer2a-${++seq}-abcdefgh`;
   }).ok, false); // key + verified model ID + endpoint required
 
   let calls = 0;
-  const fakeFetch = async (_url: unknown, init?: RequestInit) => {
+  const simulationFetch = async (_url: unknown, init?: RequestInit) => {
     calls += 1;
     const headers = init?.headers as Record<string, string>;
     assert.equal(headers["cf-aig-collect-log-payload"], "false");
@@ -321,7 +321,7 @@ const key = () => `idem-layer2a-${++seq}-abcdefgh`;
     modelAllowlist: ["verified-model-id-from-account"],
     endpointOriginAllowlist: ["https://gateway.example.invalid"],
     maxInputTokens: 8000, maxOutputTokens: 2000,
-  }, fakeFetch as typeof fetch);
+  }, simulationFetch as typeof fetch);
   let out = "";
   for await (const chunk of adapter.stream("hello")) out += chunk;
   assert.equal(out, "Xin chào");

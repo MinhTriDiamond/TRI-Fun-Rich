@@ -19,7 +19,7 @@ import {
   writeAuditCheckpoint,
   type CheckpointStore,
 } from "../../../src/brain/integration";
-import { createFakeProvider } from "../../../src/brain/provider";
+import { createSimulationProvider } from "../../../src/brain/provider";
 import { capabilityFactsFromEnv, type ChatEnv } from "../chat";
 
 export async function onRequest(context: {
@@ -144,8 +144,8 @@ export async function onRequest(context: {
     }
     const gateway = new IntegratedTriGateway({
       authority,
-      provider: createFakeProvider(),
-      route: { provider: "fake", model: "fake", priceModel: "mock" },
+      provider: createSimulationProvider(),
+      route: { provider: "simulation", model: "simulation", priceModel: "mock" },
       checkpointSecret: env.TRI_AUDIT_CHECKPOINT_SECRET,
       checkpointStore,
     });
@@ -229,7 +229,7 @@ export async function onRequest(context: {
     if (!record) return Response.json({ ok: false, reason: "approval-record-rejected" }, { status: 409 });
     await authority.appendAudit({
       requestId: crypto.randomUUID(), userId: principal.userId,
-      action: "admin-control", model: "fake", decision: "allow",
+      action: "admin-control", model: "simulation", decision: "allow",
       reason: "admin-control-updated",
     });
     await writeCheckpoint();
@@ -266,7 +266,7 @@ export async function onRequest(context: {
   }
   await authority.appendAudit({
     requestId: crypto.randomUUID(), userId: principal.userId,
-    action: "admin-control", model: "fake", decision: "allow",
+    action: "admin-control", model: "simulation", decision: "allow",
     reason: body.action === "rollback" ? "admin-control-rollback" : "admin-control-updated",
   });
   await writeCheckpoint();

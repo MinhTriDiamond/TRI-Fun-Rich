@@ -3,7 +3,7 @@
 // idempotency/emergency authority and audit checkpoint store.
 // No public routes: fetch always denies. Pages Preview reaches the
 // objects only through bindings plus a server-only internal token.
-// Fake provider, model budget 0 USD, production never binds this.
+// Simulation provider, model budget 0 USD, production never binds this.
 import {
   TriBrainCheckpointDurableObject,
   TriBrainStateDurableObject,

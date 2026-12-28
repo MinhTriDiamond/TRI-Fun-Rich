@@ -1,5 +1,5 @@
 // TRI Brain Layer 2A Integration end-to-end tests.
-// Fake provider, budget 0 USD, Preview isolation, production UI ONLY.
+// Simulation provider, budget 0 USD, Preview isolation, production UI ONLY.
 // Proves ONE unified POST /api/chat execution path in exact order.
 import assert from "node:assert";
 import { generateKeyPairSync, sign } from "node:crypto";
@@ -22,7 +22,7 @@ import {
   type CheckpointStore,
 } from "../src/brain/integration.ts";
 import {
-  createFakeProvider,
+  createSimulationProvider,
   estimateProviderInputTokens,
   estimateTokensConservative,
 } from "../src/brain/provider.ts";
@@ -38,7 +38,7 @@ const ENV = {
 };
 const CTX = { environment: "preview", deployment: "tri-fun-rich-preview" };
 
-class FakeStorage implements DurableStorage {
+class SimulationStorage implements DurableStorage {
   map = new Map<string, unknown>();
   async get<T>(key: string) {
     const v = this.map.get(key);
@@ -84,20 +84,20 @@ const authHeaders = (email?: string) => new Headers({
 });
 
 function makeGateway(options: {
-  provider?: ReturnType<typeof createFakeProvider>;
+  provider?: ReturnType<typeof createSimulationProvider>;
   caps?: { dailyCapUsd: number; monthlyCapUsd: number };
   steps?: string[];
-  storage?: FakeStorage;
+  storage?: SimulationStorage;
   checkpointStore?: CheckpointStore;
 } = {}) {
-  const storage = options.storage ?? new FakeStorage();
+  const storage = options.storage ?? new SimulationStorage();
   const authority = new TriBrainDurableStateCore(
     storage, options.caps ?? { dailyCapUsd: 0, monthlyCapUsd: 0 },
   );
   const gateway = new IntegratedTriGateway({
     authority,
-    provider: options.provider ?? createFakeProvider(),
-    route: { provider: "fake", model: "fake", priceModel: "mock" },
+    provider: options.provider ?? createSimulationProvider(),
+    route: { provider: "simulation", model: "simulation", priceModel: "mock" },
     accessConfig,
     jwksCache: { current: null },
     jwksFetch: jwksFetch as typeof fetch,
@@ -129,7 +129,7 @@ async function drain(stream?: AsyncGenerator<string>) {
     async get() { return checkpointBox.value; },
     async put(cp) { checkpointBox.value = cp; },
   };
-  const provider = createFakeProvider({
+  const provider = createSimulationProvider({
     onRequest: (r) => {
       seenInstructions = r.systemInstructions;
       seenVersion = r.systemInstructionsVersion;
@@ -141,7 +141,7 @@ async function drain(stream?: AsyncGenerator<string>) {
   const handler = createIntegratedChatHandler({
     authority,
     provider,
-    route: { provider: "fake", model: "fake", priceModel: "mock" },
+    route: { provider: "simulation", model: "simulation", priceModel: "mock" },
     accessConfig,
     jwksCache: { current: null },
     jwksFetch: jwksFetch as typeof fetch,
@@ -167,7 +167,7 @@ async function drain(stream?: AsyncGenerator<string>) {
   const sse = await response.text();
   assert.match(sse, /event: meta/);
   assert.match(sse, /event: delta/);
-  assert.match(sse, /FAKE/);
+  assert.match(sse, /SIMULATION/);
   assert.match(sse, /event: done/);
   assert.match(sse, /event: settlement/);
   assert.match(sse, /"settlement":"SETTLED"/);
@@ -231,8 +231,8 @@ async function drain(stream?: AsyncGenerator<string>) {
 
 // 3. Idempotency replay/conflict, concurrency authority, restart.
 {
-  const storage = new FakeStorage();
-  const slow = createFakeProvider({ delayMs: 40 });
+  const storage = new SimulationStorage();
+  const slow = createSimulationProvider({ delayMs: 40 });
   const { gateway, authority } = makeGateway({ provider: slow, storage });
   const k = key();
   const first = await gateway.handleChat(PREVIEW, authHeaders(), {
@@ -264,7 +264,7 @@ async function drain(stream?: AsyncGenerator<string>) {
 
 // 4. Missing usage -> PENDING_RECONCILIATION, never settled 0.
 {
-  const provider = createFakeProvider({ usage: null });
+  const provider = createSimulationProvider({ usage: null });
   const { gateway, authority } = makeGateway({ provider });
   const r = await gateway.handleChat(PREVIEW, authHeaders(), {
     message: "hello", idempotencyKey: key(),
@@ -392,7 +392,7 @@ async function drain(stream?: AsyncGenerator<string>) {
 
   let payload: any = null;
   let redirectMode = "";
-  const fakeFetch = async (_url: unknown, init?: RequestInit) => {
+  const simulationFetch = async (_url: unknown, init?: RequestInit) => {
     payload = JSON.parse(String(init?.body));
     redirectMode = String(init?.redirect);
     const headers = init?.headers as Record<string, string>;
@@ -402,7 +402,7 @@ async function drain(stream?: AsyncGenerator<string>) {
       { status: 200, headers: { "content-type": "text/event-stream" } },
     );
   };
-  const adapter = createMuseSparkAdapter(base, fakeFetch as typeof fetch);
+  const adapter = createMuseSparkAdapter(base, simulationFetch as typeof fetch);
   const events = [];
   for await (const event of adapter.streamEvents({
     requestId: "r1", provider: "meta-model-api", model: "muse-spark-1.3",
@@ -442,7 +442,7 @@ async function drain(stream?: AsyncGenerator<string>) {
 // 8. Durable Object wrapper + client: internal token required, all
 // authority operations round-trip.
 {
-  const storage = new FakeStorage();
+  const storage = new SimulationStorage();
   const durableObject = new TriBrainStateDurableObject(
     { storage }, { TRI_BRAIN_INTERNAL_TOKEN: "internal-test-token" },
   );
@@ -455,7 +455,7 @@ async function drain(stream?: AsyncGenerator<string>) {
   assert.equal(await client.claimExecution("do-r2"), false);
   assert.equal(await client.releaseExecution("do-r1"), true);
   await client.appendAudit({
-    requestId: "do-r1", userId: "tri", action: "chat", model: "fake",
+    requestId: "do-r1", userId: "tri", action: "chat", model: "simulation",
     decision: "allow", reason: "integrated-chat-completed",
   });
   const checkpoint = await client.auditCheckpoint("cp-secret");
@@ -463,26 +463,40 @@ async function drain(stream?: AsyncGenerator<string>) {
   assert.equal((await client.emergency()).stopped, false);
 }
 
-// 9. Admin Control flexible hybrid: default fake only, real toggles
+// 9. Admin Control flexible hybrid: default simulation only, real toggles
 // locked without configured+approved facts, versioned update,
 // rollback, audit, dynamic routing and fallback before delta.
 {
   const {
-    DEFAULT_BRAIN_CONTROL, FAKE_ONLY_CAPABILITIES,
+    DEFAULT_BRAIN_CONTROL, SIMULATION_ONLY_CAPABILITIES,
     applyCapabilities, selectRoute, validateControlConfig,
   } = await import("../src/brain/admin-control.ts");
-  const def = applyCapabilities(DEFAULT_BRAIN_CONTROL, FAKE_ONLY_CAPABILITIES);
+  const def = applyCapabilities(DEFAULT_BRAIN_CONTROL, SIMULATION_ONLY_CAPABILITIES);
   assert.equal(validateControlConfig(def).ok, true);
-  assert.equal(selectRoute(def, "auto")?.model, "fake");
+  assert.equal(selectRoute(def, "auto")?.model, "simulation");
   assert.equal(selectRoute(def, "muse-spark-1.3"), null);
   assert.equal(def.providers.find((p: any) => p.provider === "meta-model-api")?.enabled, false);
   assert.equal(def.models.find((m: any) => m.model === "muse-wonder-1.0")?.enabled, false);
+  assert.equal(def.providers[0].labelVi, "Simulation - Mô phỏng");
+  assert.equal(def.models[0].labelVi, "Simulation - Mô phỏng kiểm thử tích hợp");
+  // Legacy stored ID/labels normalize to Simulation, never display old name.
+  const legacy = structuredClone(DEFAULT_BRAIN_CONTROL) as any;
+  legacy.providers[0] = { ...legacy.providers[0], provider: "fake", labelVi: "Fake Provider", labelEn: "Fake Provider" };
+  legacy.models[0] = { ...legacy.models[0], provider: "fake", model: "fake", labelVi: "Fake", labelEn: "Fake" };
+  const normalized = applyCapabilities(legacy, {
+    providers: { fake: { configured: true, approved: true } },
+    models: { "fake/fake": { configured: true, approved: true } },
+  } as any);
+  assert.equal(normalized.providers[0].provider, "simulation");
+  assert.equal(normalized.models[0].model, "simulation");
+  assert.equal(JSON.stringify(normalized).includes("Fake"), false);
+  assert.equal(selectRoute(normalized, "fake")?.model, "simulation");
 
-  const storage = new FakeStorage();
+  const storage = new SimulationStorage();
   const authority = new TriBrainDurableStateCore(storage, {
     dailyCapUsd: 0, monthlyCapUsd: 0,
   });
-  const current = await authority.getControl(FAKE_ONLY_CAPABILITIES);
+  const current = await authority.getControl(SIMULATION_ONLY_CAPABILITIES);
   const attemptReal = structuredClone(current);
   attemptReal.providers.find((p: any) => p.provider === "meta-model-api")!.enabled = true;
   attemptReal.models.find((m: any) => m.model === "muse-spark-1.3")!.enabled = true;
@@ -495,18 +509,18 @@ async function drain(stream?: AsyncGenerator<string>) {
     approvalId: "admin-attempt-real",
     ...adminIdentity,
     config: attemptReal,
-    facts: FAKE_ONLY_CAPABILITIES,
+    facts: SIMULATION_ONLY_CAPABILITIES,
   }), null, "toggle alone cannot grant real call permission");
 
   const facts = {
     providers: {
-      fake: { configured: true, approved: true },
+      simulation: { configured: true, approved: true },
       "meta-model-api": { configured: true, approved: true },
       "google-gemini": { configured: false, approved: false },
       openai: { configured: false, approved: false },
     },
     models: {
-      "fake/fake": { configured: true, approved: true },
+      "simulation/simulation": { configured: true, approved: true },
       "meta-model-api/muse-spark-1.3": { configured: true, approved: true },
       "meta-model-api/muse-ember-1.1": { configured: false, approved: false },
       "meta-model-api/muse-wonder-1.0": { configured: false, approved: false },
@@ -573,7 +587,7 @@ async function drain(stream?: AsyncGenerator<string>) {
     configVersion: updated!.version + 1,
     configSha256: brainControlConfigSha256(
       { ...rollbackTarget, version: updated!.version + 1 },
-      FAKE_ONLY_CAPABILITIES,
+      SIMULATION_ONLY_CAPABILITIES,
     ),
     expiresAtUtc: new Date(Date.now() + 600_000).toISOString(),
   });
@@ -581,19 +595,19 @@ async function drain(stream?: AsyncGenerator<string>) {
     expectedVersion: updated!.version,
     approvalId: "admin-rollback-v3",
     ...adminIdentity,
-    facts: FAKE_ONLY_CAPABILITIES,
+    facts: SIMULATION_ONLY_CAPABILITIES,
   });
   assert.equal(rolled?.version, updated!.version + 1);
   assert.equal(rolled?.fallbackEnabled, false);
-  assert.equal(selectRoute(rolled!, "auto")?.model, "fake");
+  assert.equal(selectRoute(rolled!, "auto")?.model, "simulation");
 
   // Dynamic routing through integrated gateway with control facts.
   const gateway = new IntegratedTriGateway({
     authority,
-    provider: createFakeProvider(),
-    providers: { "fake/fake": createFakeProvider() },
-    controlFacts: FAKE_ONLY_CAPABILITIES,
-    route: { provider: "fake", model: "fake", priceModel: "mock" },
+    provider: createSimulationProvider(),
+    providers: { "simulation/simulation": createSimulationProvider() },
+    controlFacts: SIMULATION_ONLY_CAPABILITIES,
+    route: { provider: "simulation", model: "simulation", priceModel: "mock" },
     accessConfig,
     jwksCache: { current: null },
     jwksFetch: jwksFetch as typeof fetch,

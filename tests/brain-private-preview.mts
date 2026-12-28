@@ -1,5 +1,5 @@
 // TRI Brain Private Preview Setup regression tests (28/12/2026).
-// Fake provider, model budget 0 USD, no real key or paid resource.
+// Simulation provider, model budget 0 USD, no real key or paid resource.
 import assert from "node:assert";
 import {
   TriBrainCheckpointDurableObject,
@@ -14,7 +14,7 @@ import {
   recoverAuditCheckpoint,
   writeAuditCheckpoint,
 } from "../src/brain/integration.ts";
-import { createFakeProvider } from "../src/brain/provider.ts";
+import { createSimulationProvider } from "../src/brain/provider.ts";
 import {
   SYSTEM_INSTRUCTIONS_SHA256,
   SYSTEM_INSTRUCTIONS_VERSION,
@@ -28,7 +28,7 @@ const principal = {
   role: "tri-operator" as const, synthetic: false as const,
   authMethod: "cloudflare-access-jwt" as const,
 };
-class FakeStorage implements DurableStorage {
+class SimulationStorage implements DurableStorage {
   map = new Map<string, unknown>();
   failPut = false;
   async get<T>(key: string) {
@@ -58,8 +58,8 @@ function gateway(authority: TriBrainDurableStateCore, extra: any = {}) {
     box,
     gateway: new IntegratedTriGateway({
       authority,
-      provider: createFakeProvider(),
-      route: { provider: "fake", model: "fake", priceModel: "mock" },
+      provider: createSimulationProvider(),
+      route: { provider: "simulation", model: "simulation", priceModel: "mock" },
       authenticateOverride: async () => principal,
       checkpointSecret: "checkpoint-secret",
       checkpointStore: box.store,
@@ -107,10 +107,10 @@ assert.equal(verifySystemInstructionsApproval(approval, {
 
 // Checkpoint missing/failing refuses before provider.
 {
-  const authority = new TriBrainDurableStateCore(new FakeStorage());
+  const authority = new TriBrainDurableStateCore(new SimulationStorage());
   const missing = new IntegratedTriGateway({
-    authority, provider: createFakeProvider(),
-    route: { provider: "fake", model: "fake", priceModel: "mock" },
+    authority, provider: createSimulationProvider(),
+    route: { provider: "simulation", model: "simulation", priceModel: "mock" },
     authenticateOverride: async () => principal,
   });
   const denied = await missing.handleChat(PREVIEW, new Headers(), {
@@ -136,7 +136,7 @@ assert.equal(verifySystemInstructionsApproval(approval, {
 
 // Reserve uses full approved maximum for a priced route.
 {
-  const storage = new FakeStorage();
+  const storage = new SimulationStorage();
   const authority = new TriBrainDurableStateCore(storage, {
     dailyCapUsd: 1, monthlyCapUsd: 10,
   });
@@ -146,7 +146,7 @@ assert.equal(verifySystemInstructionsApproval(approval, {
       yield { type: "delta" as const, text: "ok" };
       yield { type: "usage" as const, usage: {
         inputTokens: 10, outputTokens: 2, billableTokens: 12,
-        providerRequestId: "fake-priced", finishReason: "stop",
+        providerRequestId: "simulation-priced", finishReason: "stop",
         settlement: "SETTLED" as const,
       } };
     },
@@ -176,7 +176,7 @@ assert.equal(verifySystemInstructionsApproval(approval, {
 
 // Restart, concurrency, disconnect and settlement states.
 {
-  const storage = new FakeStorage();
+  const storage = new SimulationStorage();
   const first = new TriBrainDurableStateCore(storage, {
     dailyCapUsd: 1, monthlyCapUsd: 10,
   });
@@ -208,7 +208,7 @@ assert.equal(verifySystemInstructionsApproval(approval, {
 // Separate checkpoint Durable Object and strict emergency boolean.
 {
   const stateObject = new TriBrainStateDurableObject(
-    { storage: new FakeStorage() }, { TRI_BRAIN_INTERNAL_TOKEN: "internal" },
+    { storage: new SimulationStorage() }, { TRI_BRAIN_INTERNAL_TOKEN: "internal" },
   );
   const bad = await stateObject.fetch(new Request(
     "https://state/emergency-stop",
@@ -217,7 +217,7 @@ assert.equal(verifySystemInstructionsApproval(approval, {
   ));
   assert.equal(bad.status, 400, "missing stopped never resumes");
   const checkpointObject = new TriBrainCheckpointDurableObject(
-    { storage: new FakeStorage() }, { TRI_BRAIN_INTERNAL_TOKEN: "internal" },
+    { storage: new SimulationStorage() }, { TRI_BRAIN_INTERNAL_TOKEN: "internal" },
   );
   const put = await checkpointObject.fetch(new Request(
     "https://checkpoint/checkpoint-put",
@@ -238,7 +238,7 @@ assert.equal(verifySystemInstructionsApproval(approval, {
 // concurrent writers in the separate checkpoint authority.
 {
   const object = new TriBrainCheckpointDurableObject(
-    { storage: new FakeStorage() }, { TRI_BRAIN_INTERNAL_TOKEN: "internal" },
+    { storage: new SimulationStorage() }, { TRI_BRAIN_INTERNAL_TOKEN: "internal" },
   );
   const put = (seq: number, hash: string) => object.fetch(new Request(
     "https://checkpoint/checkpoint-put",
@@ -265,13 +265,13 @@ assert.equal(verifySystemInstructionsApproval(approval, {
 // checkpoint over a non-empty audit fails closed; one transient put
 // failure after audit append recovers by bounded retry/readback.
 {
-  const authority = new TriBrainDurableStateCore(new FakeStorage());
+  const authority = new TriBrainDurableStateCore(new SimulationStorage());
   const box = checkpointBox();
   await recoverAuditCheckpoint(authority, box.store, "checkpoint-secret");
   assert.equal(box.value.seq, 0);
   await authority.appendAudit({
     requestId: "recovery-1", userId: principal.userId, action: "chat",
-    model: "fake", decision: "allow", reason: "integrated-chat-started",
+    model: "simulation", decision: "allow", reason: "integrated-chat-started",
   });
   await recoverAuditCheckpoint(authority, box.store, "checkpoint-secret");
   assert.equal(box.value.seq, 1, "lagging verified prefix advances");
@@ -284,7 +284,7 @@ assert.equal(verifySystemInstructionsApproval(approval, {
 
   await authority.appendAudit({
     requestId: "recovery-2", userId: principal.userId, action: "chat",
-    model: "fake", decision: "allow", reason: "integrated-chat-completed",
+    model: "simulation", decision: "allow", reason: "integrated-chat-completed",
   });
   let attempts = 0;
   const flaky = {
@@ -303,10 +303,10 @@ assert.equal(verifySystemInstructionsApproval(approval, {
 // STOP always locks despite checkpoint failure; RESUME fail closed, RESUMING lock
 // and does not consume approval until checkpoint recovery succeeds.
 {
-  const authority = new TriBrainDurableStateCore(new FakeStorage());
+  const authority = new TriBrainDurableStateCore(new SimulationStorage());
   const noCheckpoint = new IntegratedTriGateway({
-    authority, provider: createFakeProvider(),
-    route: { provider: "fake", model: "fake", priceModel: "mock" },
+    authority, provider: createSimulationProvider(),
+    route: { provider: "simulation", model: "simulation", priceModel: "mock" },
   });
   const stopped = await noCheckpoint.adminEmergencyStop(
     principal, true, "operator-stop",
@@ -334,8 +334,8 @@ assert.equal(verifySystemInstructionsApproval(approval, {
     async put(cp: any) { box.store.put(cp); },
   };
   const gateway = new IntegratedTriGateway({
-    authority, provider: createFakeProvider(),
-    route: { provider: "fake", model: "fake", priceModel: "mock" },
+    authority, provider: createSimulationProvider(),
+    route: { provider: "simulation", model: "simulation", priceModel: "mock" },
     checkpointSecret: "checkpoint-secret", checkpointStore: store,
   });
   const deniedResume = await gateway.adminEmergencyStop(
@@ -359,7 +359,7 @@ assert.equal(verifySystemInstructionsApproval(approval, {
   await authority.setEmergencyStop(true, "operator-stop");
   await authority.appendAudit({
     requestId: "resume-fail-seed", userId: principal.userId,
-    action: "emergency-stop", model: "fake", decision: "deny",
+    action: "emergency-stop", model: "simulation", decision: "deny",
     reason: "emergency-stop",
   });
   box.store.put(await authority.auditCheckpoint("checkpoint-secret"));
@@ -370,8 +370,8 @@ assert.equal(verifySystemInstructionsApproval(approval, {
     expiresAtUtc: new Date(Date.now() + 600_000).toISOString(),
   });
   const failingWrite = new IntegratedTriGateway({
-    authority, provider: createFakeProvider(),
-    route: { provider: "fake", model: "fake", priceModel: "mock" },
+    authority, provider: createSimulationProvider(),
+    route: { provider: "simulation", model: "simulation", priceModel: "mock" },
     checkpointSecret: "checkpoint-secret",
     checkpointStore: {
       async get() { return box.value; },
@@ -393,12 +393,12 @@ assert.equal(verifySystemInstructionsApproval(approval, {
 // is in flight, emergency remains stopped, execution claim and reserve
 // are denied, and a legacy direct setEmergencyStop(false) cannot open.
 {
-  const authority = new TriBrainDurableStateCore(new FakeStorage());
+  const authority = new TriBrainDurableStateCore(new SimulationStorage());
   await authority.setEmergencyStop(true, "operator-stop");
   assert.equal((await authority.setEmergencyStop(false, "operator-stop")).state, "STOPPED");
   await authority.appendAudit({
     requestId: "resuming-seed", userId: principal.userId,
-    action: "emergency-stop", model: "fake", decision: "deny",
+    action: "emergency-stop", model: "simulation", decision: "deny",
     reason: "emergency-stop",
   });
   const box = checkpointBox();
@@ -411,8 +411,8 @@ assert.equal(verifySystemInstructionsApproval(approval, {
   });
   let observed: any = null;
   const gateway = new IntegratedTriGateway({
-    authority, provider: createFakeProvider(),
-    route: { provider: "fake", model: "fake", priceModel: "mock" },
+    authority, provider: createSimulationProvider(),
+    route: { provider: "simulation", model: "simulation", priceModel: "mock" },
     checkpointSecret: "checkpoint-secret",
     checkpointStore: {
       async get() { return box.value; },

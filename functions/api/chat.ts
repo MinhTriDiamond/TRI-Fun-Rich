@@ -4,7 +4,7 @@
 // Router -> Durable Cost Governor -> Emergency Stop recheck ->
 // Provider Adapter (System Instructions v4 server-side) -> SSE ->
 // Usage Settlement -> Durable Audit + external checkpoint.
-// Fake provider and model budget 0 USD in this round. Production
+// Simulation provider and model budget 0 USD in this round. Production
 // tri.fun.rich stays UI ONLY: no Preview bindings, no Access config,
 // no Durable Object binding, and the environment guard refuses it.
 // Agent Run and MCP stay hard-locked 503.
@@ -20,9 +20,9 @@ import {
   type DurableObjectStub,
   type SystemInstructionsApproval,
 } from "../../src/brain/layer2a";
-import { createFakeProvider } from "../../src/brain/provider";
+import { createSimulationProvider } from "../../src/brain/provider";
 import {
-  FAKE_ONLY_CAPABILITIES,
+  SIMULATION_ONLY_CAPABILITIES,
   type CapabilityFacts,
 } from "../../src/brain/admin-control";
 
@@ -84,13 +84,13 @@ export function capabilityFactsFromEnv(env: ChatEnv): CapabilityFacts {
   });
   return {
     providers: {
-      ...FAKE_ONLY_CAPABILITIES.providers,
+      ...SIMULATION_ONLY_CAPABILITIES.providers,
       "meta-model-api": { configured: metaConfigured, approved: metaApproved },
       "google-gemini": { configured: false, approved: false },
       openai: { configured: false, approved: false },
     },
     models: {
-      ...FAKE_ONLY_CAPABILITIES.models,
+      ...SIMULATION_ONLY_CAPABILITIES.models,
       "meta-model-api/muse-spark-1.3": {
         configured: metaConfigured, approved: metaApproved,
       },
@@ -111,7 +111,9 @@ function gatewayFromEnv(env: ChatEnv): IntegratedTriGateway | null {
     env.TRI_BRAIN_STATE.idFromName("tri-brain-pilot-authority"),
   );
   const authority = new DurableStateClient(stub, env.TRI_BRAIN_INTERNAL_TOKEN);
-  const providerName = env.TRI_BRAIN_PROVIDER ?? "fake";
+  // Legacy env value is accepted as an alias, canonical ID is simulation.
+  const rawProviderName = env.TRI_BRAIN_PROVIDER ?? "simulation";
+  const providerName = rawProviderName === "fake" ? "simulation" : rawProviderName;
   const checkpointStub = env.TRI_BRAIN_CHECKPOINT.get(
     env.TRI_BRAIN_CHECKPOINT.idFromName("tri-brain-audit-checkpoint"),
   );
@@ -149,12 +151,12 @@ function gatewayFromEnv(env: ChatEnv): IntegratedTriGateway | null {
     timeoutMs: Number(env.TRI_BRAIN_CHAT_TIMEOUT_MS) || undefined,
   };
 
-  if (providerName === "fake") {
+  if (providerName === "simulation") {
     return new IntegratedTriGateway({
       ...common,
-      provider: createFakeProvider(),
-      providers: { "fake/fake": createFakeProvider() },
-      route: { provider: "fake", model: "fake", priceModel: "mock" },
+      provider: createSimulationProvider(),
+      providers: { "simulation/simulation": createSimulationProvider() },
+      route: { provider: "simulation", model: "simulation", priceModel: "mock" },
     });
   }
   if (providerName === "meta-model-api") {
@@ -193,7 +195,7 @@ function gatewayFromEnv(env: ChatEnv): IntegratedTriGateway | null {
       ...common,
       provider: adapter,
       providers: {
-        "fake/fake": createFakeProvider(),
+        "simulation/simulation": createSimulationProvider(),
         "meta-model-api/muse-spark-1.3": adapter,
       },
       route: {

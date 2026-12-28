@@ -88,3 +88,16 @@ Fix, Private Preview only, production locked:
   actions; + menu for new/delete/no-save and honestly disabled modes,
   file and image; error shown once; faint scrollbar on scroll/hover;
   TRI figure smaller flush right; collapsible left sidebar.
+
+ANGEL AI official contract (Tri, 29/12/2026): one key for all endpoints,
+header `x-api-key`, chat `POST angel-chat` body `{messages}` on project
+`zghvgxwdpsapvuvvdgjl`. The TRI adapter already matches exactly.
+`knowledge-search` (`{query, top_k}`) is deferred to the knowledge layer:
+calling it per chat would double upstream usage against the approved
+50/day and 1000/month pilot cap without a separate quota decision, and
+citation structure needs its own design and audit. `api-key-status` is
+not called automatically because its quota/side-effect cost is not
+documented; the authenticated session diagnostic already reports
+configured/approved booleans without exposing the key.
+`generate-image` and `edit-image` remain locked until Tri separately
+approves scope and quota.

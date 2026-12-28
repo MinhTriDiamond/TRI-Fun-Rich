@@ -183,3 +183,10 @@ Grouped operation, one approval:
    storage. Pages remains fail closed on quota authority errors.
 
 No Worker deployment in the code round; separate Tri approval.
+- Reconciliation guard: gateway snapshots durable idempotency before
+  ANGEL reserve; any counted current day/month `tri-angel-quota:`
+  compatibility slot returns 503 `compatibility-usage-unreconciled`
+  with no upstream call until seeded into the single ledger. Session
+  diagnostic reports compatibilityQuotaCounted and angelQuotaPeriods.
+  Cloudflare DO SQL cannot read internal `_cf_KV` value (SQLITE_AUTH),
+  so this in-authority guard is the reconciliation gate.

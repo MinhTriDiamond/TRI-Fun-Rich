@@ -264,6 +264,8 @@ export class IntegratedTriGateway {
         // which must not happen during session bootstrap.
         const snapshot = await this.deps.authority.snapshot() as unknown as {
           control: Parameters<typeof migrateAngelPreviewControl>[0];
+          idempotency?: Record<string, { state: string; expiresAt: number }>;
+          angelQuota?: { periods?: Record<string, number> };
         };
         const control = snapshot.control;
         const migrated = this.deps.route.provider === "angel-ai"
@@ -281,6 +283,10 @@ export class IntegratedTriGateway {
           simulationPrimary: control.models.some((m) => m.provider === "simulation" && m.enabled && m.role === "primary"),
           angelEnabled: effective.models.some((m) => m.provider === "angel-ai" && m.enabled && m.role === "primary"),
           migrationAppliedInPages: migrated !== null,
+          compatibilityQuotaCounted: Object.entries(snapshot.idempotency ?? {})
+            .filter(([k, v]) => k.includes("tri-angel-quota:") &&
+              v.state !== "completed" && v.expiresAt > Date.now()).length,
+          angelQuotaPeriods: snapshot.angelQuota?.periods ?? {},
         };
       } catch { diagnostic = null; }
     }
@@ -592,6 +598,28 @@ export class IntegratedTriGateway {
         await authority.release(requestId).catch(() => undefined);
         await authority.releaseExecution(requestId).catch(() => undefined);
         return failAfterClaim(503, "angel-ai-quota-cap-not-approved");
+      }
+      // Reconcile any pre-P0 compatibility-ledger usage before
+      // reopening: counted compat slots for current day/month block
+      // upstream until seeded into the single Durable ledger.
+      try {
+        const snap = await authority.snapshot() as unknown as {
+          idempotency?: Record<string, { state: string; expiresAt: number }>;
+        };
+        const iso = new Date().toISOString();
+        const counted = Object.entries(snap.idempotency ?? {}).filter(([k, v]) =>
+          (k.includes(`tri-angel-quota:d:${iso.slice(0, 10)}:`) ||
+           k.includes(`tri-angel-quota:m:${iso.slice(0, 7)}:`)) &&
+          v.state !== "completed" && v.expiresAt > Date.now()).length;
+        if (counted > 0) {
+          await authority.release(requestId).catch(() => undefined);
+          await authority.releaseExecution(requestId).catch(() => undefined);
+          return failAfterClaim(503, "compatibility-usage-unreconciled");
+        }
+      } catch {
+        await authority.release(requestId).catch(() => undefined);
+        await authority.releaseExecution(requestId).catch(() => undefined);
+        return failAfterClaim(503, "angel-ai-quota-authority-unavailable");
       }
       let quota: unknown = null;
       try {

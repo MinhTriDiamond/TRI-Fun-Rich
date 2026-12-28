@@ -361,6 +361,7 @@ const compatSession = await compatGateway.authenticateSession(
 assert.equal((compatSession.body.diagnostic as any).migrationAppliedInPages, true);
 assert.equal((compatSession.body.diagnostic as any).angelEnabled, true);
 assert.equal((compatSession.body.diagnostic as any).quotaDailyCap, 1);
+assert.equal((compatSession.body.diagnostic as any).compatibilityQuotaCounted, 0);
 async function compatTurn(message: string, idem: string) {
   const result = await compatGateway.handleChat(
     "feature-tri-brain-layer01.tri-fun-rich.pages.dev", new Headers(),
@@ -377,6 +378,15 @@ assert.equal(compatAngel.result.body?.reason, "angel-ai-quota-authority-unavaila
 assert.equal(angelFetches, 1);
 const compatSnap: any = await compatCore.snapshot();
 assert.equal(Object.keys(compatSnap.idempotency).filter((k) => k.includes("tri-angel-quota:")).length, 0);
+const compatSeeded: any = await compatCore.snapshot();
+const compatIso = new Date().toISOString();
+compatSeeded.idempotency[`tri-angel-quota\ntri-angel-quota:d:${compatIso.slice(0, 10)}:old-request`] =
+  { digest: "x", requestId: "old-request", state: "executing", expiresAt: Date.now() + 86400000 };
+compatStorage.data.set("tri-brain-layer2a-state-v1", compatSeeded);
+const compatUnreconciled = await compatTurn("Câu hỏi sau compatibility", "compat-unreconciled-123456");
+assert.equal(compatUnreconciled.result.status, 503);
+assert.equal(compatUnreconciled.result.body?.reason, "compatibility-usage-unreconciled");
+assert.equal(angelFetches, 1);
 // Explicit Admin disable (admin-control-vN approval) is never overridden.
 const { migrateAngelPreviewControl } = await import("../src/brain/admin-control.ts");
 const explicitDisable = structuredClone(DEFAULT_BRAIN_CONTROL);

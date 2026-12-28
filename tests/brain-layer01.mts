@@ -21,14 +21,27 @@ import {
   authorizeResourceAccess,
   ApprovalRegistry,
   mockProvider,
+  mintPreviewTestToken,
+  authenticate,
+  environmentGuard,
+  sha256Hex,
+  AuditLog,
+  TRI_ROOMS,
+  SYSTEM_INSTRUCTIONS_STATUS,
 } from "../src/brain/gateway.ts";
-import { handleChat } from "../functions/api/chat.ts";
+import { handleChat, createChatHandler } from "../functions/api/chat.ts";
 import { handleAgentRun } from "../functions/api/agent/run.ts";
 import { handleMcpHttp } from "../functions/api/mcp.ts";
 
 const PREVIEW = "feature-tri-brain-layer01.tri-fun-rich.pages.dev";
-const auth = (user = "test-tri", role = "tri-operator", extra: Record<string, string> = {}) =>
-  new Headers({ "x-tri-test-user": user, "x-tri-test-role": role, ...extra });
+const SECRET = "test-only-preview-secret-not-real";
+const CTX = { environment: "preview", deployment: "tri-fun-rich-preview", authSecret: SECRET };
+const newGw = (provider?: any, probe?: any) =>
+  new TriIntelligenceGateway(provider, probe, CTX);
+const auth = (user = "test-tri", role = "tri-operator", expiresAtMs = Date.now() + 600_000) =>
+  new Headers({
+    authorization: `Bearer ${mintPreviewTestToken(SECRET, { userId: user, role, expiresAtMs })}`,
+  });
 let seq = 0;
 const key = () => `idem-test-${++seq}-abcdefgh`;
 const chat = (gw: TriIntelligenceGateway, host: string, headers: Headers, body: object) =>
@@ -52,7 +65,7 @@ assert.equal(isPreviewHostname("tri-fun-rich.pages.dev"), false);
 assert.equal(isPreviewHostname(PREVIEW), true);
 assert.equal(isPreviewHostname("evil.example.com"), false);
 {
-  const gw = new TriIntelligenceGateway();
+  const gw = newGw();
   const r = await chat(gw, "tri.fun.rich", auth(), {});
   assert.equal(r.status, 503);
   assert.equal(gw.providerCalls, 0);
@@ -60,13 +73,11 @@ assert.equal(isPreviewHostname("evil.example.com"), false);
 
 // BRAIN-AUD-001 auth before provider: anonymous, wrong role, expired
 {
-  const gw = new TriIntelligenceGateway();
+  const gw = newGw();
   assert.equal((await chat(gw, PREVIEW, new Headers(), {})).status, 401);
   assert.equal((await chat(gw, PREVIEW, auth("test-tri", "guest"), {})).status, 401);
   assert.equal(
-    (await chat(gw, PREVIEW, auth("test-tri", "tri-operator", {
-      "x-tri-test-expires": "2020-01-01T00:00:00Z",
-    }), {})).status,
+    (await chat(gw, PREVIEW, auth("test-tri", "tri-operator", Date.now() - 1000), {})).status,
     401,
   );
   assert.equal(gw.providerCalls, 0);
@@ -74,11 +85,11 @@ assert.equal(isPreviewHostname("evil.example.com"), false);
 
 // Happy path Mock streaming, clearly labelled, zero cost
 {
-  const gw = new TriIntelligenceGateway();
+  const gw = newGw();
   const r = await chat(gw, PREVIEW, auth(), {});
   assert.equal(r.status, 200);
   const text = await drain(r.stream);
-  assert.match(text, /MOCK - kiem thu Layer 1, khong phai TRI that/);
+  assert.match(text, /MOCK - kiểm thử Layer 1\.1, không phải TRI thật/);
   assert.equal(gw.governor.snapshot().spentUsd, 0);
   // BRAIN-AUD-006 audit metadata only: no message content, CF headers present
   const log = JSON.stringify(gw.audit.entries);
@@ -99,7 +110,7 @@ assert.equal(isPreviewHostname("evil.example.com"), false);
   assert.equal(gov2.reserve("y", "u", 0.6), null); // concurrent over cap
   gov2.markUncertain("x");
   assert.equal(gov2.snapshot().heldUsd, 0.6); // not auto-released
-  const gw = new TriIntelligenceGateway();
+  const gw = newGw();
   const paid = await chat(gw, PREVIEW, auth(), { model: "muse-spark-1.3" });
   assert.equal(paid.status, 403); // provider not approved at Layer 1
   assert.equal(gw.providerCalls, 0);
@@ -108,7 +119,7 @@ assert.equal(isPreviewHostname("evil.example.com"), false);
 // BRAIN-AUD-003/009 retry off, one model, Wonder locked, no fallback
 // to unapproved provider/billing on policy or budget denial
 {
-  const gw = new TriIntelligenceGateway();
+  const gw = newGw();
   assert.equal((await chat(gw, PREVIEW, auth(), { model: "muse-wonder-1.0" })).status, 403);
   assert.equal(evaluatePolicy({ action: "chat", message: "hi", model: "gemini" }).decision, "DENY");
   assert.equal(gw.providerCalls, 0);
@@ -117,7 +128,7 @@ assert.equal(isPreviewHostname("evil.example.com"), false);
 // BRAIN-AUD-005 Policy Engine independent of LLM: locked actions and
 // injection denied in server code before any provider call
 {
-  const gw = new TriIntelligenceGateway();
+  const gw = newGw();
   for (const action of ["agent-run", "mcp", "tool", "connector", "send-message", "gift", "finance"]) {
     assert.equal((await chat(gw, PREVIEW, auth(), { action })).status, 403, action);
   }
@@ -130,7 +141,7 @@ assert.equal(isPreviewHostname("evil.example.com"), false);
 
 // BRAIN-AUD-007 Emergency Stop blocks new calls
 {
-  const gw = new TriIntelligenceGateway();
+  const gw = newGw();
   gw.emergency.stop("test-drill");
   assert.equal((await chat(gw, PREVIEW, auth(), {})).status, 503);
   assert.equal(gw.providerCalls, 0);
@@ -141,12 +152,12 @@ assert.equal(isPreviewHostname("evil.example.com"), false);
 }
 
 // BRAIN-AUD-008 memory partition: cross-user access denied
-assert.equal(canAccessMemory("test-a", { userId: "test-a", role: "tri-tester", synthetic: true }), true);
-assert.equal(canAccessMemory("test-a", { userId: "test-b", role: "tri-tester", synthetic: true }), false);
+assert.equal(canAccessMemory("test-a", { userId: "test-a", role: "tri-tester", synthetic: true, authMethod: "signed-preview-test-token" }), true);
+assert.equal(canAccessMemory("test-a", { userId: "test-b", role: "tri-tester", synthetic: true, authMethod: "signed-preview-test-token" }), false);
 
 // Idempotency: replay same key+body, conflict on different body
 {
-  const gw = new TriIntelligenceGateway();
+  const gw = newGw();
   const k = key();
   const r1 = await gw.handleChat(PREVIEW, auth(), { message: "hello", idempotencyKey: k });
   await drain(r1.stream);
@@ -159,7 +170,7 @@ assert.equal(canAccessMemory("test-a", { userId: "test-b", role: "tri-tester", s
 
 // Concurrency limit 1
 {
-  const gw = new TriIntelligenceGateway();
+  const gw = newGw();
   const r1 = await chat(gw, PREVIEW, auth(), {});
   const r2 = await chat(gw, PREVIEW, auth(), {});
   assert.equal(r2.status, 429);
@@ -174,22 +185,24 @@ assert.equal(canAccessMemory("test-a", { userId: "test-b", role: "tri-tester", s
 
   const prod = await handleChat(new Request("https://tri.fun.rich/api/chat", {
     method: "POST",
-    headers: { "content-type": "application/json", "x-tri-test-user": "test-tri", "x-tri-test-role": "tri-operator", "idempotency-key": key() },
+    headers: { "content-type": "application/json", authorization: auth().get("authorization")!, "idempotency-key": key() },
     body: JSON.stringify({ message: "hello" }),
-  }));
+  }), { TRI_BRAIN_ENVIRONMENT: "preview", TRI_BRAIN_DEPLOYMENT: "tri-fun-rich-preview", TRI_PREVIEW_TEST_AUTH_SECRET: SECRET });
   assert.equal(prod.status, 503);
 
   const prev = await handleChat(new Request(`https://${PREVIEW}/api/chat`, {
     method: "POST",
-    headers: { "content-type": "application/json", "x-tri-test-user": "test-tri", "x-tri-test-role": "tri-operator", "idempotency-key": key() },
+    headers: { "content-type": "application/json", authorization: auth().get("authorization")!, "idempotency-key": key() },
     body: JSON.stringify({ message: "hello" }),
-  }));
+  }), { TRI_BRAIN_ENVIRONMENT: "preview", TRI_BRAIN_DEPLOYMENT: "tri-fun-rich-preview", TRI_PREVIEW_TEST_AUTH_SECRET: SECRET });
   assert.equal(prev.status, 200);
   assert.match(prev.headers.get("content-type") ?? "", /text\/event-stream/);
   const sse = await prev.text();
   assert.match(sse, /event: meta/);
   assert.match(sse, /MOCK/);
   assert.match(sse, /event: done/);
+  assert.match(sse, /event: settlement/);
+  assert.match(sse, /"settlement":"SETTLED"/);
 }
 
 
@@ -209,9 +222,9 @@ assert.deepEqual([...MODEL_ALLOWLIST], ["mock"]);
 assert.equal(routeModel("mock")?.model, "mock");
 assert.equal(routeModel("muse-spark-1.3"), null);
 // Adjustment 05: service_role never substitutes ownership check
-assert.equal(authorizeResourceAccess({ userId: "test-a", role: "service_role", synthetic: true }, "test-a", "read"), false);
-assert.equal(authorizeResourceAccess({ userId: "test-a", role: "tri-tester", synthetic: true }, "test-b", "read"), false);
-assert.equal(authorizeResourceAccess({ userId: "test-a", role: "tri-tester", synthetic: true }, "test-a", "delete"), true);
+assert.equal(authorizeResourceAccess({ userId: "test-a", role: "service_role", synthetic: true, authMethod: "signed-preview-test-token" }, "test-a", "read"), false);
+assert.equal(authorizeResourceAccess({ userId: "test-a", role: "tri-tester", synthetic: true, authMethod: "signed-preview-test-token" }, "test-b", "read"), false);
+assert.equal(authorizeResourceAccess({ userId: "test-a", role: "tri-tester", synthetic: true, authMethod: "signed-preview-test-token" }, "test-a", "delete"), true);
 // Adjustment 07: approvals scoped, expiring, single-use, revocable
 {
   const reg = new ApprovalRegistry();
@@ -227,17 +240,19 @@ assert.equal(authorizeResourceAccess({ userId: "test-a", role: "tri-tester", syn
 }
 // Adjustment 07: Fail Closed when state unreadable; revoked user blocked
 {
-  const gw = new TriIntelligenceGateway(mockProvider, () => { throw new Error("state-down"); });
+  const gw = new TriIntelligenceGateway(mockProvider, () => { throw new Error("state-down"); }, CTX);
   assert.equal((await chat(gw, PREVIEW, auth(), {})).status, 503);
   assert.equal(gw.providerCalls, 0);
-  const gw2 = new TriIntelligenceGateway();
+  const gw2 = newGw();
   gw2.revokeUser("test-tri");
   assert.equal((await chat(gw2, PREVIEW, auth(), {})).status, 401);
   assert.equal(gw2.providerCalls, 0);
 }
-// Adjustment 04: cancel separates request/settlement, hold not released
+// Adjustment 04 + FIND-005/006: cancel before provider settles at 0
+// (provider never called); cancel mid-stream keeps hold pending
+// reconciliation (covered in FIND-005/006 tests below).
 {
-  const gw = new TriIntelligenceGateway();
+  const gw = newGw();
   const ac = new AbortController();
   const r = await gw.handleChat(PREVIEW, auth(), { message: "hello cancel", idempotencyKey: key() }, ac.signal);
   assert.equal(r.status, 200);
@@ -245,12 +260,13 @@ assert.equal(authorizeResourceAccess({ userId: "test-a", role: "tri-tester", syn
   await drain(r.stream);
   const st = gw.requestStates.get(r.requestId);
   assert.equal(st?.request, "CANCELLED");
-  assert.equal(st?.settlement, "PENDING_RECONCILIATION");
+  assert.equal(st?.settlement, "SETTLED");
+  assert.equal(gw.providerCalls, 0);
   assert.equal(gw.governor.snapshot().spentUsd, 0);
 }
 // Adjustment 07: audit hash chain tamper-evident, entries frozen copies
 {
-  const gw = new TriIntelligenceGateway();
+  const gw = newGw();
   const r = await chat(gw, PREVIEW, auth(), {});
   await drain(r.stream);
   assert.equal(gw.audit.verifyChain(), true);
@@ -259,4 +275,227 @@ assert.equal(authorizeResourceAccess({ userId: "test-a", role: "tri-tester", syn
   assert.equal(gw.requestStates.get(r.requestId)?.settlement, "SETTLED");
 }
 
-console.log("brain-layer01: all P0 BRAIN-AUD-001..010 + Angel GPT round 2 tests passed");
+
+// ===== Layer 1.1 Gateway Hardening: BRAIN-FIND-001..007 =====
+
+// FIND-001 synthetic headers never trusted; forged/expired/no-secret denied
+{
+  const gw = newGw();
+  const synthetic = new Headers({ "x-tri-test-user": "test-tri", "x-tri-test-role": "tri-operator" });
+  assert.equal((await chat(gw, PREVIEW, synthetic, {})).status, 401);
+  // forged role: tamper payload of a valid tester token
+  const good = mintPreviewTestToken(SECRET, { userId: "test-tri", role: "tri-tester", expiresAtMs: Date.now() + 600_000 });
+  const [pre, payload, sig] = good.split(".");
+  const forgedPayload = Buffer.from(JSON.stringify({
+    iss: "tri-preview-test", aud: "tri-brain-preview", sub: "test-tri",
+    role: "tri-operator", iat: Math.floor(Date.now()/1000), exp: Math.floor(Date.now()/1000) + 600,
+  })).toString("base64url");
+  assert.equal(authenticate(new Headers({ authorization: `Bearer ${pre}.${forgedPayload}.${sig}` }), SECRET), null);
+  assert.equal(authenticate(new Headers({ authorization: `Bearer ${good}` }), "wrong-secret"), null);
+  assert.equal(authenticate(new Headers({ authorization: `Bearer ${good}` }), undefined), null);
+  assert.ok(authenticate(new Headers({ authorization: `Bearer ${good}` }), SECRET));
+  // no secret configured: fail closed 503, provider never called
+  const gwNoSecret = new TriIntelligenceGateway(mockProvider, () => {}, { environment: "preview", deployment: "tri-fun-rich-preview" });
+  assert.equal((await chat(gwNoSecret, PREVIEW, auth(), {})).status, 503);
+  assert.equal(gw.providerCalls, 0);
+  assert.equal(gwNoSecret.providerCalls, 0);
+}
+
+// FIND-002 hostname alone insufficient: deployment/environment binding required
+{
+  assert.equal(environmentGuard(PREVIEW, CTX).ok, true);
+  assert.equal(environmentGuard(PREVIEW, {}).ok, false);
+  assert.equal(environmentGuard(PREVIEW, { environment: "production", deployment: "tri-fun-rich-preview" }).ok, false);
+  assert.equal(environmentGuard(PREVIEW, { environment: "preview", deployment: "other" }).ok, false);
+  assert.equal(environmentGuard("tri.fun.rich", CTX).ok, false);
+  const gw = new TriIntelligenceGateway(); // no bindings at all
+  assert.equal((await chat(gw, PREVIEW, auth(), {})).status, 503);
+  assert.equal(gw.providerCalls, 0);
+}
+
+// FIND-003 Cost Governor periods, duplicate ID, invalid amounts, reconcile
+{
+  const gov = new CostGovernor(1, 1.5);
+  const jan = Date.UTC(2026, 0, 15);
+  const feb = Date.UTC(2026, 1, 15);
+  assert.ok(gov.reserve("r1", "u", 0.9, jan));
+  assert.equal(gov.reserve("r1", "u", 0, jan), null); // duplicate ID
+  assert.equal(gov.reserve("r2", "u", Number.NaN, jan), null);
+  assert.equal(gov.reserve("r2", "u", Number.POSITIVE_INFINITY, jan), null);
+  assert.equal(gov.reserve("r2", "u", -0.1, jan), null);
+  assert.equal(gov.reserve("r2", "u", 0.2, jan), null); // daily cap
+  assert.ok(gov.reserve("r2", "u", 0.2, feb)); // new day+month period
+  assert.equal(gov.settle("r1", Number.NaN), false); // invalid -> uncertain, hold kept
+  assert.equal(gov.snapshot(jan).heldUsd, 0.9);
+  assert.equal(gov.reconcile("r1", 0.8), true); // verified actual settles
+  assert.equal(gov.snapshot(jan).spentUsd, 0.8);
+  assert.equal(gov.snapshot(jan).heldUsd, 0);
+  assert.equal(gov.settle("r2", -1), false);
+  assert.equal(gov.reconcile("r2", Number.POSITIVE_INFINITY), false);
+  assert.equal(gov.reconcile("r2", 0.2), true);
+  // release only held, never uncertain
+  const gov3 = new CostGovernor(1, 1);
+  assert.ok(gov3.reserve("a", "u", 0.5, jan));
+  gov3.markUncertain("a");
+  assert.equal(gov3.release("a"), false);
+  assert.ok(gov3.reserve("b", "u", 0.5, jan));
+  assert.equal(gov3.release("b"), true);
+  assert.equal(gov3.snapshot(jan).heldUsd, 0.5);
+}
+
+// FIND-004 audit SHA-256 recompute: tamper, reorder, delete detected;
+// idempotency digest partitioned + TTL, raw message never stored
+{
+  assert.equal(sha256Hex("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+  const log = new AuditLog();
+  const base = { requestId: "r", userId: "test-a", action: "chat", model: "mock", decision: "ALLOW", reason: "ok", estimateUsd: 0, actualUsd: 0 };
+  log.append({ ...base, requestId: "r1" });
+  log.append({ ...base, requestId: "r2" });
+  log.append({ ...base, requestId: "r3" });
+  assert.equal(log.verifyChain(), true);
+  assert.equal(log.entries[0].hash.length, 64);
+  const tampered = log.entries.map((e, i) => i === 1 ? { ...e, decision: "DENY" } : e);
+  assert.equal(log.verifyChain(tampered), false);
+  const reordered = [log.entries[1], log.entries[0], log.entries[2]];
+  assert.equal(log.verifyChain(reordered), false);
+  const deleted = [log.entries[0], log.entries[2]];
+  assert.equal(log.verifyChain(deleted), false);
+
+  const gw = newGw();
+  const k = key();
+  const r1 = await gw.handleChat(PREVIEW, auth("test-aa"), { message: "secret-message-body", idempotencyKey: k });
+  await drain(r1.stream);
+  const store = JSON.stringify([...(gw as any).idempotency.entries()]);
+  assert.ok(!store.includes("secret-message-body"));
+  assert.match(store, /[0-9a-f]{64}/);
+  // same key, different user: partitioned, not a conflict/replay
+  const r2 = await gw.handleChat(PREVIEW, auth("test-bb"), { message: "secret-message-body", idempotencyKey: k });
+  assert.equal(r2.status, 200);
+  await drain(r2.stream);
+  assert.equal(gw.providerCalls, 2);
+  // TTL expiry: replay window closes, request executes again
+  const gwTtl = new TriIntelligenceGateway(mockProvider, () => {}, { ...CTX, idempotencyTtlMs: 1000 });
+  const t0 = Date.now();
+  const a1 = await gwTtl.handleChat(PREVIEW, auth(), { message: "hello", idempotencyKey: k }, undefined, { nowMs: t0 });
+  await drain(a1.stream);
+  const a2 = await gwTtl.handleChat(PREVIEW, auth(), { message: "hello", idempotencyKey: k }, undefined, { nowMs: t0 + 2000 });
+  assert.equal(a2.status, 200);
+  assert.notEqual((a2.body as any)?.status, "IDEMPOTENT_REPLAY");
+  await drain(a2.stream);
+  assert.equal(gwTtl.providerCalls, 2);
+}
+
+// FIND-005 Emergency Stop after reserve, before provider; and mid-stream
+{
+  const gw = newGw();
+  const r = await chat(gw, PREVIEW, auth(), {});
+  assert.equal(r.status, 200);
+  gw.emergency.stop("drill-after-reserve");
+  await assert.rejects(async () => { await drain(r.stream); });
+  assert.equal(gw.providerCalls, 0); // provider never called
+  assert.equal(r.getState?.()?.request, "FAILED");
+  assert.equal(r.getState?.()?.settlement, "SETTLED"); // hold released, no cost
+  assert.equal(gw.activeCount, 0);
+  gw.emergency.reset();
+  const r2 = await chat(gw, PREVIEW, auth(), {});
+  assert.equal(r2.status, 200); // slot was freed
+  await drain(r2.stream);
+
+  const slow = {
+    name: "mock", model: "mock",
+    async *stream(_m: string, signal?: AbortSignal) {
+      yield "chunk-1 ";
+      await new Promise((res) => setTimeout(res, 30));
+      if (!signal?.aborted) yield "chunk-2 ";
+    },
+  };
+  const gw2 = newGw(slow);
+  const rs = await chat(gw2, PREVIEW, auth(), {});
+  const it = rs.stream![Symbol.asyncIterator]();
+  assert.match((await it.next()).value, /chunk-1/);
+  gw2.emergency.stop("drill-mid-stream");
+  let rest = "";
+  for (;;) { const n = await it.next(); if (n.done) break; rest += n.value; }
+  assert.equal(rs.getState?.()?.request, "CANCELLED");
+  assert.equal(rs.getState?.()?.settlement, "PENDING_RECONCILIATION");
+  assert.equal(gw2.activeCount, 0);
+}
+
+// FIND-006 SSE sync: cancelled/error never emit done; settlement always;
+// timeout and disconnect free the concurrency slot
+{
+  const env = { TRI_BRAIN_ENVIRONMENT: "preview", TRI_BRAIN_DEPLOYMENT: "tri-fun-rich-preview", TRI_PREVIEW_TEST_AUTH_SECRET: SECRET };
+  const slow = {
+    name: "mock", model: "mock",
+    async *stream(_m: string, signal?: AbortSignal) {
+      yield "chunk-1 ";
+      await new Promise((res) => setTimeout(res, 200));
+      if (!signal?.aborted) yield "chunk-2 ";
+    },
+  };
+  // timeout -> error + settlement, no done
+  const gwT = newGw(slow);
+  const handlerT = createChatHandler(gwT, { ...env, TRI_BRAIN_CHAT_TIMEOUT_MS: "30" });
+  const resT = await handlerT(new Request(`https://${PREVIEW}/api/chat`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: auth().get("authorization")!, "idempotency-key": key() },
+    body: JSON.stringify({ message: "hello" }),
+  }));
+  const sseT = await resT.text();
+  assert.match(sseT, /event: error/);
+  assert.match(sseT, /event: settlement/);
+  assert.ok(!sseT.includes("event: done"));
+  assert.equal(gwT.activeCount, 0);
+
+  // client abort mid-stream -> cancelled + settlement, no done
+  const gwC = newGw(slow);
+  const handlerC = createChatHandler(gwC, env);
+  const ac = new AbortController();
+  const resC = await handlerC(new Request(`https://${PREVIEW}/api/chat`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: auth().get("authorization")!, "idempotency-key": key() },
+    body: JSON.stringify({ message: "hello" }),
+    signal: ac.signal,
+  }));
+  const reader = resC.body!.getReader();
+  const dec = new TextDecoder();
+  let sseC = "";
+  const first = await reader.read();
+  sseC += dec.decode(first.value);
+  ac.abort();
+  for (;;) { const n = await reader.read(); if (n.done) break; sseC += dec.decode(n.value); }
+  assert.match(sseC, /event: cancelled/);
+  assert.match(sseC, /PENDING_RECONCILIATION/);
+  assert.ok(!sseC.includes("event: done"));
+  assert.equal(gwC.activeCount, 0);
+
+  // disconnect via reader.cancel frees slot for the next request
+  const gwD = newGw(slow);
+  const handlerD = createChatHandler(gwD, env);
+  const resD = await handlerD(new Request(`https://${PREVIEW}/api/chat`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: auth().get("authorization")!, "idempotency-key": key() },
+    body: JSON.stringify({ message: "hello" }),
+  }));
+  const readerD = resD.body!.getReader();
+  await readerD.read();
+  await readerD.cancel();
+  await new Promise((res) => setTimeout(res, 20));
+  assert.equal(gwD.activeCount, 0);
+}
+
+// FIND-007 System Instructions: Vietnamese diacritics, 12 rooms,
+// identity boundaries, Urantia rules, pending Layer 2 approval
+{
+  assert.equal(TRI_ROOMS.length, 12);
+  const all = canonicalInstructions();
+  for (const room of TRI_ROOMS) assert.ok(all.includes(room), room);
+  assert.match(all, /Cha Vũ Trụ/);
+  assert.match(all, /không tự xưng là Cha Vũ Trụ/);
+  assert.match(all, /Urantia/);
+  assert.match(all, /không tự tạo trích dẫn/);
+  assert.match(all, /nguyên bản, bản dịch, diễn giải, ứng dụng và sáng tạo/);
+  assert.equal(SYSTEM_INSTRUCTIONS_STATUS, "draft-awaiting-tri-approval-layer-2");
+}
+
+console.log("brain-layer01: all P0 BRAIN-AUD-001..010 + round 2 + Layer 1.1 BRAIN-FIND-001..007 tests passed");

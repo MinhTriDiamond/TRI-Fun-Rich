@@ -10,6 +10,7 @@
 
   var LEGACY_STORAGE_KEY = "tri-chat-conversation-v1";
   var STORAGE_PREFIX = "tri-chat-conversation-v2-";
+  var CONVERSATIONS_PREFIX = "tri-chat-conversations-v3-";
   var HISTORY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
   var PREF_PREFIX = "tri-chat-preferences-v2-";
   var storageKey = null;
@@ -33,18 +34,34 @@
     var main = document.querySelector(".tri-chat-main");
     var plusButton = document.getElementById("triChatPlus");
     var chatMenu = document.getElementById("triChatMenu");
+    var optionsButton = document.getElementById("triChatOptions");
+    var optionsMenu = document.getElementById("triChatOptionsMenu");
+    var renameButton = document.getElementById("triChatRename");
+    var conversationList = document.getElementById("triConversationList");
+    var conversationSearch = document.getElementById("triConversationSearch");
+    var chatTitle = document.getElementById("triChatTitle");
     var sidebarToggle = document.getElementById("triSidebarToggle");
     function closeMenu() {
       if (chatMenu) chatMenu.hidden = true;
       if (plusButton) plusButton.setAttribute("aria-expanded", "false");
+      if (optionsMenu) optionsMenu.hidden = true;
+      if (optionsButton) optionsButton.setAttribute("aria-expanded", "false");
     }
+    if (optionsButton && optionsMenu) optionsButton.addEventListener("click", function (event) {
+      event.stopPropagation();
+      var opening = optionsMenu.hidden;
+      closeMenu();
+      optionsMenu.hidden = !opening;
+      optionsButton.setAttribute("aria-expanded", String(opening));
+    });
     if (plusButton && chatMenu) plusButton.addEventListener("click", function (event) {
       event.stopPropagation();
       chatMenu.hidden = !chatMenu.hidden;
       plusButton.setAttribute("aria-expanded", String(!chatMenu.hidden));
     });
     document.addEventListener("click", function (event) {
-      if (chatMenu && !chatMenu.hidden && !chatMenu.contains(event.target)) closeMenu();
+      if ((chatMenu && !chatMenu.hidden && !chatMenu.contains(event.target)) ||
+          (optionsMenu && !optionsMenu.hidden && !optionsMenu.contains(event.target))) closeMenu();
     });
     document.addEventListener("keydown", function (event) {
       if (event.key === "Escape") closeMenu();
@@ -63,6 +80,8 @@
     if (!form || !input || !send || !status || !thread) return;
 
     var messages = [];
+    var conversations = [];
+    var activeConversationId = null;
     var controller = null;
     var loading = false;
     var editingId = null;
@@ -92,19 +111,104 @@
         };
       });
     }
-    function loadMessages() {
-      if (!bootstrapped || !storageKey || (noSave && noSave.checked)) return [];
-      try { return normalizeMessages(JSON.parse(localStorage.getItem(storageKey) || "[]")); }
-      catch (e) { return []; }
+    function conversationTitle(msgs) {
+      var first = (msgs || []).find(function (m) { return m.role === "user" && m.text.trim(); });
+      var title = first ? first.text.trim().replace(/\s+/g, " ") : "Trò chuyện mới";
+      return title.length > 48 ? title.slice(0, 48) + "…" : title;
+    }
+    function normalizeConversation(raw) {
+      if (!raw || typeof raw !== "object") return null;
+      var msgs = normalizeMessages(raw.messages || []);
+      var updatedAt = Number(raw.updatedAt) || (msgs.length ? msgs[msgs.length - 1].ts : Date.now());
+      if (updatedAt < Date.now() - HISTORY_TTL_MS && !msgs.length) return null;
+      return {
+        id: String(raw.id || uid()),
+        title: typeof raw.title === "string" && raw.title.trim() ? raw.title.slice(0, 80) : conversationTitle(msgs),
+        customTitle: raw.customTitle === true,
+        createdAt: Number(raw.createdAt) || updatedAt,
+        updatedAt: updatedAt,
+        messages: msgs,
+      };
+    }
+    function activeConversation() {
+      return conversations.find(function (c) { return c.id === activeConversationId; }) || null;
+    }
+    function syncActiveConversation() {
+      var active = activeConversation();
+      if (!active) return;
+      active.messages = messages;
+      active.updatedAt = messages.length ? Math.max(active.updatedAt, messages[messages.length - 1].ts) : active.updatedAt;
+      if (!active.customTitle) active.title = conversationTitle(messages);
+    }
+    function loadConversations() {
+      conversations = []; activeConversationId = null; messages = [];
+      if (!bootstrapped || !storageKey) return;
+      if (noSave && noSave.checked) {
+        var fresh = normalizeConversation({ messages: [] });
+        conversations = [fresh]; activeConversationId = fresh.id; messages = fresh.messages;
+        return;
+      }
+      try {
+        var parsed = JSON.parse(localStorage.getItem(CONVERSATIONS_PREFIX + historyPartition) || "null");
+        if (parsed && Array.isArray(parsed.conversations)) {
+          conversations = parsed.conversations.map(normalizeConversation).filter(Boolean)
+            .sort(function (a, b) { return b.updatedAt - a.updatedAt; }).slice(0, 50);
+          activeConversationId = parsed.activeId;
+        }
+      } catch (e) {}
+      if (!conversations.length) {
+        // Migrate existing single-history v2 into first conversation.
+        var legacy = [];
+        try { legacy = normalizeMessages(JSON.parse(localStorage.getItem(storageKey) || "[]")); } catch (e) {}
+        var migrated = normalizeConversation({ messages: legacy });
+        conversations = [migrated]; activeConversationId = migrated.id;
+      }
+      if (!activeConversation()) activeConversationId = conversations[0].id;
+      messages = activeConversation().messages;
     }
     function saveMessagesNow() {
       if (!bootstrapped || !storageKey) return;
+      syncActiveConversation();
       if (noSave && noSave.checked) {
-        try { localStorage.removeItem(storageKey); } catch (e) {}
+        try {
+          localStorage.removeItem(storageKey);
+          localStorage.removeItem(CONVERSATIONS_PREFIX + historyPartition);
+        } catch (e) {}
         return;
       }
-      try { localStorage.setItem(storageKey, JSON.stringify(messages.slice(-100))); }
-      catch (e) { status.textContent = "Không lưu được lịch sử trên thiết bị này."; }
+      try {
+        localStorage.setItem(CONVERSATIONS_PREFIX + historyPartition, JSON.stringify({
+          version: 3, activeId: activeConversationId,
+          conversations: conversations.slice(0, 50),
+        }));
+      } catch (e) { status.textContent = "Không lưu được lịch sử trên thiết bị này."; }
+      renderConversationList();
+    }
+    function renderConversationList() {
+      if (chatTitle) {
+        var active = activeConversation();
+        chatTitle.textContent = active && active.messages.length ? active.title : "TRI - Triumph";
+      }
+      if (!conversationList) return;
+      conversationList.textContent = "";
+      var query = conversationSearch ? conversationSearch.value.trim().toLowerCase() : "";
+      conversations.filter(function (c) {
+        return !query || c.title.toLowerCase().indexOf(query) >= 0;
+      }).forEach(function (c) {
+        var item = document.createElement("button");
+        item.type = "button"; item.className = "tri-conversation-item" + (c.id === activeConversationId ? " is-active" : "");
+        item.setAttribute("role", "listitem");
+        item.textContent = c.title;
+        item.dataset.conversationId = c.id;
+        item.disabled = loading || !bootstrapped;
+        item.addEventListener("click", function () {
+          if (loading || c.id === activeConversationId) return;
+          syncActiveConversation(); saveMessagesNow();
+          activeConversationId = c.id; messages = c.messages; editingId = null;
+          saveMessagesNow(); render(true); input.focus();
+        });
+        conversationList.appendChild(item);
+      });
     }
     function loadPreference() {
       try {
@@ -119,6 +223,7 @@
     function cleanupHistory() {
       try {
         window.TriChatCore.cleanupHistoryStorage(localStorage, STORAGE_PREFIX, HISTORY_TTL_MS, Date.now());
+        window.TriChatCore.cleanupHistoryStorage(localStorage, CONVERSATIONS_PREFIX, HISTORY_TTL_MS, Date.now());
         localStorage.removeItem(LEGACY_STORAGE_KEY);
       } catch (e) {}
     }
@@ -127,6 +232,8 @@
       if (newButton) newButton.disabled = !enabled;
       if (deleteButton) deleteButton.disabled = !enabled;
       if (noSave) noSave.disabled = !enabled;
+      if (renameButton) renameButton.disabled = !enabled;
+      if (conversationSearch) conversationSearch.disabled = !enabled;
       updateComposer();
     }
     function bootstrapSession() {
@@ -148,7 +255,7 @@
           preferenceKey = PREF_PREFIX + historyPartition;
           loadPreference();
           bootstrapped = true;
-          messages = loadMessages();
+          loadConversations();
           setComposerEnabled(true);
           render(true);
           status.classList.remove("is-alert"); status.textContent = "";
@@ -173,26 +280,33 @@
       if (event.key === preferenceKey) {
         loadPreference();
         if (noSave && noSave.checked) {
-          try { localStorage.removeItem(storageKey); } catch (e) {}
+          try {
+            localStorage.removeItem(storageKey);
+            localStorage.removeItem(CONVERSATIONS_PREFIX + historyPartition);
+          } catch (e) {}
           status.textContent = "Chế độ không lưu lịch sử đã đồng bộ từ một tab khác.";
         } else if (!loading) {
-          messages = loadMessages(); render(false);
+          loadConversations(); render(false);
         }
         return;
       }
-      if (event.key !== storageKey || loading) return;
+      if (event.key !== CONVERSATIONS_PREFIX + historyPartition || loading) return;
       if (noSave && noSave.checked) {
-        try { localStorage.removeItem(storageKey); } catch (e) {}
+        try { localStorage.removeItem(CONVERSATIONS_PREFIX + historyPartition); } catch (e) {}
         return;
       }
-      messages = loadMessages(); editingId = null; render(false);
+      loadConversations(); editingId = null; render(false);
       status.textContent = "Lịch sử đã đồng bộ từ một tab khác trên thiết bị này.";
     });
     if (noSave) noSave.addEventListener("change", function () {
       if (!bootstrapped) return;
       savePreference();
       if (noSave.checked) {
-        try { localStorage.removeItem(storageKey); localStorage.removeItem(LEGACY_STORAGE_KEY); } catch (e) {}
+        try {
+          localStorage.removeItem(storageKey);
+          localStorage.removeItem(CONVERSATIONS_PREFIX + historyPartition);
+          localStorage.removeItem(LEGACY_STORAGE_KEY);
+        } catch (e) {}
         status.textContent = "Đã bật không lưu lịch sử và xóa bản lưu trên thiết bị này.";
       } else { saveMessagesNow(); status.textContent = "Lịch sử sẽ lưu trên thiết bị này tối đa 7 ngày."; }
     });
@@ -250,7 +364,7 @@
           var wrap = document.createElement("div"); wrap.className = "tri-code-block";
           var pre = document.createElement("pre"); var code = document.createElement("code");
           code.textContent = codeLines.join("\n"); pre.appendChild(code); wrap.appendChild(pre);
-          var copy = document.createElement("button"); copy.type = "button"; copy.textContent = "❐"; copy.title = "Sao chép code"; copy.setAttribute("aria-label", "Sao chép code");
+          var copy = document.createElement("button"); copy.type = "button"; copy.textContent = "❐"; copy.dataset.tooltip = "Sao chép code"; copy.setAttribute("aria-label", "Sao chép code");
           copy.dataset.copyCode = codeLines.join("\n"); wrap.appendChild(copy); container.appendChild(wrap); continue;
         }
         if (/^\s*\|.*\|\s*$/.test(line) && i + 1 < lines.length && /^\s*\|?[\s:|-]+\|?\s*$/.test(lines[i + 1])) {
@@ -281,11 +395,11 @@
       try { return new Date(ts).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }); }
       catch (e) { return ""; }
     }
-    var ACTION_ICONS = { copy: "❐", edit: "✎", regenerate: "↻", retry: "↻", "save-edit": "✓", "cancel-edit": "×" };
+    var ACTION_ICONS = { copy: "❐", edit: "✎", regenerate: "⟳", retry: "↩", "save-edit": "✓", "cancel-edit": "×" };
     function actionButton(label, action, id) {
       var button = document.createElement("button");
       button.type = "button"; button.textContent = ACTION_ICONS[action] || label;
-      button.title = label; button.setAttribute("aria-label", label);
+      button.dataset.tooltip = label; button.setAttribute("aria-label", label);
       button.dataset.action = action; button.dataset.id = id;
       button.disabled = loading;
       return button;
@@ -345,6 +459,7 @@
         }
         thread.appendChild(row);
       });
+      renderConversationList();
       saveMessages();
       if (forceBottom || wasNearBottom) scrollToBottom(false);
       else if (scrollButton) scrollButton.hidden = false;
@@ -382,19 +497,34 @@
       }
     });
     if (stop) stop.addEventListener("click", function () { status.textContent = "Đang yêu cầu dừng..."; if (controller) controller.abort(); });
+    if (conversationSearch) conversationSearch.addEventListener("input", renderConversationList);
     if (newButton) newButton.addEventListener("click", function () { closeMenu();
-      if (loading) return;
-      if (messages.length && !window.confirm("Bắt đầu trò chuyện mới sẽ xóa lịch sử hiện tại trên thiết bị này. Tri có chắc không?")) return;
-      messages = []; editingId = null; try { localStorage.removeItem(storageKey); } catch (e) {} render(true);
-      status.textContent = "Đã bắt đầu cuộc trò chuyện mới.";
-      input.focus();
+      if (loading || !bootstrapped) return;
+      syncActiveConversation();
+      var fresh = normalizeConversation({ messages: [] });
+      conversations.unshift(fresh);
+      activeConversationId = fresh.id; messages = fresh.messages; editingId = null;
+      saveMessagesNow(); render(true); input.focus();
+    });
+    if (renameButton) renameButton.addEventListener("click", function () { closeMenu();
+      var active = activeConversation();
+      if (loading || !active) return;
+      var title = window.prompt("Tên cuộc trò chuyện", active.title);
+      if (title === null) return;
+      title = title.trim().slice(0, 80);
+      if (!title) return;
+      active.title = title; active.customTitle = true;
+      saveMessagesNow(); render(false);
     });
     if (deleteButton) deleteButton.addEventListener("click", function () { closeMenu();
-      if (loading || !messages.length) return;
-      if (!window.confirm("Xóa toàn bộ cuộc trò chuyện lưu trên thiết bị này? Việc này không xóa dữ liệu ở nhà cung cấp hoặc nhật ký kiểm toán.")) return;
-      messages = []; editingId = null;
-      try { localStorage.removeItem(storageKey); } catch (e) {}
-      render(true); status.textContent = "Đã xóa cuộc trò chuyện trên thiết bị này.";
+      if (loading || !activeConversation()) return;
+      if (!window.confirm("Xóa cuộc trò chuyện này trên thiết bị? Việc này không xóa dữ liệu ở nhà cung cấp hoặc nhật ký kiểm toán.")) return;
+      conversations = conversations.filter(function (c) { return c.id !== activeConversationId; });
+      if (!conversations.length) conversations = [normalizeConversation({ messages: [] })];
+      activeConversationId = conversations[0].id;
+      messages = conversations[0].messages; editingId = null;
+      saveMessagesNow(); render(true);
+      status.textContent = "Đã xóa cuộc trò chuyện trên thiết bị này.";
     });
 
     function contextBefore(index) {

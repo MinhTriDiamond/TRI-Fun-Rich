@@ -33,6 +33,20 @@ assert.ok(css.includes("env(safe-area-inset-bottom)"));
 assert.ok(css.includes("@media(max-width:820px)"));
 assert.ok(css.includes("prefers-reduced-motion"));
 
+// Chat UX 2: one small TRI, clean sky, conversations, ... menu, tooltips.
+assert.ok(index.includes('id="triConversationList"'));
+assert.ok(index.includes('id="triConversationSearch"'));
+assert.ok(index.includes('id="triChatOptions"'));
+assert.ok(index.includes('id="triChatRename"'));
+assert.ok(index.indexOf('id="triChatNew"') < index.indexOf('id="triChatMenu"'));
+assert.ok(css.includes(".tri-chat-hero::before{background:linear-gradient"));
+assert.ok(css.includes("[data-tooltip]:hover::after"));
+assert.ok(css.includes(".tri-conversation-item.is-active"));
+assert.ok(chat.includes('regenerate: "⟳", retry: "↩"'));
+assert.ok(chat.includes("dataset.tooltip = label"));
+assert.ok(chat.includes("conversationTitle"));
+assert.ok(chat.includes("Migrate existing single-history v2"));
+
 // Composer, streaming, stop and scroll behavior.
 assert.ok(chat.includes('event.key === "Enter" && !event.shiftKey'));
 assert.ok(chat.includes("input.scrollHeight"));
@@ -51,9 +65,9 @@ assert.ok(chat.includes("messages = messages.slice(0, index + 1)"));
 assert.ok(chat.includes('actionButton("Tạo lại", "regenerate"'));
 assert.ok(chat.includes('actionButton("Thử lại", "retry"'));
 assert.ok(chat.includes('actionButton("Sao chép", "copy"'));
-assert.ok(chat.includes("localStorage.setItem(storageKey"));
+assert.ok(chat.includes("CONVERSATIONS_PREFIX + historyPartition"));
 assert.ok(chat.includes("localStorage.removeItem(storageKey"));
-assert.ok(chat.includes("loadMessages()"));
+assert.ok(chat.includes("loadConversations()"));
 
 // Bounded context through the existing server contract.
 assert.ok(chat.includes("MAX_CONTEXT_CHARS = 3500"));
@@ -153,6 +167,15 @@ core.cleanupHistoryStorage(fakeStorage, "tri-chat-conversation-v2-", 1000, 10000
 assert.ok(!store.has("tri-chat-conversation-v2-pending-identity"));
 assert.ok(!store.has("tri-chat-conversation-v2-old"));
 assert.equal(JSON.parse(store.get("tri-chat-conversation-v2-mixed")!).length, 1);
+const v3Store = new Map([["tri-chat-conversations-v3-p1", JSON.stringify({ version: 3, activeId: "c1", conversations: [
+  { id: "c1", title: "Mới", updatedAt: 100000, messages: [{ ts: 100000 }] },
+  { id: "c2", title: "Cũ", updatedAt: 1, messages: [{ ts: 1 }] },
+] })]]);
+const v3Storage = { get length() { return v3Store.size; }, key: (i: number) => [...v3Store.keys()][i] ?? null,
+  getItem: (k: string) => v3Store.get(k) ?? null, setItem: (k: string, v: string) => v3Store.set(k, v),
+  removeItem: (k: string) => v3Store.delete(k) };
+core.cleanupHistoryStorage(v3Storage, "tri-chat-conversations-v3-", 1000, 100000);
+assert.equal(JSON.parse(v3Store.get("tri-chat-conversations-v3-p1")!).conversations.length, 1);
 function sseOutcome(events: any[]) {
   const state = core.createSseState();
   for (const [name, data] of events) core.applySseEvent(state, name, typeof data === "string" ? data : JSON.stringify(data));

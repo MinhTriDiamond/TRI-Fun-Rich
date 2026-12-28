@@ -39,6 +39,18 @@
       if (key === prefix + "pending-identity") { storage.removeItem(key); removed++; return; }
       try {
         var parsed = JSON.parse(storage.getItem(key) || "[]");
+        if (parsed && !Array.isArray(parsed) && Array.isArray(parsed.conversations)) {
+          var keptConversations = parsed.conversations.map(function (c) {
+            if (!c || typeof c !== "object") return null;
+            var msgs = Array.isArray(c.messages)
+              ? c.messages.filter(function (m) { return m && Number(m.ts) >= cutoff; }) : [];
+            if (!msgs.length && Number(c.updatedAt) < cutoff) return null;
+            return Object.assign({}, c, { messages: msgs });
+          }).filter(Boolean);
+          if (!keptConversations.length) { storage.removeItem(key); removed++; }
+          else storage.setItem(key, JSON.stringify(Object.assign({}, parsed, { conversations: keptConversations })));
+          return;
+        }
         if (!Array.isArray(parsed)) { storage.removeItem(key); removed++; return; }
         var kept = parsed.filter(function (m) { return m && Number(m.ts) >= cutoff; });
         if (!kept.length) { storage.removeItem(key); removed++; }

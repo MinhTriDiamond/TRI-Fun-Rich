@@ -190,3 +190,16 @@ No Worker deployment in the code round; separate Tri approval.
   diagnostic reports compatibilityQuotaCounted and angelQuotaPeriods.
   Cloudflare DO SQL cannot read internal `_cf_KV` value (SQLITE_AUTH),
   so this in-authority guard is the reconciliation gate.
+
+## Owner UI acceptance additions
+- One small TRI figure flush far right; blurred giant background TRI
+  removed, clean bright sky/landscape gradient only.
+- Instant custom tooltips on hover/focus; regenerate and retry use
+  distinct icons; message actions reveal on hover/focus.
+- Multiple saved conversations in sidebar with search, create,
+  switch, rename, delete; title from first user message; partitioned
+  by authenticated identity; v2 single history migrates to v3;
+  no-save deletes v2/v3 and keeps current in memory; 7-day TTL;
+  multi-tab storage sync.
+- New/Rename/Delete/No-save moved to chat header ... menu; composer
+  + contains only honestly disabled attachments/modes/tools.

@@ -644,7 +644,7 @@ console.log("brain-integration: unified POST /api/chat path, Real Auth JWT, Dura
 
 
 // ANGEL AI Preview adapter: fixed endpoint, server key header,
-// TRI instructions first, knowledge on, non-stream, sanitized errors.
+// TRI instructions first, official minimal messages-only contract, sanitized errors.
 {
   let seenUrl = "";
   let seenInit: any = null;
@@ -665,8 +665,9 @@ console.log("brain-integration: unified POST /api/chat path, Real Auth JWT, Dura
   assert.equal(seenUrl, "https://ssjoetiitctqzapymtzl.supabase.co/functions/v1/angel-chat");
   assert.equal(seenInit.headers["x-api-key"], "test-angel-key");
   const body = JSON.parse(seenInit.body);
-  assert.equal(body.useKnowledge, true);
-  assert.equal(body.stream, false);
+  assert.deepEqual(Object.keys(body), ["messages"]);
+  assert.equal(body.useKnowledge, undefined);
+  assert.equal(body.stream, undefined);
   assert.equal(body.messages[0].content, "TRI instructions");
   assert.equal(body.messages.at(-1).content, "Chào TRI");
   assert.equal(events[0].text, "Xin chào Tri");

@@ -255,7 +255,7 @@ export function createAngelAiProvider(options: {
             "content-type": "application/json",
             "x-api-key": options.apiKey,
           },
-          body: JSON.stringify({ messages, useKnowledge: true, stream: false }),
+          body: JSON.stringify({ messages }),
           signal: request.signal,
         });
       } catch {

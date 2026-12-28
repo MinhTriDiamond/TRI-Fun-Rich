@@ -279,6 +279,8 @@ export interface EmergencyStatus {
   stopped: boolean;
   reason: string;
   state: EmergencyState;
+  resumeGeneration: number;
+  resumeTransactionId: string | null;
 }
 interface DurableState {
   dailyCapUsd: number;
@@ -342,11 +344,14 @@ export class TriBrainDurableStateCore {
       existing.budgetApprovalId ??= "layer-2a-budget-zero";
       existing.activeRequestId ??= null;
       existing.approvals ??= {};
-      existing.emergency ??= { stopped: false, reason: "", state: "RUNNING" };
+      existing.emergency ??= { stopped: false, reason: "", state: "RUNNING", resumeGeneration: 0, resumeTransactionId: null };
       existing.emergency.state ??= existing.emergency.stopped ? "STOPPED" : "RUNNING";
       // RESUMING is an execution lock, never an open state. Normalize
       // legacy/inconsistent records fail closed.
       existing.emergency.stopped = existing.emergency.state !== "RUNNING";
+      if (!Number.isInteger(existing.emergency.resumeGeneration) || existing.emergency.resumeGeneration < 0) existing.emergency.resumeGeneration = 0;
+      if (typeof existing.emergency.resumeTransactionId !== "string" || !existing.emergency.resumeTransactionId) existing.emergency.resumeTransactionId = null;
+      if (existing.emergency.state !== "RESUMING") existing.emergency.resumeTransactionId = null;
       return existing;
     }
     return {
@@ -360,7 +365,7 @@ export class TriBrainDurableStateCore {
       reservations: {},
       audit: [],
       idempotency: {},
-      emergency: { stopped: false, reason: "", state: "RUNNING" },
+      emergency: { stopped: false, reason: "", state: "RUNNING", resumeGeneration: 0, resumeTransactionId: null },
       control: structuredClone(DEFAULT_BRAIN_CONTROL),
       controlHistory: [],
       approvals: {},
@@ -631,11 +636,23 @@ export class TriBrainDurableStateCore {
       // Direct open is intentionally impossible: RESUME must pass
       // through RESUMING via begin/complete below. A legacy direct
       // false request therefore remains locked in STOPPED.
-      state.emergency = stopped
-        ? { stopped: true, reason: safeCode(reason || "operator-stop"), state: "STOPPED" }
-        : state.emergency.state === "RUNNING" || state.emergency.state === "RESUMING"
-          ? { ...state.emergency }
-          : { stopped: true, reason: state.emergency.reason || "operator-stop", state: "STOPPED" };
+      if (stopped) {
+        // STOP invalidates any in-flight RESUME transaction. A later
+        // completion/abort carrying the old generation/ID is stale.
+        state.emergency = {
+          stopped: true, reason: safeCode(reason || "operator-stop"), state: "STOPPED",
+          resumeGeneration: state.emergency.resumeGeneration + 1,
+          resumeTransactionId: null,
+        };
+      } else if (state.emergency.state === "RUNNING" || state.emergency.state === "RESUMING") {
+        state.emergency = { ...state.emergency };
+      } else {
+        state.emergency = {
+          stopped: true, reason: state.emergency.reason || "operator-stop", state: "STOPPED",
+          resumeGeneration: state.emergency.resumeGeneration,
+          resumeTransactionId: null,
+        };
+      }
       return { ...state.emergency };
     });
   }
@@ -659,28 +676,44 @@ export class TriBrainDurableStateCore {
         subject: input.subject, email: input.email,
         environment: input.environment,
       })) return null;
+      const resumeGeneration = state.emergency.resumeGeneration + 1;
       state.emergency = {
         stopped: true,
         reason: safeCode(input.reason || "operator-stop"),
         state: "RESUMING",
+        resumeGeneration,
+        resumeTransactionId: `resume-${resumeGeneration}-${input.approvalId}`,
       };
       return { ...state.emergency };
     });
   }
 
-  completeEmergencyResume() {
+  completeEmergencyResume(resumeTransactionId: string, resumeGeneration: number) {
     return this.run((state) => {
       if (state.emergency.state !== "RESUMING" || !state.emergency.stopped) return null;
-      state.emergency = { stopped: false, reason: "", state: "RUNNING" };
+      if (state.emergency.resumeTransactionId !== resumeTransactionId ||
+          state.emergency.resumeGeneration !== resumeGeneration) return null;
+      state.emergency = {
+        stopped: false, reason: "", state: "RUNNING",
+        resumeGeneration, resumeTransactionId: null,
+      };
       return { ...state.emergency };
     });
   }
 
-  abortEmergencyResume(reason = "operator-stop") {
+  abortEmergencyResume(
+    resumeTransactionId: string,
+    resumeGeneration: number,
+    reason = "operator-stop",
+  ) {
     return this.run((state) => {
-      if (state.emergency.state === "RESUMING") {
+      if (state.emergency.state === "RESUMING" &&
+          state.emergency.resumeTransactionId === resumeTransactionId &&
+          state.emergency.resumeGeneration === resumeGeneration) {
         state.emergency = {
           stopped: true, reason: safeCode(reason), state: "STOPPED",
+          resumeGeneration: resumeGeneration + 1,
+          resumeTransactionId: null,
         };
       }
       return { ...state.emergency };
@@ -887,8 +920,8 @@ export interface DurableAuthority {
     approvalId: string; subject: string; email: string; environment: string;
     reason?: string;
   }): Promise<EmergencyStatus | null>;
-  completeEmergencyResume(): Promise<EmergencyStatus | null>;
-  abortEmergencyResume(reason?: string): Promise<EmergencyStatus>;
+  completeEmergencyResume(resumeTransactionId: string, resumeGeneration: number): Promise<EmergencyStatus | null>;
+  abortEmergencyResume(resumeTransactionId: string, resumeGeneration: number, reason?: string): Promise<EmergencyStatus>;
   claimExecution(requestId: string): Promise<boolean>;
   releaseExecution(requestId: string): Promise<boolean>;
   createApproval(input: Omit<ApprovalRecord, "createdAtUtc" | "consumedAtUtc">): Promise<ApprovalRecord | null>;
@@ -946,8 +979,8 @@ export class TriBrainStateDurableObject {
       case "/approval-create": return json(await this.core.createApproval(body as Parameters<TriBrainDurableStateCore["createApproval"]>[0]));
       case "/approval-emergency-resume": return json(await this.core.consumeEmergencyResumeApproval(body as Parameters<TriBrainDurableStateCore["consumeEmergencyResumeApproval"]>[0]));
       case "/emergency-resume-begin": return json(await this.core.beginEmergencyResume(body as Parameters<TriBrainDurableStateCore["beginEmergencyResume"]>[0]));
-      case "/emergency-resume-complete": return json(await this.core.completeEmergencyResume());
-      case "/emergency-resume-abort": return json(await this.core.abortEmergencyResume(String(body.reason ?? "operator-stop")));
+      case "/emergency-resume-complete": return json(await this.core.completeEmergencyResume(String(body.resumeTransactionId ?? ""), Number(body.resumeGeneration)));
+      case "/emergency-resume-abort": return json(await this.core.abortEmergencyResume(String(body.resumeTransactionId ?? ""), Number(body.resumeGeneration), String(body.reason ?? "operator-stop")));
       case "/reserve":
         return json(await this.core.reserve(String(body.id), String(body.userId), Number(body.estimateUsd), body.nowMs));
       case "/settle": return json(await this.core.settle(String(body.id), Number(body.actualUsd)));
@@ -1144,11 +1177,11 @@ export class DurableStateClient implements DurableAuthority {
   beginEmergencyResume(input: Parameters<DurableAuthority["beginEmergencyResume"]>[0]) {
     return this.call<EmergencyStatus | null>("/emergency-resume-begin", { ...input });
   }
-  completeEmergencyResume() {
-    return this.call<EmergencyStatus | null>("/emergency-resume-complete");
+  completeEmergencyResume(resumeTransactionId: string, resumeGeneration: number) {
+    return this.call<EmergencyStatus | null>("/emergency-resume-complete", { resumeTransactionId, resumeGeneration });
   }
-  abortEmergencyResume(reason = "operator-stop") {
-    return this.call<EmergencyStatus>("/emergency-resume-abort", { reason });
+  abortEmergencyResume(resumeTransactionId: string, resumeGeneration: number, reason = "operator-stop") {
+    return this.call<EmergencyStatus>("/emergency-resume-abort", { resumeTransactionId, resumeGeneration, reason });
   }
   claimExecution(requestId: string) {
     return this.call<boolean>("/execution-claim", { requestId });

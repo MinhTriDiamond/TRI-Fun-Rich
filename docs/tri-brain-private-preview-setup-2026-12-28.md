@@ -78,3 +78,11 @@ Giới hạn còn lại: Tri đăng nhập One-time PIN và nghiệm thu Simulat
 
 
 Cập nhật thuật ngữ 11:53 ngày 28/12/2026 theo chỉ đạo Tri: provider và model kiểm thử hiển thị Simulation - Mô phỏng, trạng thái kiểm thử hiển thị Test - Kiểm thử. Định danh kỹ thuật chính là simulation; định danh cũ chỉ còn là alias tương thích ở tầng cấu hình lưu trữ, biến môi trường, audit và import, được chuẩn hóa thành simulation và không hiển thị trên UI, chat response hay hồ sơ hiện hành.
+
+## Cập nhật điều kiện Angel GPT sau SHA 17a9f2f - 28/12/2026
+
+- Emergency RESUME dùng resumeGeneration và resumeTransactionId bền vững trong Durable State.
+- STOP chen vào RESUMING tăng generation, xóa transaction hiện hành; complete hoặc abort của transaction cũ bị từ chối và không thể hoàn tất RESUME mới.
+- Chỉ transaction và generation khớp chính xác mới chuyển RESUMING sang RUNNING; abort khớp mới chuyển về STOPPED và tăng generation.
+- Regression test bao phủ STOP chen RESUME, stale complete, stale abort và complete transaction mới.
+- Simulation - Mô phỏng, Test - Kiểm thử, ngân sách mô hình 0 USD, production UI ONLY.

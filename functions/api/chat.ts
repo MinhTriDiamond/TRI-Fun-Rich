@@ -4,7 +4,9 @@
 // Router -> Durable Cost Governor -> Emergency Stop recheck ->
 // Provider Adapter (System Instructions v4 server-side) -> SSE ->
 // Usage Settlement -> Durable Audit + external checkpoint.
-// Simulation provider and model budget 0 USD in this round. Production
+// Simulation remains the deployed Preview state until Tri pastes
+// server secrets and confirms the one-touch Layer 2B activation.
+// Production
 // tri.fun.rich stays UI ONLY: no Preview bindings, no Access config,
 // no Durable Object binding, and the environment guard refuses it.
 // Agent Run and MCP stay hard-locked 503.
@@ -22,7 +24,9 @@ import {
 } from "../../src/brain/layer2a";
 import { createSimulationProvider } from "../../src/brain/provider";
 import {
+  LAYER2B_PACKAGE,
   SIMULATION_ONLY_CAPABILITIES,
+  isLayer2BControl,
   type CapabilityFacts,
 } from "../../src/brain/admin-control";
 
@@ -49,8 +53,7 @@ export interface ChatEnv {
     idFromName(name: string): unknown;
     get(id: unknown): DurableObjectStub;
   };
-  // Real-provider approval is one bound record, never bare booleans.
-  TRI_SYSTEM_INSTRUCTIONS_APPROVAL_JSON?: string;
+  TRI_ANGEL_AI_KNOWLEDGE_ENABLED?: string;
   TRI_DAILY_BUDGET_USD?: string;
   TRI_MONTHLY_BUDGET_USD?: string;
   TRI_MODEL_API_KEY?: string;
@@ -62,38 +65,96 @@ export interface ChatEnv {
   TRI_MODEL_ALLOWLIST?: string;
 }
 
-// Server-side capability facts. Admin toggles can never set these:
-// configured = key/endpoint present server-side, approved = explicit
-// approval flags from Tri. Absent flags keep real providers locked.
-export function approvalFromEnv(env: ChatEnv): SystemInstructionsApproval | undefined {
-  try {
-    return env.TRI_SYSTEM_INSTRUCTIONS_APPROVAL_JSON
-      ? JSON.parse(env.TRI_SYSTEM_INSTRUCTIONS_APPROVAL_JSON)
-      : undefined;
-  } catch { return undefined; }
+// Server-side capability facts. Configured means exact server-only
+// key, Gateway token, model and endpoint declarations are present.
+// Approved comes only from the Durable Layer 2B approval bound to
+// the exact budget currently in force; env JSON cannot grant it.
+export interface Layer2BEnvReadiness {
+  ready: boolean;
+  blockers: string[];
+  configured: boolean;
 }
-export function capabilityFactsFromEnv(env: ChatEnv): CapabilityFacts {
-  const metaConfigured = Boolean(
-    env.TRI_MODEL_API_KEY && env.TRI_MODEL_ID &&
-    (env.TRI_MODEL_ENDPOINT || env.TRI_AI_GATEWAY_URL),
-  );
-  const metaApproved = verifySystemInstructionsApproval(approvalFromEnv(env), {
-    environment: env.TRI_BRAIN_ENVIRONMENT ?? "",
-    provider: "meta-model-api", model: "muse-spark-1.3",
-    dailyCapUsd: Number(env.TRI_DAILY_BUDGET_USD ?? 0),
-    monthlyCapUsd: Number(env.TRI_MONTHLY_BUDGET_USD ?? 0),
-  });
+export function layer2bEnvReadiness(env: ChatEnv): Layer2BEnvReadiness {
+  const blockers: string[] = [];
+  if (env.TRI_BRAIN_ENVIRONMENT !== "preview") blockers.push("preview-only");
+  if (env.TRI_BRAIN_PROVIDER !== LAYER2B_PACKAGE.provider) {
+    blockers.push("provider-not-meta-model-api");
+  }
+  if (!env.TRI_MODEL_API_KEY) blockers.push("meta-key-missing");
+  if (!env.TRI_AI_GATEWAY_AUTH_TOKEN) blockers.push("gateway-token-missing");
+  if (env.TRI_MODEL_ID !== LAYER2B_PACKAGE.model) {
+    blockers.push("model-id-mismatch");
+  }
+  const gatewayUrl = env.TRI_AI_GATEWAY_URL ?? "";
+  if (!/^https:\/\/gateway\.ai\.cloudflare\.com\/v1\/[a-f0-9]{32}\/tri-brain-private-preview\/custom-meta-model-api\/v1\/chat\/completions$/.test(gatewayUrl)) {
+    blockers.push("gateway-url-mismatch");
+  }
+  if (env.TRI_MODEL_ENDPOINT) blockers.push("direct-endpoint-not-approved");
+  const modelAllowlist = (env.TRI_MODEL_ALLOWLIST ?? "")
+    .split(",").map((value) => value.trim()).filter(Boolean);
+  if (modelAllowlist.length !== 1 ||
+      modelAllowlist[0] !== LAYER2B_PACKAGE.model) {
+    blockers.push("model-allowlist-mismatch");
+  }
+  const originAllowlist = (env.TRI_ENDPOINT_ORIGIN_ALLOWLIST ?? "")
+    .split(",").map((value) => value.trim()).filter(Boolean);
+  if (originAllowlist.length !== 1 ||
+      originAllowlist[0] !== "https://gateway.ai.cloudflare.com") {
+    blockers.push("endpoint-allowlist-mismatch");
+  }
+  if (Number(env.TRI_DAILY_BUDGET_USD) !== LAYER2B_PACKAGE.dailyCapUsd ||
+      Number(env.TRI_MONTHLY_BUDGET_USD) !== LAYER2B_PACKAGE.monthlyCapUsd) {
+    blockers.push("budget-declaration-mismatch");
+  }
+  if (env.TRI_ANGEL_AI_KNOWLEDGE_ENABLED === "true") {
+    blockers.push("angel-ai-knowledge-hold");
+  }
+  const configured = Boolean(env.TRI_MODEL_API_KEY &&
+    env.TRI_AI_GATEWAY_AUTH_TOKEN &&
+    env.TRI_MODEL_ID === LAYER2B_PACKAGE.model && gatewayUrl);
+  return { ready: blockers.length === 0, blockers, configured };
+}
+
+type DurableLayer2BStatus = Awaited<
+  ReturnType<DurableStateClient["layer2bStatus"]>>;
+export function layer2bApprovalValid(
+  env: ChatEnv,
+  status: DurableLayer2BStatus | null,
+): boolean {
+  if (!status || !layer2bEnvReadiness(env).ready) return false;
+  return status.budget.dailyCapUsd === LAYER2B_PACKAGE.dailyCapUsd &&
+    status.budget.monthlyCapUsd === LAYER2B_PACKAGE.monthlyCapUsd &&
+    !status.budget.capBreached && isLayer2BControl(status.control) &&
+    verifySystemInstructionsApproval(
+      status.systemInstructionsApproval ?? undefined, {
+        environment: "preview",
+        provider: LAYER2B_PACKAGE.provider,
+        model: LAYER2B_PACKAGE.model,
+        dailyCapUsd: status.budget.dailyCapUsd,
+        monthlyCapUsd: status.budget.monthlyCapUsd,
+        budgetVersion: status.budget.budgetVersion,
+        budgetApprovalId: status.budget.budgetApprovalId,
+      });
+}
+export function capabilityFactsFromEnv(
+  env: ChatEnv,
+  status: DurableLayer2BStatus | null = null,
+): CapabilityFacts {
+  const readiness = layer2bEnvReadiness(env);
+  const metaApproved = layer2bApprovalValid(env, status);
   return {
     providers: {
       ...SIMULATION_ONLY_CAPABILITIES.providers,
-      "meta-model-api": { configured: metaConfigured, approved: metaApproved },
+      "meta-model-api": {
+        configured: readiness.configured, approved: metaApproved,
+      },
       "google-gemini": { configured: false, approved: false },
       openai: { configured: false, approved: false },
     },
     models: {
       ...SIMULATION_ONLY_CAPABILITIES.models,
       "meta-model-api/muse-spark-1.3": {
-        configured: metaConfigured, approved: metaApproved,
+        configured: readiness.configured, approved: metaApproved,
       },
       "meta-model-api/muse-ember-1.1": { configured: false, approved: false },
       "meta-model-api/muse-wonder-1.0": { configured: false, approved: false },
@@ -103,7 +164,7 @@ export function capabilityFactsFromEnv(env: ChatEnv): CapabilityFacts {
   };
 }
 
-function gatewayFromEnv(env: ChatEnv): IntegratedTriGateway | null {
+async function gatewayFromEnv(env: ChatEnv): Promise<IntegratedTriGateway | null> {
   if (!env.TRI_BRAIN_STATE || !env.TRI_BRAIN_CHECKPOINT ||
       !env.TRI_BRAIN_INTERNAL_TOKEN || !env.TRI_AUDIT_CHECKPOINT_SECRET) return null;
   if (!env.TRI_ACCESS_TEAM_DOMAIN || !env.TRI_ACCESS_AUDIENCE ||
@@ -112,6 +173,11 @@ function gatewayFromEnv(env: ChatEnv): IntegratedTriGateway | null {
     env.TRI_BRAIN_STATE.idFromName("tri-brain-pilot-authority"),
   );
   const authority = new DurableStateClient(stub, env.TRI_BRAIN_INTERNAL_TOKEN);
+  let layer2bStatus: DurableLayer2BStatus | null = null;
+  try { layer2bStatus = await authority.layer2bStatus(); }
+  catch { return null; }
+  const approval = layer2bStatus.systemInstructionsApproval ?? undefined;
+  const approved = layer2bApprovalValid(env, layer2bStatus);
   // Legacy env value is accepted as an alias, canonical ID is simulation.
   const rawProviderName = env.TRI_BRAIN_PROVIDER ?? "simulation";
   const providerName = rawProviderName === "fake" ? "simulation" : rawProviderName;
@@ -142,7 +208,7 @@ function gatewayFromEnv(env: ChatEnv): IntegratedTriGateway | null {
 
   const common = {
     authority,
-    controlFacts: capabilityFactsFromEnv(env),
+    controlFacts: capabilityFactsFromEnv(env, layer2bStatus),
     accessConfig: {
       teamDomain: env.TRI_ACCESS_TEAM_DOMAIN,
       audience: env.TRI_ACCESS_AUDIENCE,
@@ -155,7 +221,7 @@ function gatewayFromEnv(env: ChatEnv): IntegratedTriGateway | null {
     checkpointSecretRotationApproved:
       env.TRI_AUDIT_CHECKPOINT_ROTATION_APPROVED === "true",
     environment: env.TRI_BRAIN_ENVIRONMENT,
-    systemInstructionsApproval: approvalFromEnv(env),
+    systemInstructionsApproval: approval,
     timeoutMs: Number(env.TRI_BRAIN_CHAT_TIMEOUT_MS) || undefined,
   };
 
@@ -168,13 +234,6 @@ function gatewayFromEnv(env: ChatEnv): IntegratedTriGateway | null {
     });
   }
   if (providerName === "meta-model-api") {
-    const approval = approvalFromEnv(env);
-    const approved = verifySystemInstructionsApproval(approval, {
-      environment: env.TRI_BRAIN_ENVIRONMENT ?? "",
-      provider: "meta-model-api", model: "muse-spark-1.3",
-      dailyCapUsd: Number(env.TRI_DAILY_BUDGET_USD ?? 0),
-      monthlyCapUsd: Number(env.TRI_MONTHLY_BUDGET_USD ?? 0),
-    });
     const adapter = createMuseSparkAdapter({
       enabled: true,
       providerApproved: approved,
@@ -182,13 +241,12 @@ function gatewayFromEnv(env: ChatEnv): IntegratedTriGateway | null {
       systemInstructionsApproved: approved,
       systemInstructionsApproval: approval,
       environment: env.TRI_BRAIN_ENVIRONMENT,
-      dailyCapUsd: Number(env.TRI_DAILY_BUDGET_USD ?? 0),
-      monthlyCapUsd: Number(env.TRI_MONTHLY_BUDGET_USD ?? 0),
-      budgetVersion: approval?.budgetVersion,
-      budgetApprovalId: approval?.budgetApprovalId,
+      dailyCapUsd: layer2bStatus.budget.dailyCapUsd,
+      monthlyCapUsd: layer2bStatus.budget.monthlyCapUsd,
+      budgetVersion: layer2bStatus.budget.budgetVersion,
+      budgetApprovalId: layer2bStatus.budget.budgetApprovalId,
       apiKey: env.TRI_MODEL_API_KEY,
       modelId: env.TRI_MODEL_ID,
-      endpoint: env.TRI_MODEL_ENDPOINT,
       gatewayUrl: env.TRI_AI_GATEWAY_URL,
       gatewayAuthToken: env.TRI_AI_GATEWAY_AUTH_TOKEN,
       providerAllowlist: ["meta-model-api"],
@@ -196,8 +254,8 @@ function gatewayFromEnv(env: ChatEnv): IntegratedTriGateway | null {
         .split(",").map((m) => m.trim()).filter(Boolean),
       endpointOriginAllowlist: (env.TRI_ENDPOINT_ORIGIN_ALLOWLIST ?? "")
         .split(",").map((o) => o.trim()).filter(Boolean),
-      maxInputTokens: 8000,
-      maxOutputTokens: 2000,
+      maxInputTokens: LAYER2B_PACKAGE.maxInputTokens,
+      maxOutputTokens: LAYER2B_PACKAGE.maxOutputTokens,
     });
     return new IntegratedTriGateway({
       ...common,
@@ -342,7 +400,7 @@ export async function handleChat(
   request: Request,
   env: ChatEnv = {},
 ): Promise<Response> {
-  const gateway = gatewayFromEnv(env);
+  const gateway = await gatewayFromEnv(env);
   if (!gateway) {
     // Fail closed: integrated bindings are not provisioned in this
     // round, and production must never carry them in Layer 2A.

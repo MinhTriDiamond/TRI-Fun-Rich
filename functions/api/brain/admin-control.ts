@@ -20,7 +20,12 @@ import {
   type CheckpointStore,
 } from "../../../src/brain/integration";
 import { createSimulationProvider } from "../../../src/brain/provider";
-import { capabilityFactsFromEnv, type ChatEnv } from "../chat";
+import {
+  capabilityFactsFromEnv,
+  layer2bApprovalValid,
+  layer2bEnvReadiness,
+  type ChatEnv,
+} from "../chat";
 
 export async function onRequest(context: {
   request: Request;
@@ -58,7 +63,8 @@ export async function onRequest(context: {
     env.TRI_BRAIN_STATE.idFromName("tri-brain-pilot-authority"),
   );
   const authority = new DurableStateClient(stub, env.TRI_BRAIN_INTERNAL_TOKEN);
-  const facts = capabilityFactsFromEnv(env);
+  const layer2bStatus = await authority.layer2bStatus().catch(() => null);
+  const facts = capabilityFactsFromEnv(env, layer2bStatus);
   const checkpointStore: CheckpointStore | undefined =
     env.TRI_BRAIN_CHECKPOINT ? {
       async get() {
@@ -114,21 +120,37 @@ export async function onRequest(context: {
   };
 
   if (request.method === "GET") {
-    const [control, emergency, snapshot] = await Promise.all([
-      authority.getControl(facts),
-      authority.emergency(),
-      authority.snapshot(),
-    ]);
+    if (!layer2bStatus) {
+      return Response.json(
+        { ok: false, reason: "durable-state-unavailable" },
+        { status: 503 },
+      );
+    }
+    const control = await authority.getControl(facts);
+    const readiness = layer2bEnvReadiness(env);
+    const activated = layer2bApprovalValid(env, layer2bStatus);
     return Response.json({
       ok: true,
       control,
-      emergency,
-      budget: {
-        dailyCapUsd: snapshot.dailyCapUsd,
-        monthlyCapUsd: snapshot.monthlyCapUsd,
-        budgetVersion: snapshot.budgetVersion,
-        budgetApprovalId: snapshot.budgetApprovalId,
-        capBreached: snapshot.capBreached,
+      emergency: layer2bStatus.emergency,
+      budget: layer2bStatus.budget,
+      layer2b: {
+        activated,
+        ready: readiness.ready && !activated &&
+          !layer2bStatus.emergency.stopped &&
+          !layer2bStatus.activeRequestId &&
+          !layer2bStatus.budget.capBreached,
+        blockers: readiness.blockers,
+        provider: "meta-model-api",
+        model: "muse-spark-1.3",
+        dailyCapUsd: 0.5,
+        monthlyCapUsd: 10,
+        systemInstructionsVersion: "tri-system-instructions-v4-2026-12-28",
+        systemInstructionsSha256:
+          "e90285c09b158396917f15509b96142d5805f29cd0a115f9156d75c1e41601dc",
+        approvalExpiresAtUtc:
+          layer2bStatus.systemInstructionsApproval?.expiresAtUtc ?? null,
+        angelAiKnowledge: "HOLD_READ_ONLY_DESIGN",
       },
     });
   }
@@ -174,6 +196,50 @@ export async function onRequest(context: {
       { ok: false, reason: "audit-checkpoint-unavailable" },
       { status: 503 },
     );
+  }
+
+  // One-touch Layer 2B: the authenticated operator confirms the
+  // exact package Tri approved. The server checks secret presence
+  // and declarations, then Durable State atomically records budget,
+  // System Instructions and Admin approvals and switches Spark.
+  if (body.action === "activate-layer2b") {
+    if (body.confirmLayer2B !== true) {
+      return Response.json(
+        { ok: false, reason: "layer2b-confirmation-required" },
+        { status: 400 },
+      );
+    }
+    const readiness = layer2bEnvReadiness(env);
+    if (!readiness.ready) {
+      return Response.json(
+        { ok: false, reason: "layer2b-not-ready",
+          blockers: readiness.blockers },
+        { status: 409 },
+      );
+    }
+    const result = await authority.activateLayer2B({
+      approvedBySubject: principal.userId,
+      approvedByEmail: principal.email,
+      environment,
+      approvalNonce: crypto.randomUUID().replaceAll("-", "").slice(0, 24),
+      facts,
+    });
+    if (!result.ok) {
+      return Response.json(result, { status: 409 });
+    }
+    if (!result.alreadyActivated) await writeCheckpoint();
+    const status = await authority.layer2bStatus();
+    const updatedFacts = capabilityFactsFromEnv(env, status);
+    return Response.json({
+      ...result,
+      control: await authority.getControl(updatedFacts),
+      layer2b: {
+        activated: layer2bApprovalValid(env, status),
+        ready: false,
+        blockers: [],
+        angelAiKnowledge: "HOLD_READ_ONLY_DESIGN",
+      },
+    });
   }
 
   // Step 1: authenticated approver creates a bound, expiring record.

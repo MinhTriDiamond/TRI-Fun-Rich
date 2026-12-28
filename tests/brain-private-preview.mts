@@ -5,6 +5,7 @@ import {
   TriBrainCheckpointDurableObject,
   TriBrainDurableStateCore,
   TriBrainStateDurableObject,
+  createMuseSparkAdapter,
   maxCallCostUsd,
   verifySystemInstructionsApproval,
   type DurableStorage,
@@ -18,8 +19,13 @@ import { createSimulationProvider } from "../src/brain/provider.ts";
 import {
   SYSTEM_INSTRUCTIONS_SHA256,
   SYSTEM_INSTRUCTIONS_VERSION,
+  canonicalInstructions,
 } from "../src/brain/gateway.ts";
-import { selectFallback, DEFAULT_BRAIN_CONTROL } from "../src/brain/admin-control.ts";
+import {
+  isLayer2BControl,
+  selectFallback,
+  DEFAULT_BRAIN_CONTROL,
+} from "../src/brain/admin-control.ts";
 
 const PREVIEW = "feature-tri-brain-layer01.tri-fun-rich.pages.dev";
 const CTX = { environment: "preview", deployment: "tri-fun-rich-preview" };
@@ -544,4 +550,174 @@ assert.equal(verifySystemInstructionsApproval(approval, {
   assert.equal(completed?.state, "RUNNING");
 }
 
-console.log("brain-private-preview: fallback lock, bound approvals, mandatory checkpoint, max reserve, restart/disconnect/concurrency/settlement tests passed");
+
+// Layer 2B one-touch activation is one atomic Durable mutation.
+{
+  const storage = new SimulationStorage();
+  const authority = new TriBrainDurableStateCore(storage);
+  const configuredFacts = {
+    providers: {
+      simulation: { configured: true, approved: true },
+      "meta-model-api": { configured: true, approved: false },
+    },
+    models: {
+      "simulation/simulation": { configured: true, approved: true },
+      "meta-model-api/muse-spark-1.3": {
+        configured: true, approved: false,
+      },
+    },
+  };
+  const missingKey = await authority.activateLayer2B({
+    approvedBySubject: principal.userId,
+    approvedByEmail: principal.email,
+    environment: "preview",
+    approvalNonce: "missingkey123",
+    facts: {
+      providers: {
+        "meta-model-api": { configured: false, approved: false },
+      },
+      models: {
+        "meta-model-api/muse-spark-1.3": {
+          configured: false, approved: false,
+        },
+      },
+    },
+  });
+  assert.equal(missingKey.ok, false);
+  assert.equal((await authority.layer2bStatus()).budget.dailyCapUsd, 0);
+
+  const activated = await authority.activateLayer2B({
+    approvedBySubject: principal.userId,
+    approvedByEmail: principal.email,
+    environment: "preview",
+    approvalNonce: "onetouch123456",
+    facts: configuredFacts,
+  });
+  assert.equal(activated.ok, true, activated.reason);
+  assert.equal(activated.budget.dailyCapUsd, 0.5);
+  assert.equal(activated.budget.monthlyCapUsd, 10);
+  assert.equal(activated.budget.budgetVersion, 2);
+  assert.ok(isLayer2BControl(activated.control));
+  assert.equal(activated.control.fallbackEnabled, false);
+  assert.equal(activated.systemInstructionsApproval?.instructionsVersion,
+    SYSTEM_INSTRUCTIONS_VERSION);
+  assert.equal(activated.systemInstructionsApproval?.instructionsSha256,
+    SYSTEM_INSTRUCTIONS_SHA256);
+  assert.equal(activated.systemInstructionsApproval?.budgetApprovalId,
+    activated.budget.budgetApprovalId);
+  const snap = await authority.snapshot();
+  const scopes = Object.values(snap.approvals).map((record) => record.scope);
+  assert.ok(scopes.includes("budget"));
+  assert.ok(scopes.includes("system-instructions"));
+  assert.ok(scopes.includes("admin-control"));
+  assert.equal(snap.audit.at(-1)?.model, "muse-spark-1.3");
+
+  const restarted = new TriBrainDurableStateCore(storage, {
+    dailyCapUsd: 0, monthlyCapUsd: 0,
+  });
+  const again = await restarted.activateLayer2B({
+    approvedBySubject: principal.userId,
+    approvedByEmail: principal.email,
+    environment: "preview",
+    approvalNonce: "onetouch789012",
+    facts: configuredFacts,
+  });
+  assert.equal(again.ok, true);
+  assert.equal(again.alreadyActivated, true);
+  assert.equal(again.control.version, activated.control.version);
+  assert.equal(again.budget.budgetVersion, 2);
+
+  await restarted.setEmergencyStop(true, "operator-stop");
+  const stopped = await new TriBrainDurableStateCore(
+    new SimulationStorage()).activateLayer2B({
+      approvedBySubject: principal.userId,
+      approvedByEmail: principal.email,
+      environment: "production",
+      approvalNonce: "production123",
+      facts: configuredFacts,
+    });
+  assert.equal(stopped.ok, false, "production activation is locked");
+}
+
+// Muse Spark streaming requests usage and parses cached tokens.
+{
+  const authority = new TriBrainDurableStateCore(new SimulationStorage());
+  const facts = {
+    providers: { "meta-model-api": { configured: true, approved: false } },
+    models: {
+      "meta-model-api/muse-spark-1.3": {
+        configured: true, approved: false,
+      },
+    },
+  };
+  const activated = await authority.activateLayer2B({
+    approvedBySubject: principal.userId,
+    approvedByEmail: principal.email,
+    environment: "preview",
+    approvalNonce: "adapter123456",
+    facts,
+  });
+  let requestBody: any = null;
+  let requestHeaders: Headers | null = null as Headers | null;
+  const adapter = createMuseSparkAdapter({
+    enabled: true,
+    providerApproved: true,
+    budgetApproved: true,
+    systemInstructionsApproved: true,
+    systemInstructionsApproval: activated.systemInstructionsApproval!,
+    environment: "preview",
+    dailyCapUsd: activated.budget.dailyCapUsd,
+    monthlyCapUsd: activated.budget.monthlyCapUsd,
+    budgetVersion: activated.budget.budgetVersion,
+    budgetApprovalId: activated.budget.budgetApprovalId,
+    apiKey: "test-key-not-real",
+    modelId: "muse-spark-1.3",
+    gatewayUrl: "https://gateway.ai.cloudflare.com/v1/" +
+      "6083e34ad429331916b93ba8a5ede81d/tri-brain-private-preview/" +
+      "custom-meta-model-api/v1/chat/completions",
+    gatewayAuthToken: "test-gateway-token-not-real",
+    providerAllowlist: ["meta-model-api"],
+    modelAllowlist: ["muse-spark-1.3"],
+    endpointOriginAllowlist: ["https://gateway.ai.cloudflare.com"],
+    maxInputTokens: 8000,
+    maxOutputTokens: 2000,
+  }, (async (_url: string, init: any) => {
+    requestBody = JSON.parse(init.body);
+    requestHeaders = new Headers(init.headers);
+    return new Response(
+      'data: {"choices":[{"delta":{"content":"Xin chào"},"finish_reason":null}]}\n\n' +
+      'data: {"id":"meta-test-1","choices":[{"delta":{},"finish_reason":"stop"}],' +
+      '"usage":{"prompt_tokens":100,"completion_tokens":20,"total_tokens":120,' +
+      '"prompt_tokens_details":{"cached_tokens":40}}}\n\n' +
+      "data: [DONE]\n\n",
+      { status: 200, headers: { "content-type": "text/event-stream" } },
+    );
+  }) as typeof fetch);
+  const events = [];
+  for await (const event of adapter.streamEvents({
+    requestId: "layer2b-adapter-test",
+    provider: "meta-model-api",
+    model: "muse-spark-1.3",
+    systemInstructions: canonicalInstructions(),
+    systemInstructionsVersion: SYSTEM_INSTRUCTIONS_VERSION,
+    systemInstructionsSha256: SYSTEM_INSTRUCTIONS_SHA256,
+    userMessage: "Xin chào TRI",
+    context: "",
+    maxInputTokens: 8000,
+    maxOutputTokens: 2000,
+  })) events.push(event);
+  assert.equal(requestBody.model, "muse-spark-1.3");
+  assert.equal(requestBody.stream, true);
+  assert.deepEqual(requestBody.stream_options, { include_usage: true });
+  assert.equal(requestBody.max_completion_tokens, 2000);
+  assert.equal(requestBody.messages[0].role, "developer");
+  assert.ok(requestHeaders?.get("cf-aig-authorization"));
+  assert.equal(events[0].type, "delta");
+  assert.equal(events[1].type, "usage");
+  if (events[1].type === "usage") {
+    assert.equal(events[1].usage.cachedInputTokens, 40);
+    assert.equal(events[1].usage.settlement, "SETTLED");
+  }
+}
+
+console.log("brain-private-preview: fallback lock, bound approvals, mandatory checkpoint, max reserve, restart/disconnect/concurrency/settlement, Layer 2B one-touch and Spark streaming usage tests passed");

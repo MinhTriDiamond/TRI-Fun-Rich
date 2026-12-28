@@ -14,7 +14,7 @@
     var root = document.getElementById("triAdminControl");
     if (!root) return;
     root.hidden = false;
-    var state = { control: null, emergency: null, budget: null };
+    var state = { control: null, emergency: null, budget: null, layer2b: null };
 
     function esc(v) {
       return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
@@ -45,6 +45,16 @@
       var html = "<h3>Bảng điều khiển bộ não TRI - TRI Brain Control</h3>" +
         "<p>Phiên bản cấu hình - Config version: <strong>" + c.version + "</strong> · " +
         "Phê duyệt - Approval: " + esc(c.approvalId) + "</p>" +
+        (state.layer2b ? "<section><h4>Layer 2B - TRI First Conversation</h4>" +
+          "<p>" + (state.layer2b.activated ?
+            "Đã kích hoạt Muse Spark 1.3 trên Private Preview. Activated." :
+            state.layer2b.ready ?
+              "Sẵn sàng kích hoạt một chạm: Muse Spark 1.3, ngân sách 0,50 USD/ngày và 10 USD/tháng, System Instructions v4. Ready for one-touch activation." :
+              "Chưa sẵn sàng kích hoạt. Kiểm tra khóa phía máy chủ và cấu hình Preview. Not ready.") +
+          "</p><p><small>ANGEL AI Knowledge: HOLD - thiết kế read-only, chưa gắn khóa hoặc công cụ. Read-only design hold.</small></p>" +
+          (state.layer2b.ready ?
+            '<button type="button" id="triActivateLayer2B">Kích hoạt Layer 2B một chạm - Activate Layer 2B</button>' : "") +
+          "</section>" : "") +
         "<p>Ngân sách - Budget: " + state.budget.dailyCapUsd + " USD/ngày - day · " +
         state.budget.monthlyCapUsd + " USD/tháng - month · phiên bản - version " +
         state.budget.budgetVersion + "</p>" +
@@ -77,6 +87,8 @@
         "<p><small>Nút gạt không tự cấp khóa, ngân sách hay quyền gọi thật. " +
         "Toggles never grant keys, budget, or real-call permission.</small></p>";
       root.innerHTML = html;
+      var activateButton = document.getElementById("triActivateLayer2B");
+      if (activateButton) activateButton.addEventListener("click", activateLayer2B);
       document.getElementById("triControlSave").addEventListener("click", save);
       document.getElementById("triControlRollback").addEventListener("click", rollback);
       document.getElementById("triEmergencyStop").addEventListener("change", emergency);
@@ -119,6 +131,25 @@
         if (!result.ok) throw new Error(result.reason || "approval-rejected");
         return approvalId;
       });
+    }
+    function activateLayer2B() {
+      if (!window.confirm(
+        "Kích hoạt Layer 2B? Muse Spark 1.3, ngân sách 0,50 USD/ngày và 10 USD/tháng, chỉ Private Preview. Activate Layer 2B?"
+      )) return;
+      post({ action: "activate-layer2b", confirmLayer2B: true })
+        .then(function (result) {
+          if (result.ok) {
+            state.control = result.control;
+            state.budget = result.budget;
+            state.layer2b = result.layer2b;
+            render("Layer 2B đã kích hoạt. Tri gửi lời chào đầu tiên trong khung chat nhé.");
+          } else {
+            render("Kích hoạt Layer 2B bị từ chối: " + (result.reason || "không rõ"));
+            load();
+          }
+        }).catch(function () {
+          render("Không kết nối được API admin Preview.");
+        });
     }
     function save() {
       var config = collect();
@@ -185,6 +216,7 @@
           state.control = result.control;
           state.emergency = result.emergency;
           state.budget = result.budget;
+          state.layer2b = result.layer2b;
           render();
         })
         .catch(function () {

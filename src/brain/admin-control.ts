@@ -250,6 +250,65 @@ export function selectRoute(
   return enabled.find((m) => m.role === "primary") ?? null;
 }
 
+export const LAYER2B_PACKAGE = {
+  provider: "meta-model-api",
+  model: "muse-spark-1.3",
+  dailyCapUsd: 0.5,
+  monthlyCapUsd: 10,
+  maxInputTokens: 8000,
+  maxOutputTokens: 2000,
+  concurrency: 1,
+  fallbackEnabled: false,
+  automaticRetry: false,
+  angelAiKnowledgeEnabled: false,
+} as const;
+
+// Exact one-touch Layer 2B routing. Simulation is disabled rather
+// than kept as a silent fallback; Ember, Wonder, Gemini and OpenAI
+// remain off. Capability facts are applied by the Durable authority.
+export function buildLayer2BControl(
+  current: BrainControlConfig,
+  approvalId: string,
+  updatedBy: string,
+  updatedAtUtc: string,
+): BrainControlConfig {
+  const base = normalizeBrainControlConfig(structuredClone(current));
+  return {
+    ...base,
+    version: current.version + 1,
+    approvalId,
+    updatedBy,
+    updatedAtUtc,
+    fallbackEnabled: false,
+    providers: base.providers.map((provider) => ({
+      ...provider,
+      enabled: provider.provider === LAYER2B_PACKAGE.provider,
+    })),
+    models: base.models.map((model) => {
+      const selected = model.provider === LAYER2B_PACKAGE.provider &&
+        model.model === LAYER2B_PACKAGE.model;
+      return {
+        ...model,
+        enabled: selected,
+        role: selected ? "primary" as const : "off" as const,
+      };
+    }),
+  };
+}
+
+export function isLayer2BControl(config: BrainControlConfig): boolean {
+  const normalized = normalizeBrainControlConfig(config);
+  return !normalized.fallbackEnabled &&
+    normalized.providers.every((provider) =>
+      provider.enabled === (provider.provider === LAYER2B_PACKAGE.provider)) &&
+    normalized.models.every((model) => {
+      const selected = model.provider === LAYER2B_PACKAGE.provider &&
+        model.model === LAYER2B_PACKAGE.model;
+      return model.enabled === selected &&
+        model.role === (selected ? "primary" : "off");
+    });
+}
+
 export function selectFallback(
   config: BrainControlConfig,
   failed: ModelControl,

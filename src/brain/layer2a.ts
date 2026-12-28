@@ -29,7 +29,10 @@ import {
 } from "./provider";
 import {
   DEFAULT_BRAIN_CONTROL,
+  LAYER2B_PACKAGE,
   applyCapabilities,
+  buildLayer2BControl,
+  isLayer2BControl,
   canonicalBrainControlConfig,
   validateControlConfig,
   type BrainControlConfig,
@@ -297,6 +300,7 @@ interface DurableState {
   control: BrainControlConfig;
   controlHistory: BrainControlConfig[];
   approvals: Record<string, ApprovalRecord>;
+  systemInstructionsApproval: SystemInstructionsApproval | null;
 }
 
 export function brainControlConfigSha256(
@@ -344,6 +348,7 @@ export class TriBrainDurableStateCore {
       existing.budgetApprovalId ??= "layer-2a-budget-zero";
       existing.activeRequestId ??= null;
       existing.approvals ??= {};
+      existing.systemInstructionsApproval ??= null;
       existing.emergency ??= { stopped: false, reason: "", state: "RUNNING", resumeGeneration: 0, resumeTransactionId: null };
       existing.emergency.state ??= existing.emergency.stopped ? "STOPPED" : "RUNNING";
       // RESUMING is an execution lock, never an open state. Normalize
@@ -369,6 +374,7 @@ export class TriBrainDurableStateCore {
       control: structuredClone(DEFAULT_BRAIN_CONTROL),
       controlHistory: [],
       approvals: {},
+      systemInstructionsApproval: null,
     };
   }
   private run<T>(fn: (state: DurableState) => T): Promise<T> {
@@ -497,28 +503,33 @@ export class TriBrainDurableStateCore {
     });
   }
 
+  private appendAuditState(state: DurableState, input: {
+    requestId: string; userId: string; action: string; model: string;
+    decision: string; reason: string;
+  }) {
+    const prevHash = state.audit.length ? state.audit[state.audit.length - 1].hash : "genesis";
+    const base = {
+      seq: state.audit.length + 1,
+      prevHash,
+      timeUtc: new Date().toISOString(),
+      requestId: safeId(input.requestId),
+      userId: safeId(input.userId),
+      action: safeFrom(AUDIT_ACTIONS)(input.action),
+      model: safeFrom(AUDIT_MODELS)(input.model === "fake" ? "simulation" : input.model),
+      decision: safeFrom(AUDIT_DECISIONS)(input.decision.toLowerCase()),
+      reason: safeCode(input.reason),
+      instructionsVersion: SYSTEM_INSTRUCTIONS_VERSION,
+    };
+    const entry = { ...base, hash: sha256Hex(prevHash + "\n" + JSON.stringify(base)) };
+    state.audit.push(entry);
+    return { ...entry };
+  }
+
   appendAudit(input: {
     requestId: string; userId: string; action: string; model: string;
     decision: string; reason: string;
   }) {
-    return this.run((state) => {
-      const prevHash = state.audit.length ? state.audit[state.audit.length - 1].hash : "genesis";
-      const base = {
-        seq: state.audit.length + 1,
-        prevHash,
-        timeUtc: new Date().toISOString(),
-        requestId: safeId(input.requestId),
-        userId: safeId(input.userId),
-        action: safeFrom(AUDIT_ACTIONS)(input.action),
-        model: safeFrom(AUDIT_MODELS)(input.model === "fake" ? "simulation" : input.model),
-        decision: safeFrom(AUDIT_DECISIONS)(input.decision.toLowerCase()),
-        reason: safeCode(input.reason),
-        instructionsVersion: SYSTEM_INSTRUCTIONS_VERSION,
-      };
-      const entry = { ...base, hash: sha256Hex(prevHash + "\n" + JSON.stringify(base)) };
-      state.audit.push(entry);
-      return { ...entry };
-    });
+    return this.run((state) => this.appendAuditState(state, input));
   }
 
   auditCheckpoint(secret: string) {
@@ -892,6 +903,213 @@ export class TriBrainDurableStateCore {
     });
   }
 
+
+  layer2bStatus() {
+    return this.run((state) => ({
+      budget: {
+        dailyCapUsd: state.dailyCapUsd,
+        monthlyCapUsd: state.monthlyCapUsd,
+        budgetVersion: state.budgetVersion,
+        budgetApprovalId: state.budgetApprovalId,
+        capBreached: state.capBreached,
+      },
+      control: structuredClone(state.control),
+      emergency: { ...state.emergency },
+      activeRequestId: state.activeRequestId,
+      systemInstructionsApproval: state.systemInstructionsApproval
+        ? structuredClone(state.systemInstructionsApproval) : null,
+    }));
+  }
+
+  // One authenticated operator action, one serialized Durable
+  // mutation: budget approval + exact caps, System Instructions v4
+  // approval, Admin approval + Spark primary control, and audit.
+  // Server capability facts must already prove the Meta key and
+  // Cloudflare Gateway token are configured; this method grants the
+  // approval fact only inside the same atomic state transition.
+  activateLayer2B(input: {
+    approvedBySubject: string;
+    approvedByEmail: string;
+    environment: string;
+    approvalNonce: string;
+    facts: CapabilityFacts;
+  }, nowMs = Date.now()): Promise<Layer2BActivationResult> {
+    return this.run((state): Layer2BActivationResult => {
+      const fail = (reason: string): Layer2BActivationResult => ({
+        ok: false, reason, alreadyActivated: false,
+        budget: {
+          dailyCapUsd: state.dailyCapUsd,
+          monthlyCapUsd: state.monthlyCapUsd,
+          budgetVersion: state.budgetVersion,
+          budgetApprovalId: state.budgetApprovalId,
+          capBreached: state.capBreached,
+        },
+        control: structuredClone(state.control),
+        systemInstructionsApproval: state.systemInstructionsApproval
+          ? structuredClone(state.systemInstructionsApproval) : null,
+      });
+      if (input.environment !== "preview") return fail("layer2b-preview-only");
+      if (!input.approvedBySubject || !input.approvedByEmail) {
+        return fail("layer2b-operator-required");
+      }
+      if (!/^[a-z0-9][a-z0-9-]{7,47}$/.test(input.approvalNonce)) {
+        return fail("layer2b-approval-nonce-invalid");
+      }
+      const providerFact = input.facts.providers[LAYER2B_PACKAGE.provider];
+      const modelFact = input.facts.models[
+        `${LAYER2B_PACKAGE.provider}/${LAYER2B_PACKAGE.model}`];
+      if (!providerFact?.configured || !modelFact?.configured) {
+        return fail("layer2b-provider-not-configured");
+      }
+      if (state.emergency.stopped || state.emergency.state !== "RUNNING") {
+        return fail("emergency-stop");
+      }
+      if (state.activeRequestId) return fail("layer2b-request-active");
+      if (state.capBreached) return fail("layer2b-cap-breached");
+
+      const exactBudget = state.dailyCapUsd === LAYER2B_PACKAGE.dailyCapUsd &&
+        state.monthlyCapUsd === LAYER2B_PACKAGE.monthlyCapUsd;
+      const currentApproval = state.systemInstructionsApproval ?? undefined;
+      const approvalValid = verifySystemInstructionsApproval(currentApproval, {
+        environment: input.environment,
+        provider: LAYER2B_PACKAGE.provider,
+        model: LAYER2B_PACKAGE.model,
+        dailyCapUsd: state.dailyCapUsd,
+        monthlyCapUsd: state.monthlyCapUsd,
+        budgetVersion: state.budgetVersion,
+        budgetApprovalId: state.budgetApprovalId,
+      }, nowMs);
+      if (exactBudget && approvalValid && isLayer2BControl(state.control)) {
+        return {
+          ok: true, reason: "layer2b-already-activated",
+          alreadyActivated: true,
+          budget: {
+            dailyCapUsd: state.dailyCapUsd,
+            monthlyCapUsd: state.monthlyCapUsd,
+            budgetVersion: state.budgetVersion,
+            budgetApprovalId: state.budgetApprovalId,
+            capBreached: state.capBreached,
+          },
+          control: structuredClone(state.control),
+          systemInstructionsApproval: structuredClone(currentApproval!),
+        };
+      }
+
+      const nowIso = new Date(nowMs).toISOString();
+      const shortExpiry = new Date(nowMs + 15 * 60_000).toISOString();
+      const approvalExpiry = new Date(
+        nowMs + 30 * 24 * 3600_000).toISOString();
+      const budgetVersion = exactBudget
+        ? state.budgetVersion : state.budgetVersion + 1;
+      const budgetApprovalId = exactBudget
+        ? state.budgetApprovalId
+        : `layer2b-budget-v${budgetVersion}-${input.approvalNonce}`;
+      const adminApprovalId =
+        `layer2b-admin-v${state.control.version + 1}-${input.approvalNonce}`;
+      const instructionsApprovalId =
+        `layer2b-instructions-v4-${input.approvalNonce}`;
+      if (state.approvals[adminApprovalId] ||
+          state.approvals[instructionsApprovalId] ||
+          (!exactBudget && state.approvals[budgetApprovalId])) {
+        return fail("layer2b-approval-id-conflict");
+      }
+
+      const approvedFacts: CapabilityFacts = structuredClone(input.facts);
+      approvedFacts.providers[LAYER2B_PACKAGE.provider] = {
+        configured: true, approved: true,
+      };
+      approvedFacts.models[
+        `${LAYER2B_PACKAGE.provider}/${LAYER2B_PACKAGE.model}`] = {
+        configured: true, approved: true,
+      };
+      const candidate = applyCapabilities(buildLayer2BControl(
+        state.control, adminApprovalId, input.approvedByEmail, nowIso,
+      ), approvedFacts);
+      const validation = validateControlConfig(candidate);
+      if (!validation.ok) return fail("layer2b-control-invalid");
+      const configSha256 = brainControlConfigSha256(candidate);
+
+      if (!exactBudget) {
+        state.approvals[budgetApprovalId] = {
+          id: budgetApprovalId, scope: "budget",
+          approvedBySubject: input.approvedBySubject,
+          approvedByEmail: input.approvedByEmail,
+          environment: input.environment,
+          budgetVersion,
+          dailyCapUsd: LAYER2B_PACKAGE.dailyCapUsd,
+          monthlyCapUsd: LAYER2B_PACKAGE.monthlyCapUsd,
+          createdAtUtc: nowIso, expiresAtUtc: shortExpiry,
+          consumedAtUtc: nowIso,
+        };
+        state.dailyCapUsd = LAYER2B_PACKAGE.dailyCapUsd;
+        state.monthlyCapUsd = LAYER2B_PACKAGE.monthlyCapUsd;
+        state.budgetVersion = budgetVersion;
+        state.budgetApprovalId = budgetApprovalId;
+      }
+      state.approvals[instructionsApprovalId] = {
+        id: instructionsApprovalId, scope: "system-instructions",
+        approvedBySubject: input.approvedBySubject,
+        approvedByEmail: input.approvedByEmail,
+        environment: input.environment,
+        budgetVersion, budgetApprovalId,
+        dailyCapUsd: LAYER2B_PACKAGE.dailyCapUsd,
+        monthlyCapUsd: LAYER2B_PACKAGE.monthlyCapUsd,
+        provider: LAYER2B_PACKAGE.provider,
+        model: LAYER2B_PACKAGE.model,
+        instructionsVersion: SYSTEM_INSTRUCTIONS_VERSION,
+        instructionsSha256: SYSTEM_INSTRUCTIONS_SHA256,
+        createdAtUtc: nowIso, expiresAtUtc: approvalExpiry,
+      };
+      state.systemInstructionsApproval = {
+        approvalId: instructionsApprovalId,
+        approvedBySubject: input.approvedBySubject,
+        approvedByEmail: input.approvedByEmail,
+        environment: input.environment,
+        provider: LAYER2B_PACKAGE.provider,
+        model: LAYER2B_PACKAGE.model,
+        instructionsVersion: SYSTEM_INSTRUCTIONS_VERSION,
+        instructionsSha256: SYSTEM_INSTRUCTIONS_SHA256,
+        dailyCapUsd: LAYER2B_PACKAGE.dailyCapUsd,
+        monthlyCapUsd: LAYER2B_PACKAGE.monthlyCapUsd,
+        budgetVersion, budgetApprovalId,
+        expiresAtUtc: approvalExpiry,
+      };
+      state.approvals[adminApprovalId] = {
+        id: adminApprovalId, scope: "admin-control",
+        approvedBySubject: input.approvedBySubject,
+        approvedByEmail: input.approvedByEmail,
+        environment: input.environment,
+        configVersion: candidate.version, configSha256,
+        createdAtUtc: nowIso, expiresAtUtc: shortExpiry,
+        consumedAtUtc: nowIso,
+      };
+      state.controlHistory.push(structuredClone(state.control));
+      if (state.controlHistory.length > 20) state.controlHistory.shift();
+      state.control = candidate;
+      this.appendAuditState(state, {
+        requestId: adminApprovalId,
+        userId: input.approvedBySubject,
+        action: "admin-control",
+        model: LAYER2B_PACKAGE.model,
+        decision: "allow",
+        reason: "admin-control-updated",
+      });
+      return {
+        ok: true, reason: "layer2b-activated", alreadyActivated: false,
+        budget: {
+          dailyCapUsd: state.dailyCapUsd,
+          monthlyCapUsd: state.monthlyCapUsd,
+          budgetVersion: state.budgetVersion,
+          budgetApprovalId: state.budgetApprovalId,
+          capBreached: state.capBreached,
+        },
+        control: structuredClone(state.control),
+        systemInstructionsApproval:
+          structuredClone(state.systemInstructionsApproval),
+      };
+    });
+  }
+
   snapshot() {
     return this.run((state) => JSON.parse(JSON.stringify(state)) as DurableState);
   }
@@ -903,6 +1121,19 @@ export class TriBrainDurableStateCore {
 // audit, idempotency, emergency and concurrency mutation through it.
 // Internal routes require a server-only token; missing token fails
 // closed for every mutation and snapshot.
+
+export interface Layer2BActivationResult {
+  ok: boolean;
+  reason: string;
+  alreadyActivated: boolean;
+  budget: {
+    dailyCapUsd: number; monthlyCapUsd: number;
+    budgetVersion: number; budgetApprovalId: string;
+    capBreached: boolean;
+  };
+  control: BrainControlConfig;
+  systemInstructionsApproval: SystemInstructionsApproval | null;
+}
 
 export interface DurableAuthority {
   reserve(id: string, userId: string, estimateUsd: number, nowMs?: number): Promise<unknown>;
@@ -966,6 +1197,18 @@ export interface DurableAuthority {
     approvedBySubject: string; approvedByEmail: string; environment: string;
     facts: CapabilityFacts;
   }): Promise<BrainControlConfig | null>;
+  layer2bStatus(): Promise<{
+    budget: Layer2BActivationResult["budget"];
+    control: BrainControlConfig;
+    emergency: EmergencyStatus;
+    activeRequestId: string | null;
+    systemInstructionsApproval: SystemInstructionsApproval | null;
+  }>;
+  activateLayer2B(input: {
+    approvedBySubject: string; approvedByEmail: string;
+    environment: string; approvalNonce: string;
+    facts: CapabilityFacts;
+  }): Promise<Layer2BActivationResult>;
   snapshot(): Promise<DurableState>;
 }
 
@@ -1029,6 +1272,8 @@ export class TriBrainStateDurableObject {
       case "/control-get": return json(await this.core.getControl(body.facts));
       case "/control-update": return json(await this.core.updateControl(body as Parameters<TriBrainDurableStateCore["updateControl"]>[0]));
       case "/control-rollback": return json(await this.core.rollbackControl(body as Parameters<TriBrainDurableStateCore["rollbackControl"]>[0]));
+      case "/layer2b-status": return json(await this.core.layer2bStatus());
+      case "/layer2b-activate": return json(await this.core.activateLayer2B(body as Parameters<TriBrainDurableStateCore["activateLayer2B"]>[0]));
       default:
         return Response.json({ ok: false, reason: "unknown-durable-route" }, { status: 404 });
     }
@@ -1244,6 +1489,14 @@ export class DurableStateClient implements DurableAuthority {
   }
   rollbackControl(input: Parameters<DurableAuthority["rollbackControl"]>[0]) {
     return this.call<BrainControlConfig | null>("/control-rollback", { ...input });
+  }
+  layer2bStatus() {
+    return this.call<Awaited<ReturnType<DurableAuthority["layer2bStatus"]>>>(
+      "/layer2b-status",
+    );
+  }
+  activateLayer2B(input: Parameters<DurableAuthority["activateLayer2B"]>[0]) {
+    return this.call<Layer2BActivationResult>("/layer2b-activate", { ...input });
   }
   snapshot() { return this.call<DurableState>("/snapshot"); }
 }
@@ -1465,9 +1718,11 @@ export function createMuseSparkAdapter(
       body: JSON.stringify({
         model: config.modelId,
         stream: true,
-        max_tokens: request.maxOutputTokens,
+        // Meta omits usage from streamed responses unless requested.
+        stream_options: { include_usage: true },
+        max_completion_tokens: request.maxOutputTokens,
         messages: [
-          { role: "system", content: request.systemInstructions },
+          { role: "developer", content: request.systemInstructions },
           ...(request.context
             ? [{ role: "user", content: `[Ngữ cảnh được phép]\n${request.context}` }]
             : []),
@@ -1509,8 +1764,13 @@ export function createMuseSparkAdapter(
             rawUsage.completion_tokens ?? rawUsage.output_tokens,
           );
           const total = Number(rawUsage.total_tokens);
+          const cachedInputTokens = Number(
+            rawUsage.prompt_tokens_details?.cached_tokens ??
+            rawUsage.input_tokens_details?.cached_tokens ?? 0,
+          );
           const candidate: ProviderUsage = {
             inputTokens,
+            cachedInputTokens,
             outputTokens,
             billableTokens: Number.isFinite(total)
               ? total
@@ -1602,6 +1862,9 @@ export function maxCallCostUsd(
   model: string,
   inputTokens: number,
   maxOutputTokens: number,
+  cachedInputTokens = 0,
 ): number {
-  return estimateCostUsd(model, inputTokens, maxOutputTokens);
+  return estimateCostUsd(
+    model, inputTokens, maxOutputTokens, cachedInputTokens,
+  );
 }

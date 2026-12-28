@@ -21,6 +21,7 @@ import {
 } from "../../../src/brain/integration";
 import { createSimulationProvider } from "../../../src/brain/provider";
 import {
+  angelQuotaCapsFromEnv,
   capabilityFactsFromEnv,
   layer2bApprovalValid,
   layer2bEnvReadiness,
@@ -127,6 +128,10 @@ export async function onRequest(context: {
       );
     }
     const control = await authority.getControl(facts);
+    const angelCaps = angelQuotaCapsFromEnv(env);
+    const angelQuota = await authority.angelQuotaStatus(
+      angelCaps.dailyCap, angelCaps.monthlyCap,
+    ).catch(() => null);
     const readiness = layer2bEnvReadiness(env);
     const activated = layer2bApprovalValid(env, layer2bStatus);
     return Response.json({
@@ -134,6 +139,13 @@ export async function onRequest(context: {
       control,
       emergency: layer2bStatus.emergency,
       budget: layer2bStatus.budget,
+      angelAi: {
+        provider: env.TRI_BRAIN_PROVIDER ?? "simulation",
+        configured: facts.providers["angel-ai"]?.configured ?? false,
+        approved: facts.providers["angel-ai"]?.approved ?? false,
+        quota: angelQuota,
+        quotaStatus: "tri-durable-cap-provider-unverified",
+      },
       layer2b: {
         activated,
         ready: readiness.ready && !activated &&
@@ -150,7 +162,7 @@ export async function onRequest(context: {
           "e90285c09b158396917f15509b96142d5805f29cd0a115f9156d75c1e41601dc",
         approvalExpiresAtUtc:
           layer2bStatus.systemInstructionsApproval?.expiresAtUtc ?? null,
-        angelAiKnowledge: "HOLD_READ_ONLY_DESIGN",
+        angelAiKnowledge: "ANGEL_AI_CHAT_PREVIEW_QUOTA_GOVERNED",
       },
     });
   }
@@ -237,7 +249,7 @@ export async function onRequest(context: {
         activated: layer2bApprovalValid(env, status),
         ready: false,
         blockers: [],
-        angelAiKnowledge: "HOLD_READ_ONLY_DESIGN",
+        angelAiKnowledge: "ANGEL_AI_CHAT_PREVIEW_QUOTA_GOVERNED",
       },
     });
   }

@@ -49,12 +49,14 @@ export const DEFAULT_BRAIN_CONTROL: BrainControlConfig = {
   fallbackEnabled: false,
   providers: [
     { provider: "simulation", labelVi: "Simulation - Mô phỏng", labelEn: "Simulation Provider", enabled: true, configured: true, approved: true },
+    { provider: "angel-ai", labelVi: "ANGEL AI - Nguồn tri thức hỗ trợ TRI", labelEn: "ANGEL AI - Supporting knowledge source", enabled: false, configured: false, approved: false },
     { provider: "meta-model-api", labelVi: "Meta Model API - Muse", labelEn: "Meta Model API - Muse", enabled: false, configured: false, approved: false },
     { provider: "google-gemini", labelVi: "Google Gemini", labelEn: "Google Gemini", enabled: false, configured: false, approved: false },
     { provider: "openai", labelVi: "OpenAI", labelEn: "OpenAI", enabled: false, configured: false, approved: false },
   ],
   models: [
     { provider: "simulation", model: "simulation", labelVi: "Simulation - Mô phỏng kiểm thử tích hợp", labelEn: "Simulation - Integration Test", enabled: true, role: "primary", priceModel: "mock", configured: true, approved: true },
+    { provider: "angel-ai", model: "angel-ai", labelVi: "ANGEL AI - Học tri thức cho TRI", labelEn: "ANGEL AI - Knowledge for TRI", enabled: false, role: "off", priceModel: "mock", configured: false, approved: false },
     { provider: "meta-model-api", model: "muse-ember-1.1", labelVi: "Muse Ember 1.1 - Việc nhẹ, định tuyến", labelEn: "Muse Ember 1.1 - Light tasks, routing", enabled: false, role: "specialist", priceModel: "muse-ember-1.1", configured: false, approved: false },
     { provider: "meta-model-api", model: "muse-spark-1.3", labelVi: "Muse Spark 1.3 - Chính hằng ngày", labelEn: "Muse Spark 1.3 - Daily primary", enabled: false, role: "primary", priceModel: "muse-spark-1.3", configured: false, approved: false },
     { provider: "meta-model-api", model: "muse-wonder-1.0", labelVi: "Muse Wonder 1.0 - Việc khó, đang khóa", labelEn: "Muse Wonder 1.0 - Hard tasks, locked", enabled: false, role: "specialist", priceModel: "muse-wonder-1.0", configured: false, approved: false },
@@ -98,6 +100,12 @@ export function normalizeBrainControlConfig(
     labelEn: p.provider === LEGACY_SIMULATION_ID || p.provider === "simulation"
       ? "Simulation Provider" : normalizeLabel(p.labelEn),
   }));
+  if (!copy.providers.some((p) => p.provider === "angel-ai")) {
+    copy.providers.push(structuredClone(DEFAULT_BRAIN_CONTROL.providers.find((p) => p.provider === "angel-ai")!));
+  }
+  if (!copy.models.some((m) => m.provider === "angel-ai" && m.model === "angel-ai")) {
+    copy.models.push(structuredClone(DEFAULT_BRAIN_CONTROL.models.find((m) => m.provider === "angel-ai")!));
+  }
   copy.models = copy.models.map((m) => ({
     ...m,
     provider: normalizeSimulationId(m.provider),
@@ -128,6 +136,29 @@ export function applyCapabilities(
 ): BrainControlConfig {
   config = normalizeBrainControlConfig(config);
   facts = normalizeCapabilityFacts(facts);
+  const angelFact = facts.providers["angel-ai"];
+  const angelModelFact = facts.models["angel-ai/angel-ai"];
+  const angelStored = config.models.find((m) => m.provider === "angel-ai");
+  const simulationPrimary = config.models.some((m) =>
+    m.provider === "simulation" && m.enabled && m.role === "primary");
+  const realPrimary = config.models.some((m) =>
+    m.provider !== "simulation" && m.provider !== "angel-ai" &&
+    m.enabled && m.role === "primary");
+  // Tri explicitly approved ANGEL AI on Private Preview and the server
+  // route selects it. Migrate the old Simulation-only stored control
+  // once in view; an explicitly stored ANGEL AI row is always respected,
+  // so Admin can disable it and that decision survives reloads.
+  if (angelFact?.configured && angelFact.approved &&
+      angelModelFact?.configured && angelModelFact.approved &&
+      simulationPrimary && !realPrimary && angelStored && !angelStored.enabled &&
+      config.approvalId === DEFAULT_BRAIN_CONTROL.approvalId) {
+    config.providers = config.providers.map((p) => ({
+      ...p, enabled: p.provider === "angel-ai",
+    }));
+    config.models = config.models.map((m) => m.provider === "angel-ai"
+      ? { ...m, enabled: true, role: "primary" as const }
+      : { ...m, enabled: false, role: "off" as const });
+  }
   return {
     ...structuredClone(config),
     providers: config.providers.map((p) => ({

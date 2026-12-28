@@ -22,7 +22,7 @@
       // every other /api/ path stay locked on every hostname.
       var host=location.hostname.toLowerCase();
       var isPreview=/^[a-z0-9-]+\.tri-fun-rich\.pages\.dev$/.test(host)||host==="localhost"||host==="127.0.0.1";
-      if(isPreview&&((u.pathname==="/api/chat"&&method==="POST")||(u.pathname==="/api/brain/admin-control"&&(method==="GET"||method==="POST"))||(u.pathname==="/api/brain/emergency-stop"&&method==="POST"))) return false;
+      if(isPreview&&((u.pathname==="/api/chat"&&method==="POST")||(u.pathname==="/api/chat/session"&&method==="GET")||(u.pathname==="/api/brain/admin-control"&&(method==="GET"||method==="POST"))||(u.pathname==="/api/brain/emergency-stop"&&method==="POST"))) return false;
       return u.pathname.indexOf("/api/")===0;
     }catch(e){ return true; }
   }

@@ -55,6 +55,8 @@ export interface ChatEnv {
   };
   TRI_ANGEL_AI_KNOWLEDGE_ENABLED?: string;
   TRI_ANGEL_AI_API_KEY?: string;
+  TRI_ANGEL_AI_DAILY_LIMIT?: string;
+  TRI_ANGEL_AI_MONTHLY_LIMIT?: string;
   TRI_DAILY_BUDGET_USD?: string;
   TRI_MONTHLY_BUDGET_USD?: string;
   TRI_MODEL_API_KEY?: string;
@@ -137,15 +139,31 @@ export function layer2bApprovalValid(
         budgetApprovalId: status.budget.budgetApprovalId,
       });
 }
+export function angelQuotaCapsFromEnv(env: ChatEnv): {
+  dailyCap: number; monthlyCap: number; valid: boolean;
+} {
+  const dailyCap = env.TRI_ANGEL_AI_DAILY_LIMIT === undefined
+    ? 50 : Number(env.TRI_ANGEL_AI_DAILY_LIMIT);
+  const monthlyCap = env.TRI_ANGEL_AI_MONTHLY_LIMIT === undefined
+    ? 1000 : Number(env.TRI_ANGEL_AI_MONTHLY_LIMIT);
+  const valid = Number.isInteger(dailyCap) && dailyCap >= 1 && dailyCap <= 1000 &&
+    Number.isInteger(monthlyCap) && monthlyCap >= dailyCap && monthlyCap <= 10000;
+  return { dailyCap, monthlyCap, valid };
+}
 export function capabilityFactsFromEnv(
   env: ChatEnv,
   status: DurableLayer2BStatus | null = null,
 ): CapabilityFacts {
   const readiness = layer2bEnvReadiness(env);
   const metaApproved = layer2bApprovalValid(env, status);
+  const angelConfigured = env.TRI_BRAIN_ENVIRONMENT === "preview" &&
+    Boolean(env.TRI_ANGEL_AI_API_KEY);
+  const angelApproved = angelConfigured &&
+    env.TRI_BRAIN_PROVIDER === "angel-ai" && angelQuotaCapsFromEnv(env).valid;
   return {
     providers: {
       ...SIMULATION_ONLY_CAPABILITIES.providers,
+      "angel-ai": { configured: angelConfigured, approved: angelApproved },
       "meta-model-api": {
         configured: readiness.configured, approved: metaApproved,
       },
@@ -154,6 +172,7 @@ export function capabilityFactsFromEnv(
     },
     models: {
       ...SIMULATION_ONLY_CAPABILITIES.models,
+      "angel-ai/angel-ai": { configured: angelConfigured, approved: angelApproved },
       "meta-model-api/muse-spark-1.3": {
         configured: readiness.configured, approved: metaApproved,
       },
@@ -224,6 +243,7 @@ async function gatewayFromEnv(env: ChatEnv): Promise<IntegratedTriGateway | null
     environment: env.TRI_BRAIN_ENVIRONMENT,
     systemInstructionsApproval: approval,
     timeoutMs: Number(env.TRI_BRAIN_CHAT_TIMEOUT_MS) || undefined,
+    angelQuota: angelQuotaCapsFromEnv(env),
   };
 
   if (providerName === "simulation") {
@@ -236,12 +256,15 @@ async function gatewayFromEnv(env: ChatEnv): Promise<IntegratedTriGateway | null
   }
   if (providerName === "angel-ai") {
     if (env.TRI_BRAIN_ENVIRONMENT !== "preview" || !env.TRI_ANGEL_AI_API_KEY) return null;
+    if (!angelQuotaCapsFromEnv(env).valid) return null;
     const adapter = createAngelAiProvider({ apiKey: env.TRI_ANGEL_AI_API_KEY });
-    const { controlFacts: _controlFacts, ...angelCommon } = common;
     return new IntegratedTriGateway({
-      ...angelCommon,
+      ...common,
       provider: adapter,
-      providers: { "angel-ai/angel-ai": adapter },
+      providers: {
+        "simulation/simulation": createSimulationProvider(),
+        "angel-ai/angel-ai": adapter,
+      },
       route: { provider: "angel-ai", model: "angel-ai", priceModel: "mock" },
     });
   }
@@ -407,6 +430,31 @@ async function serveChat(
       "cache-control": "no-store",
       "x-tri-brain-layer": "layer-2a-integration",
     },
+  });
+}
+
+export async function handleChatSession(
+  request: Request,
+  env: ChatEnv = {},
+): Promise<Response> {
+  if (request.method !== "GET") {
+    return Response.json({ ok: false, reason: "method-not-allowed" }, { status: 405 });
+  }
+  const gateway = await gatewayFromEnv(env);
+  if (!gateway) {
+    return Response.json(
+      { ok: false, reason: "integrated-gateway-not-configured" },
+      { status: 503, headers: { "cache-control": "no-store" } },
+    );
+  }
+  const result = await gateway.authenticateSession(
+    new URL(request.url).hostname,
+    request.headers,
+    { environment: env.TRI_BRAIN_ENVIRONMENT, deployment: env.TRI_BRAIN_DEPLOYMENT },
+  );
+  return Response.json(result.body, {
+    status: result.status,
+    headers: { "cache-control": "no-store" },
   });
 }
 

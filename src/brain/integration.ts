@@ -27,6 +27,7 @@ import {
   type SystemInstructionsApproval,
 } from "./layer2a";
 import {
+  deterministicTriIdentityResponse,
   PILOT_MAX_INPUT_TOKENS,
   PILOT_MAX_OUTPUT_TOKENS,
   estimateProviderInputTokens,
@@ -96,6 +97,7 @@ export interface IntegratedGatewayDeps {
   maxInputTokens?: number;
   maxOutputTokens?: number;
   timeoutMs?: number;
+  angelQuota?: { dailyCap: number; monthlyCap: number };
   cleanupTimeoutMs?: number;
   idempotencyTtlMs?: number;
   onStep?: (step: string) => void;
@@ -232,6 +234,34 @@ export class IntegratedTriGateway {
 
   private step(name: string) {
     this.deps.onStep?.(name);
+  }
+
+  async authenticateSession(
+    hostname: string,
+    headers: Headers,
+    context: GatewayContext = {},
+  ): Promise<{ ok: boolean; status: number; body: Record<string, unknown> }> {
+    const guard = environmentGuard(hostname, context);
+    if (!guard.ok) return { ok: false, status: 503, body: { ok: false, reason: guard.reason } };
+    let principal: AccessPrincipal | null = null;
+    try {
+      principal = this.deps.authenticateOverride
+        ? await this.deps.authenticateOverride(headers)
+        : await verifyAccessWithJwks(
+            headers, this.deps.accessConfig,
+            this.deps.jwksCache ?? { current: null }, this.deps.jwksFetch,
+          );
+    } catch { principal = null; }
+    if (!principal) return { ok: false, status: 401, body: { ok: false, reason: "unauthenticated" } };
+    return {
+      ok: true, status: 200,
+      body: {
+        ok: true, authenticated: true,
+        historyPartition: sha256Hex(`tri-history-v2\n${principal.userId}`).slice(0, 32),
+        provider: this.deps.route.provider,
+        environment: context.environment ?? this.deps.environment ?? "preview",
+      },
+    };
   }
 
   async handleChat(
@@ -492,6 +522,25 @@ export class IntegratedTriGateway {
     this.states.set(requestId, {
       request: "RESERVED", settlement: "PENDING_RECONCILIATION",
     });
+    const deterministicIdentity = route.provider === "angel-ai" &&
+      deterministicTriIdentityResponse(req.message) !== null;
+    let angelQuotaReserved = false;
+    if (route.provider === "angel-ai" && !deterministicIdentity) {
+      const caps = this.deps.angelQuota ?? { dailyCap: 50, monthlyCap: 1000 };
+      let quota = null;
+      try {
+        quota = await authority.reserveAngelQuota({
+          id: requestId, userId: principal.userId,
+          dailyCap: caps.dailyCap, monthlyCap: caps.monthlyCap,
+        });
+      } catch { quota = null; }
+      if (!quota) {
+        await authority.release(requestId).catch(() => undefined);
+        await authority.releaseExecution(requestId).catch(() => undefined);
+        return failAfterClaim(429, "angel-ai-quota-exceeded");
+      }
+      angelQuotaReserved = true;
+    }
 
     const userId = principal.userId;
     const timeoutMs = Math.min(
@@ -539,6 +588,7 @@ export class IntegratedTriGateway {
       internal.abort();
       if (!started) {
         void (async () => {
+          if (angelQuotaReserved) await authority.markAngelQuota(requestId, "released-before-upstream").catch(() => undefined);
           await authority.release(requestId).catch(() => undefined);
           await setState("CANCELLED", "SETTLED");
           await finishAudit("cancelled", "integrated-chat-cancelled");
@@ -552,17 +602,20 @@ export class IntegratedTriGateway {
     async function* run(): AsyncGenerator<string> {
       started = true;
       let usage: ProviderUsage | undefined;
+      let quotaOutcome: "consumed" | "uncertain" | null = null;
       try {
         // 6. Emergency Stop + auth scope recheck at provider point.
         self.step("emergency-recheck");
         const emergency = await authority.emergency();
         if (emergency.stopped || emergency.state !== "RUNNING") {
+          if (angelQuotaReserved) await authority.markAngelQuota(requestId, "released-before-upstream").catch(() => undefined);
           await authority.release(requestId);
           await setState("FAILED", "SETTLED");
           await finishAudit("deny", "integrated-chat-denied");
           throw new Error("emergency-stop-before-provider");
         }
         if (internal.signal.aborted) {
+          if (angelQuotaReserved) await authority.markAngelQuota(requestId, "released-before-upstream").catch(() => undefined);
           await authority.release(requestId);
           await setState("CANCELLED", "SETTLED");
           await finishAudit("cancelled", "integrated-chat-cancelled");
@@ -714,7 +767,7 @@ export class IntegratedTriGateway {
         if (!validUsage(usage) || usage.settlement !== "SETTLED") {
           if (usage) self.usages.set(requestId, usage);
           await authority.markUncertain(requestId).catch(() => undefined);
-          await setState("COMPLETED", "PENDING_RECONCILIATION");
+          quotaOutcome = "consumed"; await setState("COMPLETED", "PENDING_RECONCILIATION");
           await finishAudit("allow", "integrated-chat-completed");
           return;
         }
@@ -725,18 +778,18 @@ export class IntegratedTriGateway {
         );
         if (!Number.isFinite(actualUsd) || actualUsd < 0) {
           await authority.markUncertain(requestId).catch(() => undefined);
-          await setState("COMPLETED", "PENDING_RECONCILIATION");
+          quotaOutcome = "consumed"; await setState("COMPLETED", "PENDING_RECONCILIATION");
           await finishAudit("allow", "integrated-chat-completed");
           return;
         }
         const settled = await authority.settle(requestId, actualUsd);
         if (!settled) {
           await authority.markUncertain(requestId).catch(() => undefined);
-          await setState("COMPLETED", "PENDING_RECONCILIATION");
+          quotaOutcome = "consumed"; await setState("COMPLETED", "PENDING_RECONCILIATION");
           await finishAudit("allow", "integrated-chat-completed");
           return;
         }
-        await setState("COMPLETED", "SETTLED");
+        quotaOutcome = "consumed"; await setState("COMPLETED", "SETTLED");
         await finishAudit("allow", "integrated-chat-completed");
       } catch (err) {
         if (self.states.get(requestId)?.request === "RUNNING") {
@@ -747,6 +800,11 @@ export class IntegratedTriGateway {
         }
         throw err;
       } finally {
+        if (angelQuotaReserved) {
+          await authority.markAngelQuota(
+            requestId, quotaOutcome ?? "uncertain",
+          ).catch(() => undefined);
+        }
         releaseSlot();
       }
     }

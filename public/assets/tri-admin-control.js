@@ -14,7 +14,7 @@
     var root = document.getElementById("triAdminControl");
     if (!root) return;
     root.hidden = false;
-    var state = { control: null, emergency: null, budget: null, layer2b: null };
+    var state = { control: null, emergency: null, budget: null, layer2b: null, angelAi: null };
 
     function esc(v) {
       return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
@@ -217,6 +217,7 @@
           state.emergency = result.emergency;
           state.budget = result.budget;
           state.layer2b = result.layer2b;
+          state.angelAi = result.angelAi;
           render();
         })
         .catch(function () {

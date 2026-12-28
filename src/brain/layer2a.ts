@@ -285,7 +285,16 @@ export interface EmergencyStatus {
   resumeGeneration: number;
   resumeTransactionId: string | null;
 }
+export interface AngelQuotaReservation {
+  id: string; userId: string; dayKey: string; monthKey: string;
+  state: "reserved" | "consumed" | "uncertain" | "released-before-upstream";
+  dailyCap: number; monthlyCap: number;
+}
 interface DurableState {
+  angelQuota?: {
+    periods: Record<string, number>;
+    reservations: Record<string, AngelQuotaReservation>;
+  };
   dailyCapUsd: number;
   monthlyCapUsd: number;
   budgetVersion: number;
@@ -349,6 +358,7 @@ export class TriBrainDurableStateCore {
       existing.activeRequestId ??= null;
       existing.approvals ??= {};
       existing.systemInstructionsApproval ??= null;
+      existing.angelQuota ??= { periods: {}, reservations: {} };
       existing.emergency ??= { stopped: false, reason: "", state: "RUNNING", resumeGeneration: 0, resumeTransactionId: null };
       existing.emergency.state ??= existing.emergency.stopped ? "STOPPED" : "RUNNING";
       // RESUMING is an execution lock, never an open state. Normalize
@@ -375,6 +385,7 @@ export class TriBrainDurableStateCore {
       controlHistory: [],
       approvals: {},
       systemInstructionsApproval: null,
+      angelQuota: { periods: {}, reservations: {} },
     };
   }
   private run<T>(fn: (state: DurableState) => T): Promise<T> {
@@ -1110,6 +1121,63 @@ export class TriBrainDurableStateCore {
     });
   }
 
+  reserveAngelQuota(input: {
+    id: string; userId: string; dailyCap: number; monthlyCap: number;
+  }, nowMs = Date.now()) {
+    return this.run((state) => {
+      state.angelQuota ??= { periods: {}, reservations: {} };
+      const existing = state.angelQuota.reservations[input.id];
+      if (existing) return existing.state === "released-before-upstream" ? null : { ...existing };
+      if (!input.id || !input.userId ||
+          !Number.isInteger(input.dailyCap) || input.dailyCap < 1 || input.dailyCap > 1000 ||
+          !Number.isInteger(input.monthlyCap) || input.monthlyCap < 1 || input.monthlyCap > 10000 ||
+          input.monthlyCap < input.dailyCap ||
+          state.emergency.stopped || state.emergency.state !== "RUNNING") return null;
+      const { dayKey, monthKey } = periodKeys(nowMs);
+      const dayUsed = state.angelQuota.periods[`d:${dayKey}`] ?? 0;
+      const monthUsed = state.angelQuota.periods[`m:${monthKey}`] ?? 0;
+      if (dayUsed >= input.dailyCap || monthUsed >= input.monthlyCap) return null;
+      const reservation: AngelQuotaReservation = {
+        id: input.id, userId: input.userId, dayKey, monthKey,
+        state: "reserved", dailyCap: input.dailyCap, monthlyCap: input.monthlyCap,
+      };
+      state.angelQuota.reservations[input.id] = reservation;
+      state.angelQuota.periods[`d:${dayKey}`] = dayUsed + 1;
+      state.angelQuota.periods[`m:${monthKey}`] = monthUsed + 1;
+      return { ...reservation };
+    });
+  }
+  markAngelQuota(id: string, next: "consumed" | "uncertain" | "released-before-upstream") {
+    return this.run((state) => {
+      state.angelQuota ??= { periods: {}, reservations: {} };
+      const reservation = state.angelQuota.reservations[id];
+      if (!reservation) return false;
+      if (reservation.state === "released-before-upstream") return next === "released-before-upstream";
+      if (next === "released-before-upstream") {
+        if (reservation.state !== "reserved") return false;
+        state.angelQuota.periods[`d:${reservation.dayKey}`] =
+          Math.max(0, (state.angelQuota.periods[`d:${reservation.dayKey}`] ?? 1) - 1);
+        state.angelQuota.periods[`m:${reservation.monthKey}`] =
+          Math.max(0, (state.angelQuota.periods[`m:${reservation.monthKey}`] ?? 1) - 1);
+      }
+      // Uncertain/consumed upstream calls are never auto-refunded.
+      reservation.state = next;
+      return true;
+    });
+  }
+  angelQuotaStatus(dailyCap: number, monthlyCap: number, nowMs = Date.now()) {
+    return this.run((state) => {
+      state.angelQuota ??= { periods: {}, reservations: {} };
+      const { dayKey, monthKey } = periodKeys(nowMs);
+      return {
+        dailyCap, monthlyCap,
+        dailyUsed: state.angelQuota.periods[`d:${dayKey}`] ?? 0,
+        monthlyUsed: state.angelQuota.periods[`m:${monthKey}`] ?? 0,
+        dayKey, monthKey,
+      };
+    });
+  }
+
   snapshot() {
     return this.run((state) => JSON.parse(JSON.stringify(state)) as DurableState);
   }
@@ -1209,6 +1277,14 @@ export interface DurableAuthority {
     environment: string; approvalNonce: string;
     facts: CapabilityFacts;
   }): Promise<Layer2BActivationResult>;
+  reserveAngelQuota(input: {
+    id: string; userId: string; dailyCap: number; monthlyCap: number;
+  }, nowMs?: number): Promise<AngelQuotaReservation | null>;
+  markAngelQuota(id: string, next: "consumed" | "uncertain" | "released-before-upstream"): Promise<boolean>;
+  angelQuotaStatus(dailyCap: number, monthlyCap: number, nowMs?: number): Promise<{
+    dailyCap: number; monthlyCap: number; dailyUsed: number; monthlyUsed: number;
+    dayKey: string; monthKey: string;
+  }>;
   snapshot(): Promise<DurableState>;
 }
 
@@ -1274,6 +1350,9 @@ export class TriBrainStateDurableObject {
       case "/control-rollback": return json(await this.core.rollbackControl(body as Parameters<TriBrainDurableStateCore["rollbackControl"]>[0]));
       case "/layer2b-status": return json(await this.core.layer2bStatus());
       case "/layer2b-activate": return json(await this.core.activateLayer2B(body as Parameters<TriBrainDurableStateCore["activateLayer2B"]>[0]));
+      case "/angel-quota-reserve": return json(await this.core.reserveAngelQuota(body as Parameters<TriBrainDurableStateCore["reserveAngelQuota"]>[0], body.nowMs));
+      case "/angel-quota-mark": return json(await this.core.markAngelQuota(String(body.id), body.next));
+      case "/angel-quota-status": return json(await this.core.angelQuotaStatus(Number(body.dailyCap), Number(body.monthlyCap), body.nowMs));
       default:
         return Response.json({ ok: false, reason: "unknown-durable-route" }, { status: 404 });
     }
@@ -1497,6 +1576,17 @@ export class DurableStateClient implements DurableAuthority {
   }
   activateLayer2B(input: Parameters<DurableAuthority["activateLayer2B"]>[0]) {
     return this.call<Layer2BActivationResult>("/layer2b-activate", { ...input });
+  }
+  reserveAngelQuota(input: Parameters<DurableAuthority["reserveAngelQuota"]>[0], nowMs?: number) {
+    return this.call<AngelQuotaReservation | null>("/angel-quota-reserve", { ...input, nowMs });
+  }
+  markAngelQuota(id: string, next: "consumed" | "uncertain" | "released-before-upstream") {
+    return this.call<boolean>("/angel-quota-mark", { id, next });
+  }
+  angelQuotaStatus(dailyCap: number, monthlyCap: number, nowMs?: number) {
+    return this.call<Awaited<ReturnType<DurableAuthority["angelQuotaStatus"]>>>(
+      "/angel-quota-status", { dailyCap, monthlyCap, nowMs },
+    );
   }
   snapshot() { return this.call<DurableState>("/snapshot"); }
 }

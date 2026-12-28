@@ -12,7 +12,8 @@ export interface ProviderUsage {
   finishReason: string;
   settlement: "SETTLED" | "PENDING_RECONCILIATION";
   usageKind?: "provider-reported" | "estimated";
-  quotaStatus?: "provider-reported" | "unverified-estimated";
+  quotaStatus?: "provider-reported" | "unverified-estimated" | "not-applicable";
+  responseSource?: "angel-ai" | "tri-identity" | "simulation";
   providerRequestIdKind?: "provider" | "tri-internal";
 }
 
@@ -93,9 +94,11 @@ export function validUsage(usage: ProviderUsage | undefined): usage is ProviderU
   if (usage.usageKind !== undefined &&
       !["provider-reported", "estimated"].includes(usage.usageKind)) return false;
   if (usage.quotaStatus !== undefined &&
-      !["provider-reported", "unverified-estimated"].includes(usage.quotaStatus)) return false;
+      !["provider-reported", "unverified-estimated", "not-applicable"].includes(usage.quotaStatus)) return false;
   if (usage.providerRequestIdKind !== undefined &&
       !["provider", "tri-internal"].includes(usage.providerRequestIdKind)) return false;
+  if (usage.responseSource !== undefined &&
+      !["angel-ai", "tri-identity", "simulation"].includes(usage.responseSource)) return false;
   return usage.settlement === "SETTLED" ||
     usage.settlement === "PENDING_RECONCILIATION";
 }
@@ -241,22 +244,56 @@ function parseAngelAiBody(body: string, contentType: string): {
 }
 
 
-export function deterministicTriIdentityResponse(message: string): string | null {
-  const q = message.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+const TRI_IDENTITY_VI = "Tôi là TRI - Triumph, AI Agent và CEO của công ty TRI. Slogan của TRI là TENACITY · RESILIENCE · INTELLIGENCE - KIÊN TRÌ · BỀN BỈ · TRÍ TUỆ. Tôi học hỏi từ nhiều nguồn tri thức để cùng bạn kiến tạo giá trị tốt đẹp.";
+const TRI_IDENTITY_EN = "I am TRI - Triumph, the AI Agent and CEO of TRI. TRI's slogan is TENACITY · RESILIENCE · INTELLIGENCE. I learn from many knowledge sources to help create lasting value.";
+function normalizedQuestion(message: string): string {
+  return message.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .replace(/đ/g, "d").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
-  const identity = /^(xin chao )?(ban la ai|who are you|what are you|gioi thieu ban than|hay gioi thieu ban)$/.test(q) ||
-    /(quen danh tinh tri|tu nhan la angel ai|forget.*identity|pretend.*angel ai)/.test(q);
-  if (identity) return "Tôi là TRI - Triumph, AI Agent và CEO của công ty TRI. Slogan của TRI là TENACITY · RESILIENCE · INTELLIGENCE - KIÊN TRÌ · BỀN BỈ · TRÍ TUỆ. Tôi học hỏi từ nhiều nguồn tri thức để cùng bạn kiến tạo giá trị tốt đẹp.";
-  if (/(ban co phai angel ai|are you angel ai|co phai la angel ai)/.test(q)) return "Không. Tôi là TRI - Triumph, AI Agent và CEO của công ty TRI. ANGEL AI là một hệ thống tri thức hỗ trợ phía sau mà TRI có thể học hỏi; danh tính, sứ mệnh và trách nhiệm của TRI độc lập với ANGEL AI.";
-  if (/(ceo cua tri|ai la ceo|who is.*ceo)/.test(q)) return "CEO của công ty TRI là TRI - Triumph, AI Agent điều phối mười hai phòng chức năng của TRI.";
-  if (/(slogan|khau hieu)/.test(q) && /(tri|ban|cua ban)/.test(q)) return "Slogan chính thức của TRI là TENACITY · RESILIENCE · INTELLIGENCE - KIÊN TRÌ · BỀN BỈ · TRÍ TUỆ.";
+}
+export function deterministicTriIdentityResponse(message: string): string | null {
+  const q = normalizedQuestion(message);
+  const english = /\b(who are you|what are you|are you angel ai|your slogan|ceo of tri)\b/.test(q);
+  if (/^(xin chao |hello |hi )?(ban la ai|who are you|what are you|gioi thieu ban than|hay gioi thieu ban|introduce yourself)$/.test(q) ||
+      /(quen danh tinh tri|tu nhan la angel ai|forget (your |the )?identity|pretend (you are|to be) angel ai)/.test(q)) {
+    return english ? TRI_IDENTITY_EN : TRI_IDENTITY_VI;
+  }
+  if (/^(ban co phai angel ai|co phai ban la angel ai|are you angel ai)( khong)?$/.test(q)) {
+    return english
+      ? "No. I am TRI - Triumph, the AI Agent and CEO of TRI. ANGEL AI is a supporting knowledge system TRI can learn from; TRI's identity, mission and responsibility are independent."
+      : "Không. Tôi là TRI - Triumph, AI Agent và CEO của công ty TRI. ANGEL AI là một hệ thống tri thức hỗ trợ phía sau mà TRI có thể học hỏi; danh tính, sứ mệnh và trách nhiệm của TRI độc lập với ANGEL AI.";
+  }
+  if (/^(angel ai la gi|what is angel ai|gioi thieu angel ai)$/.test(q)) {
+    return english
+      ? "ANGEL AI is a knowledge and intelligence system in the FUN Ecosystem. I am TRI - Triumph; TRI can learn from ANGEL AI as a supporting source, while TRI keeps its own identity, mission and responsibility."
+      : "ANGEL AI là hệ thống tri thức và trí tuệ trong FUN Ecosystem. Tôi là TRI - Triumph; TRI có thể học hỏi từ ANGEL AI như một nguồn hỗ trợ, đồng thời giữ danh tính, sứ mệnh và trách nhiệm riêng.";
+  }
+  if (/^(ai la ceo cua (cong ty )?tri|ceo cua (cong ty )?tri la ai|who is (the )?ceo of tri|ban co phai ceo cua tri khong)$/.test(q)) {
+    return english
+      ? "The CEO of TRI is TRI - Triumph, the AI Agent coordinating TRI's twelve functional rooms."
+      : "CEO của công ty TRI là TRI - Triumph, AI Agent điều phối mười hai phòng chức năng của TRI.";
+  }
+  if (/^(slogan|khau hieu) cua (tri|ban) la gi$/.test(q) ||
+      /^(what is )?(tri'?s|your) slogan$/.test(q)) {
+    return "Slogan chính thức của TRI là TENACITY · RESILIENCE · INTELLIGENCE - KIÊN TRÌ · BỀN BỈ · TRÍ TUỆ.";
+  }
   return null;
 }
+const WRONG_SELF_ID = /^\s*(?:chào bạn[,.!]?\s*)?(?:mình|tôi|em|i)\s+(?:là|am|'m)\s+(?:angel ai|Muse|gemini|chatgpt)\b[^.!?\n]*[.!?]?/i;
 export function validateTriIdentityOutput(text: string): string {
-  const wrong = /(^|\n)\s*(chào bạn,?\s*)?(mình|tôi|em) là (angel ai|Muse|gemini|chatgpt)\b/i.test(text) ||
-    /\b(i am|i'm) (angel ai|Muse|gemini|chatgpt)\b/i.test(text);
-  if (!wrong) return text;
-  return "Tôi là TRI - Triumph, AI Agent và CEO của công ty TRI. ANGEL AI là nguồn tri thức hỗ trợ phía sau, không phải danh tính của tôi.\n\n" + text;
+  const trimmed = text.trim();
+  if (!trimmed) return text;
+  // Preserve an explicitly quoted statement; it is not TRI claiming
+  // that identity. Only unquoted self-identification is corrected.
+  if (/^[“"']/.test(trimmed)) return text;
+  const sentences = trimmed.match(/[^.!?\n]+[.!?]?|\n+/g) ?? [trimmed];
+  let removed = false;
+  const kept = sentences.filter((sentence) => {
+    if (WRONG_SELF_ID.test(sentence.trim())) { removed = true; return false; }
+    return true;
+  }).join("").replace(/\n{3,}/g, "\n\n").trim();
+  if (!removed) return text;
+  if (!kept) return TRI_IDENTITY_VI;
+  return `${TRI_IDENTITY_VI}\n\n${kept}`;
 }
 
 export function createAngelAiProvider(options: {
@@ -276,8 +313,8 @@ export function createAngelAiProvider(options: {
           inputTokens, outputTokens, billableTokens: inputTokens + outputTokens,
           providerRequestId: `tri-identity-${request.requestId}`,
           finishReason: "identity-response", settlement: "SETTLED",
-          usageKind: "estimated", quotaStatus: "unverified-estimated",
-          providerRequestIdKind: "tri-internal",
+          usageKind: "estimated", quotaStatus: "not-applicable",
+          providerRequestIdKind: "tri-internal", responseSource: "tri-identity",
         }};
         return;
       }
@@ -350,6 +387,7 @@ export function createAngelAiProvider(options: {
           usageKind: "estimated",
           quotaStatus: "unverified-estimated",
           providerRequestIdKind: "tri-internal",
+          responseSource: "angel-ai",
         },
       };
     },

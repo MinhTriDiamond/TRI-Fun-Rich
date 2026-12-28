@@ -18,10 +18,12 @@ import {
 } from "./gateway";
 import {
   verifyAccessWithJwks,
+  verifySystemInstructionsApproval,
   type AccessPrincipal,
   type CloudflareAccessConfig,
   type DurableAuthority,
   type JwksCache,
+  type SystemInstructionsApproval,
 } from "./layer2a";
 import {
   PILOT_MAX_INPUT_TOKENS,
@@ -85,6 +87,8 @@ export interface IntegratedGatewayDeps {
   ) => Promise<AccessPrincipal | null>;
   checkpointSecret?: string;
   checkpointStore?: CheckpointStore;
+  environment?: string;
+  systemInstructionsApproval?: SystemInstructionsApproval;
   maxInputTokens?: number;
   maxOutputTokens?: number;
   timeoutMs?: number;
@@ -113,6 +117,82 @@ export interface IntegratedResult {
   getState?: () => RequestStatus | undefined;
   getUsage?: () => ProviderUsage | undefined;
   cancel?: () => void;
+}
+
+type AuditCheckpoint = Awaited<ReturnType<CheckpointStore["get"]>>;
+
+async function storedCheckpointIsAcceptable(
+  authority: DurableAuthority,
+  store: CheckpointStore,
+  secret: string,
+  desired: NonNullable<AuditCheckpoint>,
+): Promise<boolean> {
+  const stored = await store.get();
+  if (!stored) return false;
+  if (stored.seq === desired.seq) {
+    return stored.lastHash === desired.lastHash &&
+      stored.instructionsVersion === desired.instructionsVersion &&
+      stored.signature === desired.signature &&
+      await authority.verifyAudit(stored, secret);
+  }
+  // A concurrent writer may have advanced both audit and checkpoint.
+  // Accept only a newer signed checkpoint that is a verified prefix
+  // of the current audit chain; never accept regression or conflict.
+  return stored.seq > desired.seq &&
+    await authority.verifyAuditPrefix(stored, secret);
+}
+
+// Write the current signed checkpoint with bounded recovery. If the
+// first put response is lost or fails after audit append, read back:
+// an identical/newer valid checkpoint completes recovery, a lagging
+// checkpoint gets exactly one retry, then the caller fails closed.
+export async function writeAuditCheckpoint(
+  authority: DurableAuthority,
+  store: CheckpointStore,
+  secret: string,
+): Promise<void> {
+  if (!secret) throw new Error("audit-checkpoint-required");
+  const desired = await authority.auditCheckpoint(secret);
+  try {
+    await store.put(desired);
+  } catch {
+    if (await storedCheckpointIsAcceptable(authority, store, secret, desired)) {
+      return;
+    }
+    await store.put(desired);
+  }
+  if (!(await storedCheckpointIsAcceptable(authority, store, secret, desired))) {
+    throw new Error("audit-checkpoint-verify-failed");
+  }
+}
+
+// Startup/admin recovery. A lagging signed checkpoint that matches a
+// verified audit prefix is advanced before new execution. A missing
+// checkpoint with a non-empty audit, a checkpoint ahead of audit, or
+// any hash/signature mismatch fails closed for operator recovery;
+// recovery never silently blesses an unverifiable audit tail.
+export async function recoverAuditCheckpoint(
+  authority: DurableAuthority,
+  store: CheckpointStore,
+  secret: string,
+): Promise<void> {
+  if (!secret) throw new Error("audit-checkpoint-required");
+  const [existing, current] = await Promise.all([
+    store.get(),
+    authority.auditCheckpoint(secret),
+  ]);
+  if (!existing) {
+    if (current.seq !== 0) throw new Error("audit-checkpoint-missing");
+    await writeAuditCheckpoint(authority, store, secret);
+    return;
+  }
+  if (existing.seq > current.seq ||
+      !(await authority.verifyAuditPrefix(existing, secret))) {
+    throw new Error("audit-checkpoint-invalid");
+  }
+  if (existing.seq < current.seq) {
+    await writeAuditCheckpoint(authority, store, secret);
+  }
 }
 
 export class IntegratedTriGateway {
@@ -157,17 +237,19 @@ export class IntegratedTriGateway {
       };
     }
     try {
-      const existing = await this.deps.checkpointStore.get();
-      if (existing && !(await authority.verifyAudit(existing, this.deps.checkpointSecret))) {
-        return {
-          status: 503, requestId,
-          body: { ok: false, status: "DENIED", reason: "audit-checkpoint-invalid", requestId },
-        };
-      }
-    } catch {
+      await recoverAuditCheckpoint(
+        authority,
+        this.deps.checkpointStore,
+        this.deps.checkpointSecret,
+      );
+    } catch (err) {
+      const reason = err instanceof Error &&
+          err.message === "audit-checkpoint-invalid"
+        ? "audit-checkpoint-invalid"
+        : "audit-checkpoint-unavailable";
       return {
         status: 503, requestId,
-        body: { ok: false, status: "DENIED", reason: "audit-checkpoint-unavailable", requestId },
+        body: { ok: false, status: "DENIED", reason, requestId },
       };
     }
     const deny = async (
@@ -297,6 +379,32 @@ export class IntegratedTriGateway {
     if (providerAdapter.name !== route.provider ||
         providerAdapter.model !== route.model) {
       return failAfterClaim(503, "provider-route-mismatch");
+    }
+    if (route.provider !== "fake") {
+      // Durable State is the spending authority. Environment budget
+      // values are only deployment declarations; a real route needs
+      // approval bound to the exact Durable caps, budget version and
+      // budget approval currently in force.
+      let snapshot;
+      try {
+        snapshot = await authority.snapshot();
+      } catch {
+        return failAfterClaim(503, "fail-closed-durable-state-unreadable");
+      }
+      if (!verifySystemInstructionsApproval(
+        this.deps.systemInstructionsApproval,
+        {
+          environment: this.deps.environment ?? context.environment ?? "",
+          provider: route.provider,
+          model: route.model,
+          dailyCapUsd: snapshot.dailyCapUsd,
+          monthlyCapUsd: snapshot.monthlyCapUsd,
+          budgetVersion: snapshot.budgetVersion,
+          budgetApprovalId: snapshot.budgetApprovalId,
+        },
+      )) {
+        return failAfterClaim(503, "budget-approval-durable-mismatch");
+      }
     }
 
     const maxInputTokens = this.deps.maxInputTokens ?? PILOT_MAX_INPUT_TOKENS;
@@ -624,50 +732,91 @@ export class IntegratedTriGateway {
     const secret = this.deps.checkpointSecret;
     const store = this.deps.checkpointStore;
     if (!secret || !store) throw new Error("audit-checkpoint-required");
-    const checkpoint = await this.deps.authority.auditCheckpoint(secret);
-    await store.put(checkpoint);
-    const stored = await store.get();
-    if (!stored || stored.seq !== checkpoint.seq ||
-        stored.signature !== checkpoint.signature ||
-        !(await this.deps.authority.verifyAudit(stored, secret))) {
-      throw new Error("audit-checkpoint-verify-failed");
-    }
+    await writeAuditCheckpoint(this.deps.authority, store, secret);
   }
 
   // Admin Emergency Stop: operator principal required, durable state.
+  // STOP is safety-first: once the durable stop is set, audit or
+  // checkpoint failure is reported as pending recovery but never
+  // reopens execution. RESUME is fail closed: checkpoint recovery,
+  // explicit confirmation, a bound one-time approval, audit append
+  // and checkpoint write must all succeed; any later failure re-stops.
   async adminEmergencyStop(
     principal: AccessPrincipal | null,
     stopped: boolean,
     reason = "operator-stop",
     resumeApproval?: { approvalId: string; environment: string; confirmResume: boolean },
-  ): Promise<{ ok: boolean; reason: string }> {
+  ): Promise<{
+    ok: boolean; reason: string;
+    emergency?: { stopped: boolean; reason: string };
+    auditCheckpoint?: "recorded" | "pending-recovery";
+  }> {
     if (!principal || principal.role !== "tri-operator") {
       return { ok: false, reason: "admin-auth-denied" };
     }
     if (typeof stopped !== "boolean") return { ok: false, reason: "stopped-boolean-required" };
+    const record = async () => {
+      await this.deps.authority.appendAudit({
+        requestId: crypto.randomUUID(),
+        userId: principal.userId,
+        action: "emergency-stop",
+        model: this.deps.route.model,
+        decision: stopped ? "deny" : "allow",
+        reason: "emergency-stop",
+      });
+      await this.writeCheckpoint();
+    };
+    if (stopped) {
+      let emergency;
+      try {
+        emergency = await this.deps.authority.setEmergencyStop(true, reason);
+      } catch {
+        return { ok: false, reason: "emergency-stop-unavailable" };
+      }
+      try {
+        await record();
+        return { ok: true, reason: "stopped", emergency, auditCheckpoint: "recorded" };
+      } catch {
+        return {
+          ok: true, reason: "stopped-audit-pending-recovery",
+          emergency, auditCheckpoint: "pending-recovery",
+        };
+      }
+    }
     if (!this.deps.checkpointSecret || !this.deps.checkpointStore) {
       return { ok: false, reason: "audit-checkpoint-required" };
     }
-    if (!stopped) {
-      if (!resumeApproval?.confirmResume || !resumeApproval.approvalId) {
-        return { ok: false, reason: "resume-confirmation-required" };
-      }
-      const consumed = await this.deps.authority.consumeEmergencyResumeApproval({
-        approvalId: resumeApproval.approvalId, subject: principal.userId,
-        email: principal.email, environment: resumeApproval.environment,
-      }).catch(() => false);
-      if (!consumed) return { ok: false, reason: "resume-approval-invalid" };
+    if (!resumeApproval?.confirmResume || !resumeApproval.approvalId) {
+      return { ok: false, reason: "resume-confirmation-required" };
     }
-    await this.deps.authority.setEmergencyStop(stopped, reason);
-    await this.deps.authority.appendAudit({
-      requestId: crypto.randomUUID(),
-      userId: principal.userId,
-      action: "emergency-stop",
-      model: this.deps.route.model,
-      decision: stopped ? "deny" : "allow",
-      reason: "emergency-stop",
-    });
-    await this.writeCheckpoint();
-    return { ok: true, reason: stopped ? "stopped" : "resumed" };
+    try {
+      await recoverAuditCheckpoint(
+        this.deps.authority,
+        this.deps.checkpointStore,
+        this.deps.checkpointSecret,
+      );
+    } catch {
+      return { ok: false, reason: "audit-checkpoint-unavailable" };
+    }
+    const consumed = await this.deps.authority.consumeEmergencyResumeApproval({
+      approvalId: resumeApproval.approvalId, subject: principal.userId,
+      email: principal.email, environment: resumeApproval.environment,
+    }).catch(() => false);
+    if (!consumed) return { ok: false, reason: "resume-approval-invalid" };
+    try {
+      const emergency = await this.deps.authority.setEmergencyStop(false, reason);
+      await record();
+      return { ok: true, reason: "resumed", emergency, auditCheckpoint: "recorded" };
+    } catch {
+      // Fail closed: a resume whose audit/checkpoint cannot be proven
+      // is immediately returned to stopped, best effort.
+      const emergency = await this.deps.authority
+        .setEmergencyStop(true, "operator-stop")
+        .catch(() => undefined);
+      return {
+        ok: false, reason: "resume-audit-checkpoint-failed",
+        emergency, auditCheckpoint: "pending-recovery",
+      };
+    }
   }
 }

@@ -1,15 +1,25 @@
 // Admin Control Panel API - Layer 2A Integration, flexible hybrid.
 // Private Preview only, Cloudflare Access operator only. Toggles never
 // grant keys, budget, or real-call permission: server capability facts
-// gate every real provider/model. Changes are versioned, approved,
-// audited, and rollback-capable. Fail closed without bindings.
+// gate every real provider/model. Changes are versioned, approved by
+// exact config checksum, audited, checkpointed, and rollback-capable.
+// STOP locks execution even if audit/checkpoint is unavailable;
+// RESUME and every other mutation fail closed without checkpoint.
 
 import { environmentGuard } from "../../../src/brain/gateway";
 import {
   DurableStateClient,
+  brainControlConfigSha256,
   verifyAccessWithJwks,
   type DurableObjectStub,
 } from "../../../src/brain/layer2a";
+import {
+  IntegratedTriGateway,
+  recoverAuditCheckpoint,
+  writeAuditCheckpoint,
+  type CheckpointStore,
+} from "../../../src/brain/integration";
+import { createFakeProvider } from "../../../src/brain/provider";
 import { capabilityFactsFromEnv, type ChatEnv } from "../chat";
 
 export async function onRequest(context: {
@@ -22,8 +32,8 @@ export async function onRequest(context: {
     environment: env.TRI_BRAIN_ENVIRONMENT,
     deployment: env.TRI_BRAIN_DEPLOYMENT,
   });
-  if (!guard.ok || !env.TRI_BRAIN_STATE || !env.TRI_BRAIN_CHECKPOINT ||
-      !env.TRI_BRAIN_INTERNAL_TOKEN || !env.TRI_AUDIT_CHECKPOINT_SECRET ||
+  if (!guard.ok || !env.TRI_BRAIN_STATE ||
+      !env.TRI_BRAIN_INTERNAL_TOKEN ||
       !env.TRI_ACCESS_TEAM_DOMAIN || !env.TRI_ACCESS_AUDIENCE ||
       !env.TRI_ACCESS_ALLOWED_EMAILS) {
     return Response.json(
@@ -49,18 +59,53 @@ export async function onRequest(context: {
   );
   const authority = new DurableStateClient(stub, env.TRI_BRAIN_INTERNAL_TOKEN);
   const facts = capabilityFactsFromEnv(env);
+  const checkpointStore: CheckpointStore | undefined =
+    env.TRI_BRAIN_CHECKPOINT ? {
+      async get() {
+        const cpStub = env.TRI_BRAIN_CHECKPOINT!.get(
+          env.TRI_BRAIN_CHECKPOINT!.idFromName("tri-brain-audit-checkpoint"),
+        );
+        const response = await cpStub.fetch(new Request(
+          "https://tri-brain-checkpoint/checkpoint-get",
+          { headers: { "x-tri-internal-token": env.TRI_BRAIN_INTERNAL_TOKEN! } },
+        ));
+        const parsed = await response.json().catch(() => null) as any;
+        if (!response.ok || !parsed?.ok) {
+          throw new Error("checkpoint-store-unavailable");
+        }
+        return parsed.value;
+      },
+      async put(checkpoint) {
+        const cpStub = env.TRI_BRAIN_CHECKPOINT!.get(
+          env.TRI_BRAIN_CHECKPOINT!.idFromName("tri-brain-audit-checkpoint"),
+        );
+        const response = await cpStub.fetch(new Request(
+          "https://tri-brain-checkpoint/checkpoint-put",
+          { method: "POST", headers: { "content-type": "application/json",
+              "x-tri-internal-token": env.TRI_BRAIN_INTERNAL_TOKEN! },
+            body: JSON.stringify(checkpoint) },
+        ));
+        if (!response.ok) throw new Error("checkpoint-store-unavailable");
+      },
+    } : undefined;
+  const checkpointReady = async () => {
+    if (!checkpointStore || !env.TRI_AUDIT_CHECKPOINT_SECRET) return false;
+    try {
+      await recoverAuditCheckpoint(
+        authority, checkpointStore, env.TRI_AUDIT_CHECKPOINT_SECRET,
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  };
   const writeCheckpoint = async () => {
-    const checkpoint = await authority.auditCheckpoint(env.TRI_AUDIT_CHECKPOINT_SECRET!);
-    const cpStub = env.TRI_BRAIN_CHECKPOINT!.get(
-      env.TRI_BRAIN_CHECKPOINT!.idFromName("tri-brain-audit-checkpoint"),
+    if (!checkpointStore || !env.TRI_AUDIT_CHECKPOINT_SECRET) {
+      throw new Error("audit-checkpoint-required");
+    }
+    await writeAuditCheckpoint(
+      authority, checkpointStore, env.TRI_AUDIT_CHECKPOINT_SECRET,
     );
-    const response = await cpStub.fetch(new Request(
-      "https://tri-brain-checkpoint/checkpoint-put",
-      { method: "POST", headers: { "content-type": "application/json",
-          "x-tri-internal-token": env.TRI_BRAIN_INTERNAL_TOKEN! },
-        body: JSON.stringify(checkpoint) },
-    ));
-    if (!response.ok) throw new Error("checkpoint-store-unavailable");
   };
 
   if (request.method === "GET") {
@@ -89,8 +134,77 @@ export async function onRequest(context: {
   try { body = await request.json() as Record<string, any>; }
   catch { return Response.json({ ok: false, reason: "invalid-json" }, { status: 400 }); }
   const environment = env.TRI_BRAIN_ENVIRONMENT ?? "";
+
+  // Emergency STOP/RESUME has its own safety ordering and never needs
+  // a config version. STOP succeeds once durable state is locked,
+  // even when audit/checkpoint recording is pending recovery.
+  if (body.action === "emergency-stop") {
+    if (typeof body.stopped !== "boolean") {
+      return Response.json({ ok: false, reason: "stopped-boolean-required" }, { status: 400 });
+    }
+    const gateway = new IntegratedTriGateway({
+      authority,
+      provider: createFakeProvider(),
+      route: { provider: "fake", model: "fake", priceModel: "mock" },
+      checkpointSecret: env.TRI_AUDIT_CHECKPOINT_SECRET,
+      checkpointStore,
+    });
+    const result = await gateway.adminEmergencyStop(
+      principal,
+      body.stopped,
+      "operator-stop",
+      {
+        approvalId: String(body.approvalId ?? ""),
+        environment,
+        confirmResume: body.confirmResume === true,
+      },
+    );
+    return Response.json(result, { status: result.ok ? 200 : 403 });
+  }
+
+  if (!(await checkpointReady())) {
+    return Response.json(
+      { ok: false, reason: "audit-checkpoint-unavailable" },
+      { status: 503 },
+    );
+  }
+
   // Step 1: authenticated approver creates a bound, expiring record.
+  // Admin config approvals are computed server-side from the exact
+  // candidate content; a client-supplied checksum is never trusted.
   if (body.action === "create-approval") {
+    let configSha256: string | undefined;
+    if (body.scope === "admin-control") {
+      if (!body.config || !Number.isInteger(body.configVersion)) {
+        return Response.json(
+          { ok: false, reason: "approval-config-required" },
+          { status: 400 },
+        );
+      }
+      configSha256 = brainControlConfigSha256(
+        { ...body.config, version: body.configVersion },
+        facts,
+      );
+    } else if (body.scope === "admin-rollback") {
+      if (!Number.isInteger(body.configVersion)) {
+        return Response.json(
+          { ok: false, reason: "approval-config-required" },
+          { status: 400 },
+        );
+      }
+      const snapshot = await authority.snapshot();
+      const previous = snapshot.controlHistory[snapshot.controlHistory.length - 1];
+      if (!previous) {
+        return Response.json(
+          { ok: false, reason: "rollback-target-unavailable" },
+          { status: 409 },
+        );
+      }
+      configSha256 = brainControlConfigSha256(
+        { ...previous, version: body.configVersion },
+        facts,
+      );
+    }
     const expiresAtUtc = typeof body.expiresAtUtc === "string"
       ? body.expiresAtUtc
       : new Date(Date.now() + 15 * 60_000).toISOString();
@@ -101,7 +215,9 @@ export async function onRequest(context: {
       approvedByEmail: principal.email,
       environment,
       configVersion: body.configVersion,
+      configSha256,
       budgetVersion: body.budgetVersion,
+      budgetApprovalId: body.budgetApprovalId,
       dailyCapUsd: body.dailyCapUsd,
       monthlyCapUsd: body.monthlyCapUsd,
       provider: body.provider,
@@ -139,27 +255,6 @@ export async function onRequest(context: {
       approvedByEmail: principal.email, environment,
       config: body.config, facts,
     });
-  } else if (body.action === "emergency-stop") {
-    if (typeof body.stopped !== "boolean") {
-      return Response.json({ ok: false, reason: "stopped-boolean-required" }, { status: 400 });
-    }
-    if (!body.stopped) {
-      if (body.confirmResume !== true) {
-        return Response.json({ ok: false, reason: "resume-confirmation-required" }, { status: 400 });
-      }
-      const consumed = await authority.consumeEmergencyResumeApproval({
-        approvalId, subject: principal.userId, email: principal.email, environment,
-      });
-      if (!consumed) return Response.json({ ok: false, reason: "resume-approval-invalid" }, { status: 403 });
-    }
-    const emergency = await authority.setEmergencyStop(body.stopped, "operator-stop");
-    await authority.appendAudit({
-      requestId: crypto.randomUUID(), userId: principal.userId,
-      action: "emergency-stop", model: "fake",
-      decision: body.stopped ? "deny" : "allow", reason: "emergency-stop",
-    });
-    await writeCheckpoint();
-    return Response.json({ ok: true, emergency });
   } else {
     return Response.json({ ok: false, reason: "unknown-action" }, { status: 400 });
   }
@@ -176,5 +271,4 @@ export async function onRequest(context: {
   });
   await writeCheckpoint();
   return Response.json({ ok: true, control: updated });
-
 }

@@ -144,6 +144,8 @@ function gatewayFromEnv(env: ChatEnv): IntegratedTriGateway | null {
     jwksCache: { current: null },
     checkpointSecret: env.TRI_AUDIT_CHECKPOINT_SECRET,
     checkpointStore,
+    environment: env.TRI_BRAIN_ENVIRONMENT,
+    systemInstructionsApproval: approvalFromEnv(env),
     timeoutMs: Number(env.TRI_BRAIN_CHAT_TIMEOUT_MS) || undefined,
   };
 
@@ -172,6 +174,8 @@ function gatewayFromEnv(env: ChatEnv): IntegratedTriGateway | null {
       environment: env.TRI_BRAIN_ENVIRONMENT,
       dailyCapUsd: Number(env.TRI_DAILY_BUDGET_USD ?? 0),
       monthlyCapUsd: Number(env.TRI_MONTHLY_BUDGET_USD ?? 0),
+      budgetVersion: approval?.budgetVersion,
+      budgetApprovalId: approval?.budgetApprovalId,
       apiKey: env.TRI_MODEL_API_KEY,
       modelId: env.TRI_MODEL_ID,
       endpoint: env.TRI_MODEL_ENDPOINT,

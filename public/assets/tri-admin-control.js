@@ -110,22 +110,23 @@
         body: JSON.stringify(body),
       }).then(function (r) { return r.json(); });
     }
-    function createApproval(scope, configVersion) {
+    function createApproval(scope, configVersion, config) {
       var approvalId = scope + "-v" + configVersion + "-" + Date.now().toString(36);
       return post({
         action: "create-approval", approvalId: approvalId, scope: scope,
-        configVersion: configVersion,
+        configVersion: configVersion, config: config || undefined,
       }).then(function (result) {
         if (!result.ok) throw new Error(result.reason || "approval-rejected");
         return approvalId;
       });
     }
     function save() {
-      createApproval("admin-control", state.control.version + 1)
+      var config = collect();
+      createApproval("admin-control", state.control.version + 1, config)
         .then(function (approvalId) {
           return post({
             action: "update", expectedVersion: state.control.version,
-            approvalId: approvalId, config: collect(),
+            approvalId: approvalId, config: config,
           });
         }).then(function (result) {
           if (result.ok) {

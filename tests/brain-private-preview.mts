@@ -9,7 +9,11 @@ import {
   verifySystemInstructionsApproval,
   type DurableStorage,
 } from "../src/brain/layer2a.ts";
-import { IntegratedTriGateway } from "../src/brain/integration.ts";
+import {
+  IntegratedTriGateway,
+  recoverAuditCheckpoint,
+  writeAuditCheckpoint,
+} from "../src/brain/integration.ts";
 import { createFakeProvider } from "../src/brain/provider.ts";
 import {
   SYSTEM_INSTRUCTIONS_SHA256,
@@ -74,6 +78,7 @@ const approval = {
   instructionsVersion: SYSTEM_INSTRUCTIONS_VERSION,
   instructionsSha256: SYSTEM_INSTRUCTIONS_SHA256,
   dailyCapUsd: 0.5, monthlyCapUsd: 10,
+  budgetVersion: 1, budgetApprovalId: "budget-v1-test",
   expiresAtUtc: new Date(Date.now() + 600_000).toISOString(),
 };
 assert.equal(verifySystemInstructionsApproval(approval, {
@@ -89,6 +94,16 @@ assert.equal(verifySystemInstructionsApproval(approval, {
   environment: "production", provider: "meta-model-api",
   model: "muse-spark-1.3", dailyCapUsd: 0.5, monthlyCapUsd: 10,
 }), false);
+assert.equal(verifySystemInstructionsApproval(approval, {
+  environment: "preview", provider: "meta-model-api",
+  model: "muse-spark-1.3", dailyCapUsd: 0.5, monthlyCapUsd: 10,
+  budgetVersion: 1, budgetApprovalId: "budget-v1-test",
+}), true, "approval matches exact Durable budget");
+assert.equal(verifySystemInstructionsApproval(approval, {
+  environment: "preview", provider: "meta-model-api",
+  model: "muse-spark-1.3", dailyCapUsd: 0.25, monthlyCapUsd: 10,
+  budgetVersion: 2, budgetApprovalId: "budget-v2-test",
+}), false, "environment caps cannot override Durable budget approval");
 
 // Checkpoint missing/failing refuses before provider.
 {
@@ -114,10 +129,8 @@ assert.equal(verifySystemInstructionsApproval(approval, {
   const result = await failing.handleChat(PREVIEW, new Headers(), {
     message: "hello", idempotencyKey: key(),
   }, undefined, CTX);
-  assert.equal(result.status, 200);
-  await assert.rejects(async () => {
-    for await (const _ of result.stream!) { /* must not emit */ }
-  }, /checkpoint-disconnect/);
+  assert.equal(result.status, 503);
+  assert.equal(result.body?.reason, "audit-checkpoint-unavailable");
   assert.equal(failing.providerCalls, 0, "audit failure stops provider");
 }
 
@@ -145,6 +158,11 @@ assert.equal(verifySystemInstructionsApproval(approval, {
       priceModel: "muse-spark-1.3" },
     authenticateOverride: async () => principal,
     checkpointSecret: "checkpoint-secret", checkpointStore: box.store,
+    environment: "preview",
+    systemInstructionsApproval: {
+      ...approval, dailyCapUsd: 1, monthlyCapUsd: 10,
+      budgetVersion: 1, budgetApprovalId: "layer-2a-budget-zero",
+    },
   });
   const result = await gw.handleChat(PREVIEW, new Headers(), {
     message: "hi", model: "muse-spark-1.3", idempotencyKey: key(),
@@ -214,6 +232,160 @@ assert.equal(verifySystemInstructionsApproval(approval, {
     { headers: { "x-tri-internal-token": "internal" } },
   ));
   assert.equal((await get.json() as any).value.seq, 1);
+}
+
+// Checkpoint monotonicity, same-seq conflict, idempotent retry and
+// concurrent writers in the separate checkpoint authority.
+{
+  const object = new TriBrainCheckpointDurableObject(
+    { storage: new FakeStorage() }, { TRI_BRAIN_INTERNAL_TOKEN: "internal" },
+  );
+  const put = (seq: number, hash: string) => object.fetch(new Request(
+    "https://checkpoint/checkpoint-put",
+    { method: "POST", headers: { "x-tri-internal-token": "internal",
+        "content-type": "application/json" },
+      body: JSON.stringify({ seq, lastHash: hash,
+        instructionsVersion: SYSTEM_INSTRUCTIONS_VERSION,
+        signature: `sig-${hash}` }) },
+  ));
+  assert.equal((await put(2, "hash-2")).status, 200);
+  assert.equal((await put(2, "hash-2")).status, 200, "identical retry idempotent");
+  assert.equal((await put(2, "hash-other")).status, 409, "same seq conflict");
+  assert.equal((await put(1, "hash-1")).status, 409, "regression rejected");
+  const concurrent = await Promise.all([put(4, "hash-4"), put(3, "hash-3")]);
+  assert.deepEqual(concurrent.map((r) => r.status).sort(), [200, 409]);
+  const get = await object.fetch(new Request(
+    "https://checkpoint/checkpoint-get",
+    { headers: { "x-tri-internal-token": "internal" } },
+  ));
+  assert.equal((await get.json() as any).value.seq, 4);
+}
+
+// Checkpoint recovery: lagging signed prefix advances; missing
+// checkpoint over a non-empty audit fails closed; one transient put
+// failure after audit append recovers by bounded retry/readback.
+{
+  const authority = new TriBrainDurableStateCore(new FakeStorage());
+  const box = checkpointBox();
+  await recoverAuditCheckpoint(authority, box.store, "checkpoint-secret");
+  assert.equal(box.value.seq, 0);
+  await authority.appendAudit({
+    requestId: "recovery-1", userId: principal.userId, action: "chat",
+    model: "fake", decision: "allow", reason: "integrated-chat-started",
+  });
+  await recoverAuditCheckpoint(authority, box.store, "checkpoint-secret");
+  assert.equal(box.value.seq, 1, "lagging verified prefix advances");
+
+  const missing = checkpointBox();
+  await assert.rejects(
+    () => recoverAuditCheckpoint(authority, missing.store, "checkpoint-secret"),
+    /audit-checkpoint-missing/,
+  );
+
+  await authority.appendAudit({
+    requestId: "recovery-2", userId: principal.userId, action: "chat",
+    model: "fake", decision: "allow", reason: "integrated-chat-completed",
+  });
+  let attempts = 0;
+  const flaky = {
+    async get() { return box.value; },
+    async put(cp: any) {
+      attempts += 1;
+      if (attempts === 1) throw new Error("checkpoint-disconnect");
+      box.store.put(cp);
+    },
+  };
+  await writeAuditCheckpoint(authority, flaky, "checkpoint-secret");
+  assert.equal(attempts, 2);
+  assert.equal(box.value.seq, 2);
+}
+
+// STOP always locks despite checkpoint failure; RESUME fail closed
+// and does not consume approval until checkpoint recovery succeeds.
+{
+  const authority = new TriBrainDurableStateCore(new FakeStorage());
+  const noCheckpoint = new IntegratedTriGateway({
+    authority, provider: createFakeProvider(),
+    route: { provider: "fake", model: "fake", priceModel: "mock" },
+  });
+  const stopped = await noCheckpoint.adminEmergencyStop(
+    principal, true, "operator-stop",
+  );
+  assert.equal(stopped.ok, true);
+  assert.equal(stopped.auditCheckpoint, "pending-recovery");
+  assert.equal((await authority.emergency()).stopped, true);
+
+  await authority.createApproval({
+    id: "resume-after-checkpoint", scope: "emergency-resume",
+    approvedBySubject: principal.userId, approvedByEmail: principal.email,
+    environment: "preview",
+    expiresAtUtc: new Date(Date.now() + 600_000).toISOString(),
+  });
+  const box = checkpointBox();
+  // Seed the checkpoint for audit written by STOP, then make recovery
+  // fail once by returning a signed checkpoint ahead of audit.
+  box.store.put(await authority.auditCheckpoint("checkpoint-secret"));
+  const valid = box.value;
+  let broken = true;
+  const store = {
+    async get() {
+      return broken ? { ...valid, seq: valid.seq + 1 } : box.value;
+    },
+    async put(cp: any) { box.store.put(cp); },
+  };
+  const gateway = new IntegratedTriGateway({
+    authority, provider: createFakeProvider(),
+    route: { provider: "fake", model: "fake", priceModel: "mock" },
+    checkpointSecret: "checkpoint-secret", checkpointStore: store,
+  });
+  const deniedResume = await gateway.adminEmergencyStop(
+    principal, false, "operator-stop",
+    { approvalId: "resume-after-checkpoint", environment: "preview",
+      confirmResume: true },
+  );
+  assert.equal(deniedResume.ok, false);
+  assert.equal((await authority.emergency()).stopped, true);
+  broken = false;
+  const resumed = await gateway.adminEmergencyStop(
+    principal, false, "operator-stop",
+    { approvalId: "resume-after-checkpoint", environment: "preview",
+      confirmResume: true },
+  );
+  assert.equal(resumed.ok, true, "approval was not consumed by failed recovery");
+  assert.equal((await authority.emergency()).stopped, false);
+
+  // If checkpoint write fails after RESUME state flips, gateway
+  // immediately re-stops instead of leaving execution open.
+  await authority.setEmergencyStop(true, "operator-stop");
+  await authority.appendAudit({
+    requestId: "resume-fail-seed", userId: principal.userId,
+    action: "emergency-stop", model: "fake", decision: "deny",
+    reason: "emergency-stop",
+  });
+  box.store.put(await authority.auditCheckpoint("checkpoint-secret"));
+  await authority.createApproval({
+    id: "resume-write-fails", scope: "emergency-resume",
+    approvedBySubject: principal.userId, approvedByEmail: principal.email,
+    environment: "preview",
+    expiresAtUtc: new Date(Date.now() + 600_000).toISOString(),
+  });
+  const failingWrite = new IntegratedTriGateway({
+    authority, provider: createFakeProvider(),
+    route: { provider: "fake", model: "fake", priceModel: "mock" },
+    checkpointSecret: "checkpoint-secret",
+    checkpointStore: {
+      async get() { return box.value; },
+      async put() { throw new Error("checkpoint-disconnect"); },
+    },
+  });
+  const failedResume = await failingWrite.adminEmergencyStop(
+    principal, false, "operator-stop",
+    { approvalId: "resume-write-fails", environment: "preview",
+      confirmResume: true },
+  );
+  assert.equal(failedResume.ok, false);
+  assert.equal((await authority.emergency()).stopped, true,
+    "resume audit/checkpoint failure re-stops");
 }
 
 console.log("brain-private-preview: fallback lock, bound approvals, mandatory checkpoint, max reserve, restart/disconnect/concurrency/settlement tests passed");

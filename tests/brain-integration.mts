@@ -12,6 +12,7 @@ import {
   DurableStateClient,
   TriBrainDurableStateCore,
   TriBrainStateDurableObject,
+  brainControlConfigSha256,
   createMuseSparkAdapter,
   verifyMuseSparkAdapterConfig,
   type DurableStorage,
@@ -362,6 +363,7 @@ async function drain(stream?: AsyncGenerator<string>) {
       instructionsVersion: SYSTEM_INSTRUCTIONS_VERSION,
       instructionsSha256: SYSTEM_INSTRUCTIONS_SHA256,
       dailyCapUsd: 0.5, monthlyCapUsd: 10,
+      budgetVersion: 1, budgetApprovalId: "budget-v1-test",
       expiresAtUtc: new Date(Date.now() + 3600_000).toISOString(),
     },
     environment: "preview", dailyCapUsd: 0.5, monthlyCapUsd: 10,
@@ -523,6 +525,9 @@ async function drain(stream?: AsyncGenerator<string>) {
     approvedBySubject: adminIdentity.approvedBySubject,
     approvedByEmail: adminIdentity.approvedByEmail,
     configVersion: current.version + 1,
+    configSha256: brainControlConfigSha256(
+      { ...hybrid, version: current.version + 1 }, facts,
+    ),
     expiresAtUtc: new Date(Date.now() + 600_000).toISOString(),
   });
   assert.equal(await authority.updateControl({
@@ -534,20 +539,42 @@ async function drain(stream?: AsyncGenerator<string>) {
   }), null, "fallback hard-locked in pilot");
   spark.role = "specialist";
   hybrid.fallbackEnabled = false;
-  const updated = await authority.updateControl({
+  assert.equal(await authority.updateControl({
     expectedVersion: current.version,
     approvalId: "admin-hybrid-v2",
+    ...adminIdentity,
+    config: hybrid,
+    facts,
+  }), null, "approval for one config cannot apply a different config");
+  await authority.createApproval({
+    id: "admin-hybrid-v2-exact", scope: "admin-control", ...adminIdentity,
+    approvedBySubject: adminIdentity.approvedBySubject,
+    approvedByEmail: adminIdentity.approvedByEmail,
+    configVersion: current.version + 1,
+    configSha256: brainControlConfigSha256(
+      { ...hybrid, version: current.version + 1 }, facts,
+    ),
+    expiresAtUtc: new Date(Date.now() + 600_000).toISOString(),
+  });
+  const updated = await authority.updateControl({
+    expectedVersion: current.version,
+    approvalId: "admin-hybrid-v2-exact",
     ...adminIdentity,
     config: hybrid,
     facts,
   });
   assert.equal(updated?.version, current.version + 1);
   assert.equal(updated?.fallbackEnabled, false);
+  const rollbackTarget = (await authority.snapshot()).controlHistory.at(-1)!;
   await authority.createApproval({
     id: "admin-rollback-v3", scope: "admin-rollback", ...adminIdentity,
     approvedBySubject: adminIdentity.approvedBySubject,
     approvedByEmail: adminIdentity.approvedByEmail,
     configVersion: updated!.version + 1,
+    configSha256: brainControlConfigSha256(
+      { ...rollbackTarget, version: updated!.version + 1 },
+      FAKE_ONLY_CAPABILITIES,
+    ),
     expiresAtUtc: new Date(Date.now() + 600_000).toISOString(),
   });
   const rolled = await authority.rollbackControl({

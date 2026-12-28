@@ -92,6 +92,45 @@ export function applyCapabilities(
   };
 }
 
+// Canonical approval content: routing content and target version only.
+// Volatile approvalId, updatedBy and updatedAtUtc are deliberately
+// excluded because they are assigned when the approved change is
+// applied. Provider/model order and object key order never affect it.
+export function canonicalBrainControlConfig(
+  config: BrainControlConfig,
+): string {
+  const providers = [...config.providers]
+    .sort((a, b) => a.provider.localeCompare(b.provider))
+    .map((p) => ({
+      provider: p.provider,
+      labelVi: p.labelVi,
+      labelEn: p.labelEn,
+      enabled: p.enabled,
+      configured: p.configured,
+      approved: p.approved,
+    }));
+  const models = [...config.models]
+    .sort((a, b) =>
+      `${a.provider}/${a.model}`.localeCompare(`${b.provider}/${b.model}`))
+    .map((m) => ({
+      provider: m.provider,
+      model: m.model,
+      labelVi: m.labelVi,
+      labelEn: m.labelEn,
+      enabled: m.enabled,
+      role: m.role,
+      priceModel: m.priceModel,
+      configured: m.configured,
+      approved: m.approved,
+    }));
+  return JSON.stringify({
+    version: config.version,
+    fallbackEnabled: config.fallbackEnabled,
+    providers,
+    models,
+  });
+}
+
 export function validateControlConfig(
   config: BrainControlConfig,
 ): { ok: boolean; errors: string[] } {

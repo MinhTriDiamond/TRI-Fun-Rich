@@ -30,6 +30,7 @@ import {
 import {
   DEFAULT_BRAIN_CONTROL,
   applyCapabilities,
+  canonicalBrainControlConfig,
   validateControlConfig,
   type BrainControlConfig,
   type CapabilityFacts,
@@ -260,7 +261,9 @@ export interface ApprovalRecord {
   approvedByEmail: string;
   environment: string;
   configVersion?: number;
+  configSha256?: string;
   budgetVersion?: number;
+  budgetApprovalId?: string;
   dailyCapUsd?: number;
   monthlyCapUsd?: number;
   provider?: string;
@@ -286,6 +289,14 @@ interface DurableState {
   control: BrainControlConfig;
   controlHistory: BrainControlConfig[];
   approvals: Record<string, ApprovalRecord>;
+}
+
+export function brainControlConfigSha256(
+  config: BrainControlConfig,
+  facts?: CapabilityFacts,
+): string {
+  const candidate = facts ? applyCapabilities(config, facts) : config;
+  return sha256Hex(canonicalBrainControlConfig(candidate));
 }
 
 const STATE_KEY = "tri-brain-layer2a-state-v1";
@@ -366,12 +377,14 @@ export class TriBrainDurableStateCore {
       if (!input.approvedBySubject || !input.approvedByEmail || !input.environment) return null;
       if (!Number.isFinite(expiry) || expiry <= nowMs || expiry > nowMs + 31 * 24 * 3600_000) return null;
       if ((input.scope === "admin-control" || input.scope === "admin-rollback") &&
-          !Number.isInteger(input.configVersion)) return null;
+          (!Number.isInteger(input.configVersion) ||
+           !/^[a-f0-9]{64}$/.test(input.configSha256 ?? ""))) return null;
       if (input.scope === "budget" && (!Number.isInteger(input.budgetVersion) ||
           !validAmount(input.dailyCapUsd ?? NaN) || !validAmount(input.monthlyCapUsd ?? NaN))) return null;
       if (input.scope === "system-instructions" &&
           (!input.provider || !input.model || !input.instructionsVersion ||
            !/^[a-f0-9]{64}$/.test(input.instructionsSha256 ?? "") ||
+           !Number.isInteger(input.budgetVersion) || !input.budgetApprovalId ||
            !validAmount(input.dailyCapUsd ?? NaN) || !validAmount(input.monthlyCapUsd ?? NaN))) return null;
       const record: ApprovalRecord = {
         ...structuredClone(input), createdAtUtc: new Date(nowMs).toISOString(),
@@ -382,7 +395,8 @@ export class TriBrainDurableStateCore {
   }
   private consumeApproval(state: DurableState, input: {
     approvalId: string; scope: ApprovalScope; subject: string; email: string;
-    environment: string; configVersion?: number; budgetVersion?: number;
+    environment: string; configVersion?: number; configSha256?: string;
+    budgetVersion?: number; budgetApprovalId?: string;
     dailyCapUsd?: number; monthlyCapUsd?: number;
   }, nowMs = Date.now()): ApprovalRecord | null {
     const record = state.approvals[input.approvalId];
@@ -391,7 +405,12 @@ export class TriBrainDurableStateCore {
     if (record.environment !== input.environment) return null;
     if (Date.parse(record.expiresAtUtc) <= nowMs) return null;
     if (input.configVersion !== undefined && record.configVersion !== input.configVersion) return null;
+    if (input.configSha256 !== undefined && record.configSha256 !== input.configSha256) return null;
+    if ((record.scope === "admin-control" || record.scope === "admin-rollback") &&
+        input.configSha256 === undefined) return null;
     if (input.budgetVersion !== undefined && record.budgetVersion !== input.budgetVersion) return null;
+    if (input.budgetApprovalId !== undefined &&
+        record.budgetApprovalId !== input.budgetApprovalId) return null;
     if (input.dailyCapUsd !== undefined && record.dailyCapUsd !== input.dailyCapUsd) return null;
     if (input.monthlyCapUsd !== undefined && record.monthlyCapUsd !== input.monthlyCapUsd) return null;
     record.consumedAtUtc = new Date(nowMs).toISOString();
@@ -526,6 +545,34 @@ export class TriBrainDurableStateCore {
         if (expected !== checkpoint.signature) return false;
       }
       return true;
+    });
+  }
+
+  // Recovery verification: a signed checkpoint may lag audit entries
+  // appended before a checkpoint write failed. It is safe to advance
+  // only when it exactly matches a verified prefix of the full chain.
+  verifyAuditPrefix(
+    checkpoint: { seq: number; lastHash: string; instructionsVersion: string; signature: string },
+    secret: string,
+  ) {
+    return this.run((state) => {
+      if (!secret || !Number.isInteger(checkpoint.seq) || checkpoint.seq < 0 ||
+          checkpoint.seq > state.audit.length) return false;
+      let prev = "genesis";
+      for (let i = 0; i < state.audit.length; i++) {
+        const e = state.audit[i];
+        if (e.seq !== i + 1 || e.prevHash !== prev) return false;
+        const { hash, ...base } = e;
+        if (sha256Hex(e.prevHash + "\n" + JSON.stringify(base)) !== hash) return false;
+        prev = e.hash;
+        if (e.seq === checkpoint.seq && prev !== checkpoint.lastHash) return false;
+      }
+      if (checkpoint.seq === 0 && checkpoint.lastHash !== "genesis") return false;
+      const expected = hmacSha256Hex(
+        secret,
+        `${checkpoint.seq}\n${checkpoint.lastHash}\n${checkpoint.instructionsVersion}`,
+      );
+      return expected === checkpoint.signature;
     });
   }
 
@@ -689,6 +736,7 @@ export class TriBrainDurableStateCore {
         approvalId: input.approvalId, scope: "admin-control",
         subject: input.approvedBySubject, email: input.approvedByEmail,
         environment: input.environment, configVersion: candidate.version,
+        configSha256: brainControlConfigSha256(candidate),
       })) return null;
       state.controlHistory.push(structuredClone(state.control));
       if (state.controlHistory.length > 20) state.controlHistory.shift();
@@ -722,6 +770,7 @@ export class TriBrainDurableStateCore {
         approvalId: input.approvalId, scope: "admin-rollback",
         subject: input.approvedBySubject, email: input.approvedByEmail,
         environment: input.environment, configVersion: candidate.version,
+        configSha256: brainControlConfigSha256(candidate),
       })) return null;
       state.controlHistory.pop();
       state.controlHistory.push(structuredClone(state.control));
@@ -758,6 +807,10 @@ export interface DurableAuthority {
   verifyAudit(
     checkpoint?: { seq: number; lastHash: string; instructionsVersion: string; signature: string },
     secret?: string,
+  ): Promise<boolean>;
+  verifyAuditPrefix(
+    checkpoint: { seq: number; lastHash: string; instructionsVersion: string; signature: string },
+    secret: string,
   ): Promise<boolean>;
   claimIdempotency(
     userId: string, key: string, digest: string, requestId: string,
@@ -834,6 +887,8 @@ export class TriBrainStateDurableObject {
       case "/audit": return json(await this.core.appendAudit(body as Parameters<TriBrainDurableStateCore["appendAudit"]>[0]));
       case "/audit-checkpoint": return json(await this.core.auditCheckpoint(String(body.secret ?? "")));
       case "/audit-verify": return json(await this.core.verifyAudit(body.checkpoint, body.secret));
+      case "/audit-verify-prefix":
+        return json(await this.core.verifyAuditPrefix(body.checkpoint, String(body.secret ?? "")));
       case "/idempotency-claim":
         return json(await this.core.claimIdempotency(
           String(body.userId), String(body.key), String(body.digest),
@@ -856,10 +911,16 @@ export class TriBrainStateDurableObject {
 // Separate checkpoint authority: different Durable Object class and
 // namespace from audit/budget state, internal-token only.
 export class TriBrainCheckpointDurableObject {
+  private queue: Promise<unknown> = Promise.resolve();
   constructor(
     private state: { storage: DurableStorage },
     private env: Record<string, string | undefined> = {},
   ) {}
+  private run<T>(fn: () => Promise<T>): Promise<T> {
+    const task = this.queue.then(fn, fn);
+    this.queue = task.catch(() => undefined);
+    return task;
+  }
   async fetch(request: Request): Promise<Response> {
     const token = this.env.TRI_BRAIN_INTERNAL_TOKEN;
     if (!token || request.headers.get("x-tri-internal-token") !== token) {
@@ -867,17 +928,71 @@ export class TriBrainCheckpointDurableObject {
     }
     const path = new URL(request.url).pathname;
     if (path === "/checkpoint-get") {
-      const value = await this.state.storage.get("audit-checkpoint");
-      return Response.json({ ok: true, value: value ?? null });
+      return this.run(async () => {
+        try {
+          const value = await this.state.storage.get("audit-checkpoint");
+          return Response.json({ ok: true, value: value ?? null });
+        } catch {
+          return Response.json(
+            { ok: false, reason: "checkpoint-store-unavailable" },
+            { status: 503 },
+          );
+        }
+      });
     }
     if (path === "/checkpoint-put" && request.method === "POST") {
       const body = await request.json().catch(() => null) as Record<string, unknown> | null;
-      if (!body || !Number.isInteger(body.seq) || typeof body.lastHash !== "string" ||
-          typeof body.instructionsVersion !== "string" || typeof body.signature !== "string") {
+      if (!body || !Number.isInteger(body.seq) || Number(body.seq) < 0 ||
+          typeof body.lastHash !== "string" || !body.lastHash ||
+          typeof body.instructionsVersion !== "string" || !body.instructionsVersion ||
+          typeof body.signature !== "string" || !body.signature) {
         return Response.json({ ok: false, reason: "checkpoint-invalid" }, { status: 400 });
       }
-      await this.state.storage.put("audit-checkpoint", body);
-      return Response.json({ ok: true, value: true });
+      const incoming = {
+        seq: Number(body.seq),
+        lastHash: body.lastHash,
+        instructionsVersion: body.instructionsVersion,
+        signature: body.signature,
+      };
+      // Serialize compare-and-put in this single checkpoint authority:
+      // concurrent writers cannot interleave get and put, an older seq
+      // can never overwrite a newer one, and the same seq with any
+      // different signed content is a conflict. Identical retry is
+      // idempotent so a lost response can recover safely.
+      return this.run(async () => {
+        try {
+          const existing = await this.state.storage.get<typeof incoming>(
+            "audit-checkpoint",
+          );
+          if (existing) {
+            if (incoming.seq < existing.seq) {
+              return Response.json(
+                { ok: false, reason: "checkpoint-regression" },
+                { status: 409 },
+              );
+            }
+            if (incoming.seq === existing.seq) {
+              const identical =
+                incoming.lastHash === existing.lastHash &&
+                incoming.instructionsVersion === existing.instructionsVersion &&
+                incoming.signature === existing.signature;
+              return identical
+                ? Response.json({ ok: true, value: true })
+                : Response.json(
+                    { ok: false, reason: "checkpoint-conflict" },
+                    { status: 409 },
+                  );
+            }
+          }
+          await this.state.storage.put("audit-checkpoint", incoming);
+          return Response.json({ ok: true, value: true });
+        } catch {
+          return Response.json(
+            { ok: false, reason: "checkpoint-store-unavailable" },
+            { status: 503 },
+          );
+        }
+      });
     }
     return Response.json({ ok: false, reason: "unknown-checkpoint-route" }, { status: 404 });
   }
@@ -929,6 +1044,12 @@ export class DurableStateClient implements DurableAuthority {
     secret?: string,
   ) {
     return this.call<boolean>("/audit-verify", { checkpoint, secret });
+  }
+  verifyAuditPrefix(
+    checkpoint: Parameters<DurableAuthority["verifyAuditPrefix"]>[0],
+    secret: string,
+  ) {
+    return this.call<boolean>("/audit-verify-prefix", { checkpoint, secret });
   }
   claimIdempotency(
     userId: string, key: string, digest: string, requestId: string,
@@ -1043,15 +1164,20 @@ export interface SystemInstructionsApproval {
   instructionsSha256: string;
   dailyCapUsd: number;
   monthlyCapUsd: number;
+  budgetVersion: number;
+  budgetApprovalId: string;
   expiresAtUtc: string;
 }
 export function verifySystemInstructionsApproval(
   approval: SystemInstructionsApproval | undefined,
   expected: { environment: string; provider: string; model: string;
-    dailyCapUsd: number; monthlyCapUsd: number },
+    dailyCapUsd: number; monthlyCapUsd: number;
+    budgetVersion?: number; budgetApprovalId?: string },
   nowMs = Date.now(),
 ): boolean {
   if (!approval) return false;
+  const durableBudgetBound =
+    expected.budgetVersion !== undefined || expected.budgetApprovalId !== undefined;
   return Boolean(approval.approvalId && approval.approvedBySubject &&
     approval.approvedByEmail &&
     approval.environment === expected.environment &&
@@ -1059,8 +1185,14 @@ export function verifySystemInstructionsApproval(
     approval.instructionsVersion === SYSTEM_INSTRUCTIONS_VERSION &&
     approval.instructionsSha256 === SYSTEM_INSTRUCTIONS_SHA256 &&
     validAmount(approval.dailyCapUsd) && validAmount(approval.monthlyCapUsd) &&
-    expected.dailyCapUsd <= approval.dailyCapUsd &&
-    expected.monthlyCapUsd <= approval.monthlyCapUsd &&
+    Number.isInteger(approval.budgetVersion) && approval.budgetApprovalId &&
+    (durableBudgetBound
+      ? approval.dailyCapUsd === expected.dailyCapUsd &&
+        approval.monthlyCapUsd === expected.monthlyCapUsd &&
+        approval.budgetVersion === expected.budgetVersion &&
+        approval.budgetApprovalId === expected.budgetApprovalId
+      : expected.dailyCapUsd <= approval.dailyCapUsd &&
+        expected.monthlyCapUsd <= approval.monthlyCapUsd) &&
     Date.parse(approval.expiresAtUtc) > nowMs);
 }
 
@@ -1073,6 +1205,8 @@ export interface MuseSparkAdapterConfig {
   environment?: string;
   dailyCapUsd?: number;
   monthlyCapUsd?: number;
+  budgetVersion?: number;
+  budgetApprovalId?: string;
   apiKey?: string;
   modelId?: string;
   endpoint?: string;
@@ -1105,7 +1239,9 @@ export function verifyMuseSparkAdapterConfig(
       config.systemInstructionsApproval,
       { environment: config.environment ?? "", provider: "meta-model-api",
         model: "muse-spark-1.3", dailyCapUsd: config.dailyCapUsd ?? Infinity,
-        monthlyCapUsd: config.monthlyCapUsd ?? Infinity },
+        monthlyCapUsd: config.monthlyCapUsd ?? Infinity,
+        budgetVersion: config.budgetVersion,
+        budgetApprovalId: config.budgetApprovalId },
     )) {
       errors.push("system-instructions-approval-record-invalid");
     }

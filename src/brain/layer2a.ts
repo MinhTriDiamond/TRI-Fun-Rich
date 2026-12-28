@@ -335,7 +335,7 @@ const AUDIT_DECISIONS = new Set(["allow", "deny", "cancelled", "error"]);
 const AUDIT_REASONS = new Set([
   "integrated-chat-completed", "integrated-chat-cancelled",
   "integrated-chat-failed", "integrated-chat-denied", "integrated-chat-started",
-  "emergency-stop", "operator-stop", "budget-update-approved", "admin-control-updated", "admin-control-rollback",
+  "emergency-stop", "emergency-stop-before-upstream", "operator-stop", "budget-update-approved", "admin-control-updated", "admin-control-rollback",
   "redacted-unsafe-metadata",
 ]);
 const safeFrom = (allowed: Set<string>) => (v: string) =>
@@ -1183,7 +1183,32 @@ export class TriBrainDurableStateCore {
       if (!reservation) return false;
       if (reservation.state === next) return true;
       if (reservation.state === "released-before-upstream") return false;
-      if (next === "upstream-started" && reservation.state !== "reserved") return false;
+      if (next === "upstream-started") {
+        if (reservation.state !== "reserved") return false;
+        // Atomic upstream authorization point: Emergency Stop is
+        // rechecked in the same serialized Durable mutation that
+        // transitions reserved -> upstream-started. STOPPED/RESUMING
+        // therefore cannot slip between reserve and provider call.
+        // The still-reserved slot is released and audited here; no
+        // upstream call has started, so this is not a quota refund
+        // for consumed/uncertain work.
+        if (state.emergency.stopped || state.emergency.state !== "RUNNING") {
+          state.angelQuota.periods[`d:${reservation.dayKey}`] =
+            Math.max(0, (state.angelQuota.periods[`d:${reservation.dayKey}`] ?? 1) - 1);
+          state.angelQuota.periods[`m:${reservation.monthKey}`] =
+            Math.max(0, (state.angelQuota.periods[`m:${reservation.monthKey}`] ?? 1) - 1);
+          reservation.state = "released-before-upstream";
+          this.appendAuditState(state, {
+            requestId: reservation.id,
+            userId: reservation.userId,
+            action: "chat",
+            model: "angel-ai",
+            decision: "deny",
+            reason: "emergency-stop-before-upstream",
+          });
+          return false;
+        }
+      }
       if (next === "consumed" && reservation.state !== "upstream-started") return false;
       if (reservation.state === "consumed") return false;
       if (next === "released-before-upstream") {

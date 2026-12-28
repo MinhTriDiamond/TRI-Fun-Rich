@@ -101,3 +101,27 @@ documented; the authenticated session diagnostic already reports
 configured/approved booleans without exposing the key.
 `generate-image` and `edit-image` remain locked until Tri separately
 approves scope and quota.
+
+## Emergency Stop race condition - Angel GPT audit b445426
+
+Angel GPT audited `b44542692f07d0d002eae03e250ab9ebb96fd286`
+(PASS WITH CONDITIONS, production HOLD). Newer owner-acceptance/UI
+commit `b659b43b85dbb607c6b19aac76a867fcfffe2c0b` followed. This patch
+applies the audit condition on top of b659b43:
+
+- Durable core `markAngelQuota("upstream-started")` atomically rechecks
+  Emergency Stop in the same serialized mutation as the
+  reserved -> upstream-started transition. STOPPED/RESUMING denies,
+  releases only the still-reserved slot, decrements day/month counts,
+  and appends audit reason `emergency-stop-before-upstream`.
+- Pages compatibility path (old Durable Worker without quota
+  endpoints) re-claims the held execution slot as its atomic
+  authorization point; the old core checks STOPPED/RESUMING and
+  activeRequestId in that mutation. Denial completes/releases compat
+  quota slots and ANGEL is not called.
+- Non-ANGEL routes use the same execution re-claim authorization.
+- Tests: STOP after reserve (core, gateway, compat), RESUMING denial,
+  uncertain after upstream-started cannot release, Admin disable
+  persistence across fresh core, session mismatch and quota uncertain
+  regressions retained. Owner browser acceptance remains pending;
+  production remains HOLD/UI ONLY, no merge.

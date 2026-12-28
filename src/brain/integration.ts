@@ -581,6 +581,23 @@ export class IntegratedTriGateway {
       next: "upstream-started" | "consumed" | "uncertain" | "released-before-upstream",
     ): Promise<boolean> => {
       if (angelQuotaCompatKeys) {
+        if (next === "upstream-started") {
+          // Old Durable Worker compatibility: re-claiming the already
+          // held execution slot is an existing atomic Durable mutation
+          // that rechecks STOPPED/RESUMING and activeRequestId. This is
+          // the linearization point immediately before ANGEL upstream.
+          const authorized = await authority.claimExecution(requestId)
+            .catch(() => false);
+          if (!authorized) {
+            for (const key of angelQuotaCompatKeys) {
+              await authority.setIdempotencyState(
+                "tri-angel-quota", key, "completed",
+              ).catch(() => undefined);
+            }
+            return false;
+          }
+          return true;
+        }
         if (next === "released-before-upstream") {
           for (const key of angelQuotaCompatKeys) {
             await authority.setIdempotencyState(
@@ -764,10 +781,32 @@ export class IntegratedTriGateway {
         if (angelQuotaReserved) {
           const startedUpstream = await markQuota("upstream-started");
           if (!startedUpstream) {
+            const emergencyNow = await authority.emergency().catch(() => null);
+            if (!emergencyNow || emergencyNow.stopped ||
+                emergencyNow.state !== "RUNNING") {
+              // Atomic authorization denied before upstream. Durable
+              // core / compat path already released only the reserved
+              // slot; do not mark budget uncertain or call ANGEL.
+              await authority.release(requestId).catch(() => undefined);
+              await setState("FAILED", "SETTLED");
+              await finishAudit("deny", "integrated-chat-denied");
+              throw new Error("emergency-stop-before-provider");
+            }
             await authority.markUncertain(requestId).catch(() => undefined);
             await setState("FAILED", "PENDING_RECONCILIATION");
             await finishAudit("error", "integrated-chat-failed");
             throw new Error("angel-ai-quota-transition-failed");
+          }
+        } else {
+          // Same atomic Emergency Stop authorization for non-ANGEL
+          // routes: re-claim held execution slot at provider point.
+          const authorized = await authority.claimExecution(requestId)
+            .catch(() => false);
+          if (!authorized) {
+            await authority.release(requestId).catch(() => undefined);
+            await setState("FAILED", "SETTLED");
+            await finishAudit("deny", "integrated-chat-denied");
+            throw new Error("emergency-stop-before-provider");
           }
         }
         const iterator = routingAdapter.streamEvents({

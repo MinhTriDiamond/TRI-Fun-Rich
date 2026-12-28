@@ -184,6 +184,28 @@ assert.equal(await quotaCore.markAngelQuota("q4", "upstream-started"), true);
 assert.equal(await quotaCore.markAngelQuota("q4", "released-before-upstream"), false);
 assert.equal(await quotaCore.markAngelQuota("q4", "consumed"), true);
 assert.equal(await quotaCore.reserveAngelQuota({ id: "q5", userId: "u1", dailyCap: 2, monthlyCap: 3, provider: "angel-ai", environment: "production", scope: "chat" }, Date.UTC(2026,11,30)), null);
+// Emergency Stop race: STOP after reserve, before upstream-started.
+// Atomic mark must deny, release only reserved slot, and audit.
+assert.ok(await quotaCore.reserveAngelQuota({ id: "q-stop", userId: "u1", dailyCap: 5, monthlyCap: 10 }, Date.UTC(2026,11,30)));
+await quotaCore.setEmergencyStop(true, "operator-stop");
+assert.equal(await quotaCore.markAngelQuota("q-stop", "upstream-started"), false);
+assert.equal((await quotaCore.snapshot()).angelQuota!.reservations["q-stop"].state, "released-before-upstream");
+assert.ok((await quotaCore.snapshot()).audit.some((e: any) => e.requestId === "q-stop" && e.reason === "emergency-stop-before-upstream"));
+// RESUMING is also locked at upstream authorization.
+const resumingState: any = await quotaCore.snapshot();
+resumingState.emergency = { stopped: true, reason: "operator-stop", state: "RESUMING", resumeGeneration: 9, resumeTransactionId: "resume-9-test" };
+resumingState.angelQuota.reservations["q-resuming"] = { id: "q-resuming", userId: "u1", dayKey: "2026-11-30", monthKey: "2026-11", state: "reserved", dailyCap: 5, monthlyCap: 10, provider: "angel-ai", environment: "preview", scope: "chat" };
+quotaStorage.data.set("tri-brain-layer2a-state-v1", resumingState);
+assert.equal(await quotaCore.markAngelQuota("q-resuming", "upstream-started"), false);
+assert.equal((await quotaCore.snapshot()).angelQuota!.reservations["q-resuming"].state, "released-before-upstream");
+// Uncertain after upstream-started can never be released/refunded.
+const uncertainState: any = await quotaCore.snapshot();
+uncertainState.emergency = { stopped: false, reason: "", state: "RUNNING", resumeGeneration: 10, resumeTransactionId: null };
+quotaStorage.data.set("tri-brain-layer2a-state-v1", uncertainState);
+assert.ok(await quotaCore.reserveAngelQuota({ id: "q-uncertain", userId: "u1", dailyCap: 5, monthlyCap: 10 }, Date.UTC(2026,11,30)));
+assert.equal(await quotaCore.markAngelQuota("q-uncertain", "upstream-started"), true);
+assert.equal(await quotaCore.markAngelQuota("q-uncertain", "uncertain"), true);
+assert.equal(await quotaCore.markAngelQuota("q-uncertain", "released-before-upstream"), false);
 
 // Admin Control includes ANGEL AI and migrates old Simulation-only control
 // only when server facts prove explicit Preview route approval.
@@ -222,6 +244,9 @@ disabledState.control.models = disabledState.control.models.map((x: any) => x.pr
 legacyStorage.data.set("tri-brain-layer2a-state-v1", disabledState);
 const respected = await legacyCore.getControl(angelFacts);
 assert.equal(selectRoute(respected, "angel-ai"), null);
+// Admin disable persists across a fresh core/runtime reading same storage.
+const restartedCore = new TriBrainDurableStateCore(legacyStorage as any);
+assert.equal(selectRoute(await restartedCore.getControl(angelFacts), "angel-ai"), null);
 assert.ok(chat.includes("TRI chưa được bật nguồn trả lời trên Preview này"));
 const { angelQuotaCapsFromEnv, capabilityFactsFromEnv } = await import("../functions/api/chat.ts");
 assert.deepEqual(angelQuotaCapsFromEnv({}), { dailyCap: 50, monthlyCap: 1000, valid: true });
@@ -353,4 +378,101 @@ const explicitDisable = structuredClone(DEFAULT_BRAIN_CONTROL);
 explicitDisable.version = 9;
 explicitDisable.approvalId = "admin-control-v9-test123";
 assert.equal(migrateAngelPreviewControl(explicitDisable, angelFacts), null);
+
+// Gateway race: STOP lands after ANGEL quota reserve, at the atomic
+// upstream-started authorization. Provider must not be called and the
+// reserved quota slot must be released (dailyUsed back to 0).
+const raceStorage = { data: new Map(), async get(k: string) { return this.data.get(k); }, async put(k: string, v: any) { this.data.set(k, structuredClone(v)); } };
+const raceCore = new TriBrainDurableStateCore(raceStorage as any);
+const raceAuthority: any = Object.create(raceCore);
+const raceMark = raceCore.markAngelQuota.bind(raceCore);
+raceAuthority.markAngelQuota = async (id: string, next: any) => {
+  if (next === "upstream-started") await raceCore.setEmergencyStop(true, "operator-stop");
+  return raceMark(id, next);
+};
+let raceCheckpoint: any = null;
+const fetchesBeforeRace = angelFetches;
+const raceGateway = new IntegratedTriGateway({
+  authority: raceAuthority,
+  provider: angelProvider,
+  providers: { "angel-ai/angel-ai": angelProvider },
+  controlFacts: angelFacts,
+  route: { provider: "angel-ai", model: "angel-ai", priceModel: "mock" },
+  angelQuota: { dailyCap: 50, monthlyCap: 1000 },
+  authenticateOverride: async () => ({ userId: "tri-user", email: "tri@example.com", role: "tri-operator" as const, synthetic: false, authMethod: "cloudflare-access-jwt" as const }),
+  checkpointSecret: "test-secret",
+  checkpointStore: { async get() { return raceCheckpoint; }, async put(cp: any) { raceCheckpoint = cp; } },
+  environment: "preview",
+});
+const raceSession = await raceGateway.authenticateSession(
+  "feature-tri-brain-layer01.tri-fun-rich.pages.dev", new Headers(),
+  { environment: "preview", deployment: "tri-fun-rich-preview" },
+);
+let raceError = "";
+try {
+  const raceResult = await raceGateway.handleChat(
+    "feature-tri-brain-layer01.tri-fun-rich.pages.dev", new Headers(),
+    { message: "FUN Ecosystem là gì?", idempotencyKey: "race-stop-123456", historyPartition: raceSession.body.historyPartition },
+    undefined, { environment: "preview", deployment: "tri-fun-rich-preview" },
+  );
+  if (raceResult.stream) for await (const _chunk of raceResult.stream) {}
+} catch (err: any) { raceError = String(err?.message ?? err); }
+assert.equal(raceError, "emergency-stop-before-provider");
+assert.equal(angelFetches, fetchesBeforeRace);
+assert.equal((await raceCore.angelQuotaStatus(50, 1000)).dailyUsed, 0);
+assert.ok((await raceCore.snapshot()).audit.some((e: any) => e.reason === "emergency-stop-before-upstream"));
+
+// Pages compatibility race (old Worker, no quota endpoints): STOP lands
+// before atomic execution re-claim authorization. No provider call and
+// compat quota slots are released/completed.
+const compatRaceStorage = { data: new Map(), async get(k: string) { return this.data.get(k); }, async put(k: string, v: any) { this.data.set(k, structuredClone(v)); } };
+const compatRaceCore = new TriBrainDurableStateCore(compatRaceStorage as any);
+const compatRaceSeed: any = await compatRaceCore.snapshot();
+compatRaceSeed.control = structuredClone(DEFAULT_BRAIN_CONTROL);
+compatRaceSeed.control.providers = compatRaceSeed.control.providers.filter((x: any) => x.provider !== "angel-ai");
+compatRaceSeed.control.models = compatRaceSeed.control.models.filter((x: any) => x.provider !== "angel-ai");
+compatRaceStorage.data.set("tri-brain-layer2a-state-v1", compatRaceSeed);
+const compatRaceAuthority: any = Object.create(compatRaceCore);
+compatRaceAuthority.getControl = async (facts: any) => applyCapabilities((await compatRaceCore.snapshot()).control, facts);
+compatRaceAuthority.reserveAngelQuota = async () => { throw new Error("unknown-durable-route"); };
+compatRaceAuthority.markAngelQuota = async () => { throw new Error("unknown-durable-route"); };
+let claimCalls = 0;
+const realClaim = compatRaceCore.claimExecution.bind(compatRaceCore);
+compatRaceAuthority.claimExecution = async (requestId: string) => {
+  claimCalls++;
+  if (claimCalls === 2) await compatRaceCore.setEmergencyStop(true, "operator-stop");
+  return realClaim(requestId);
+};
+let compatRaceCheckpoint: any = null;
+const compatRaceGateway = new IntegratedTriGateway({
+  authority: compatRaceAuthority,
+  provider: angelProvider,
+  providers: { "angel-ai/angel-ai": angelProvider },
+  controlFacts: angelFacts,
+  route: { provider: "angel-ai", model: "angel-ai", priceModel: "mock" },
+  angelQuota: { dailyCap: 50, monthlyCap: 1000 },
+  authenticateOverride: async () => ({ userId: "tri-user", email: "tri@example.com", role: "tri-operator" as const, synthetic: false, authMethod: "cloudflare-access-jwt" as const }),
+  checkpointSecret: "test-secret",
+  checkpointStore: { async get() { return compatRaceCheckpoint; }, async put(cp: any) { compatRaceCheckpoint = cp; } },
+  environment: "preview",
+});
+const compatRaceSession = await compatRaceGateway.authenticateSession(
+  "feature-tri-brain-layer01.tri-fun-rich.pages.dev", new Headers(),
+  { environment: "preview", deployment: "tri-fun-rich-preview" },
+);
+let compatRaceError = "";
+try {
+  const result = await compatRaceGateway.handleChat(
+    "feature-tri-brain-layer01.tri-fun-rich.pages.dev", new Headers(),
+    { message: "FUN Ecosystem là gì?", idempotencyKey: "compat-race-stop-123456", historyPartition: compatRaceSession.body.historyPartition },
+    undefined, { environment: "preview", deployment: "tri-fun-rich-preview" },
+  );
+  if (result.stream) for await (const _chunk of result.stream) {}
+} catch (err: any) { compatRaceError = String(err?.message ?? err); }
+assert.equal(compatRaceError, "emergency-stop-before-provider");
+assert.equal(angelFetches, fetchesBeforeRace);
+const compatRaceSnap: any = await compatRaceCore.snapshot();
+const compatSlots = Object.entries(compatRaceSnap.idempotency).filter(([k]) => k.includes("tri-angel-quota:"));
+assert.ok(compatSlots.length >= 2);
+assert.ok(compatSlots.every(([, v]: any) => v.state === "completed"));
 console.log("tri-chat-uiux: ok");

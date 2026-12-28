@@ -76,14 +76,20 @@ Khắc phục kiểm toán Angel GPT BRAIN-FIND-001 đến 007 trong phạm vi M
 
 ## BRAIN-FIND-007 - System Instructions
 
-- Bản `tri-system-instructions-v2-2026-12-28`, SHA-256
-  `67061e58d03c2484dc47cea2fef96dd94082fd2c4f63718bc5d414871c1be346`.
+- Bản `tri-system-instructions-v3-2026-12-28`, SHA-256
+  `383ae68cd2f93bc7da29ed2ccf30e8a136b5929a6b47e012ef969f7b4a4272cb`.
+- Đã loại bỏ hoàn toàn slogan phụ đã ngừng sử dụng theo kiểm toán
+  Angel GPT Layer 1.1. Slogan chính thức duy nhất:
+  TENACITY · RESILIENCE · INTELLIGENCE -
+  KIÊN TRÌ · BỀN BỈ · TRÍ TUỆ. Kiểm thử hồi quy cấm slogan cũ xuất
+  hiện lại trong nội dung System Instructions.
 - Tiếng Việt đầy đủ dấu, đủ mười hai phòng chức năng, ranh giới không
   mạo danh Cha Vũ Trụ hay thực thể thần linh, nguyên tắc Urantia phân
   biệt nguyên bản, bản dịch, diễn giải, ứng dụng, sáng tạo, không tự
   tạo trích dẫn, phân biệt nguyên văn Hiến pháp với bản tóm tắt.
-- Trạng thái: bản nháp chờ Minh Trí phê duyệt riêng trước Layer 2 chat
-  thật; phê duyệt Layer 0 và Layer 1 không thay phê duyệt này.
+- Trạng thái: bản nháp chờ Minh Trí phê duyệt riêng trước Layer 2B chat
+  thật; phê duyệt Layer 0, Layer 1 và Layer 1.1 không thay phê duyệt
+  này.
 
 ## Kiểm thử và giới hạn
 
@@ -98,3 +104,40 @@ Khắc phục kiểm toán Angel GPT BRAIN-FIND-001 đến 007 trong phạm vi M
 - Bước tiếp theo: Angel GPT kiểm toán lại Layer 1.1 trên một SHA cuối
   thống nhất; Layer 2 chờ Minh Trí chốt nhà cung cấp, khóa qua trang
   bảo mật, ngân sách, xác thực thật và phê duyệt System Instructions.
+
+## Kết quả kiểm toán Layer 1.1 và điều kiện Layer 2A
+
+Angel GPT kiểm toán lại SHA `8703bb90c36d4c75a7b989a6a2da7d1ed296f9e8`
+ngày 28/12/2026, kết luận Layer 0 PASS WITH CONDITIONS và Layer 1.1
+PASS WITH CONDITIONS trong phạm vi Mock ngân sách 0 USD. Không còn
+nhóm FAIL trong phạm vi Mock, không mở Layer 1.2 riêng. Layer 2B chưa
+phê duyệt kích hoạt AI thật.
+
+Điều kiện bắt buộc chuyển sang Layer 2A trước lần gọi mô hình thật đầu
+tiên:
+
+1. Xác thực người dùng thật và Cloudflare Access bảo vệ Preview riêng
+   tư, chỉ Minh Trí và tài khoản được chỉ định.
+2. Cost Governor Durable Objects nguyên tử toàn hệ thống; ghi đúng chi
+   phí thực tế đã phát sinh kể cả khi vượt khoản giữ hoặc vượt trần,
+   đánh dấu vượt trần và dừng các lượt gọi tiếp theo.
+3. Audit Store bền vững SHA-256, checkpoint tin cậy chống cắt bỏ phần
+   cuối nhật ký, metadata chuẩn hóa không ghi dữ liệu tùy ý từ request,
+   phân quyền chỉ thêm và đọc theo thẩm quyền.
+4. Idempotency bền vững, không xóa mục đang thực thi hoặc chờ đối soát
+   chỉ vì hết TTL.
+5. Emergency Stop bền vững toàn hệ thống, tín hiệu hủy chủ động, kiểm
+   tra lại quyền và trạng thái dừng sau khi nhận chunk và trước khi phát
+   nội dung xuống trình duyệt.
+6. SSE timeout và cleanup có giới hạn, abort kết nối upstream, xử lý
+   provider không tuân thủ AbortSignal, trạng thái chưa xác định và
+   giới hạn đồng thời.
+7. System Instructions chính thức được Minh Trí phê duyệt, Provider
+   Adapter một mô hình chính chưa fallback tự động, Cloudflare AI
+   Gateway được xác minh cấu hình thực tế và bảo vệ dữ liệu.
+
+Layer 2A tiếp tục Mock Provider, ngân sách mô hình 0 USD, Preview cách
+ly, production UI ONLY, không tạo tài nguyên trả phí khi chưa được Minh
+Trí phê duyệt. Sau Layer 2A đạt kiểm toán, Layer 2B mới trình Minh Trí
+phê duyệt một nhà cung cấp, một mô hình, khóa qua trang bảo mật, ngân
+sách và phạm vi thử nghiệm.

@@ -28,6 +28,7 @@ import {
   AuditLog,
   TRI_ROOMS,
   SYSTEM_INSTRUCTIONS_STATUS,
+  SYSTEM_INSTRUCTIONS_VERSION,
 } from "../src/brain/gateway.ts";
 import { handleChat, createChatHandler } from "../functions/api/chat.ts";
 import { handleAgentRun } from "../functions/api/agent/run.ts";
@@ -495,7 +496,13 @@ assert.equal(authorizeResourceAccess({ userId: "test-a", role: "tri-tester", syn
   assert.match(all, /Urantia/);
   assert.match(all, /không tự tạo trích dẫn/);
   assert.match(all, /nguyên bản, bản dịch, diễn giải, ứng dụng và sáng tạo/);
-  assert.equal(SYSTEM_INSTRUCTIONS_STATUS, "draft-awaiting-tri-approval-layer-2");
+  assert.equal(SYSTEM_INSTRUCTIONS_VERSION, "tri-system-instructions-v3-2026-12-28");
+  assert.match(all, /Slogan chính thức duy nhất: TENACITY · RESILIENCE · INTELLIGENCE - KIÊN TRÌ · BỀN BỈ · TRÍ TUỆ/);
+  for (const retired of ["Bel" + "ieve", "Per" + "severe", "Tin tưởng, Kiên trì, Chiến " + "thắng"])
+    assert.ok(!all.includes(retired), `retired slogan fragment: ${retired}`);
+  assert.match(all, /Layer 1\.1 đã đạt PASS WITH CONDITIONS/);
+  assert.match(all, /Trước Layer 2B chat thật phải hoàn thành Layer 2A/);
+  assert.equal(SYSTEM_INSTRUCTIONS_STATUS, "draft-awaiting-tri-approval-layer-2b");
 }
 
 console.log("brain-layer01: all P0 BRAIN-AUD-001..010 + round 2 + Layer 1.1 BRAIN-FIND-001..007 tests passed");

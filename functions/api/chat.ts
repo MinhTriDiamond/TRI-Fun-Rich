@@ -344,6 +344,7 @@ async function serveChat(
     {
       message: String(payload.message ?? ""),
       context: typeof payload.context === "string" ? payload.context : "",
+      historyPartition: payload.historyPartition,
       action: typeof payload.action === "string" ? payload.action : "chat",
       model: typeof payload.model === "string" ? payload.model : undefined,
       idempotencyKey:

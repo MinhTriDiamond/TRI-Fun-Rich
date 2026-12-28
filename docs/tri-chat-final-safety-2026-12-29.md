@@ -1,0 +1,61 @@
+# TRI Chat Final Safety Patch - 29/12/2026
+
+Private Preview only. Production remains UI ONLY and locked. No merge,
+Cloudflare configuration, secret, key, real-user, gift or finance change
+is authorized by this patch.
+
+## Implemented
+
+- Chat requests bind the bootstrapped `historyPartition` to the
+  authenticated server identity before policy, idempotency, quota or
+  provider execution. Mismatch returns
+  `409 history-partition-mismatch`, does not call ANGEL AI, and the
+  frontend clears the old in-memory session and re-bootstraps.
+- Identity validation no longer bypasses a response that starts with
+  a quote. It detects `I'm Angel AI`, `I’m Angel AI`, and wrong
+  self-identification after a legitimate quote, removes the wrong
+  claim, and preserves legitimate quoted text and honest ANGEL AI
+  explanations.
+- Durable ANGEL quota states are now `reserved`,
+  `upstream-started`, `consumed`, `uncertain`, and
+  `released-before-upstream`. Release is allowed only from
+  `reserved`; consumed requires `upstream-started`; no release is
+  possible after upstream starts. Reservations bind provider
+  `angel-ai`, environment `preview`, and scope `chat`.
+- Tri officially approved the TRI pilot cap on 29/12/2026:
+  **50 upstream calls/day and 1,000 upstream calls/month**. Caps remain
+  server-configurable. This TRI cap is separate from the ANGEL AI key
+  limit of 1,000/day. Provider usage/quota remains unverified and not
+  reconciled; 0 USD TRI budget does not mean ANGEL AI consumes no
+  resource.
+- Legacy Durable Admin config with Simulation primary and ANGEL AI
+  disabled migrates once, durably and with audit, to the Tri-approved
+  Private Preview ANGEL AI primary route when server facts prove
+  Preview, explicit route, key and valid quota caps. A later explicit
+  Admin disable is respected. Friendly Vietnamese error mapping hides
+  raw model-not-enabled codes from the primary message.
+- SSE reader error after a valid `done` preserves `COMPLETED` with
+  `PENDING_RECONCILIATION` when settlement was not received. Invalid
+  SSE clears any previously shown verified settlement/usage label.
+  Malformed, wrong-request, duplicate and out-of-order terminal
+  events remain interrupted.
+
+## Evidence
+
+- Behavior tests cover partition mismatch with zero ANGEL fetches,
+  quote-start identity validation, quota state transitions and
+  authorization binding, and SSE terminal/settlement handling.
+- `npm test` and `npm run build` must pass on the pushed SHA.
+
+## Remaining before production
+
+- Owner browser acceptance on desktop, tablet, iPhone, Android,
+  virtual keyboard and screen reader.
+- Provider quota/usage reconciliation remains pending. The approved
+  TRI durable cap is a pilot protection layer, not provider billing
+  evidence.
+- Production auth, separate `TRI - Triumph Production` key, Durable
+  State/checkpoint, quota, feature flag and rollback configuration.
+- Angel GPT re-audit of the final SHA and Tri GATE approval for that
+  exact SHA, provider, quota and user scope.
+- Private pilot before broad publication.

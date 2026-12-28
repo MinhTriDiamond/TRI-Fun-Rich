@@ -130,10 +130,10 @@ function normalizeCapabilityFacts(facts: CapabilityFacts): CapabilityFacts {
   return { providers, models };
 }
 
-export function applyCapabilities(
+export function migrateAngelPreviewControl(
   config: BrainControlConfig,
   facts: CapabilityFacts,
-): BrainControlConfig {
+): BrainControlConfig | null {
   config = normalizeBrainControlConfig(config);
   facts = normalizeCapabilityFacts(facts);
   const angelFact = facts.providers["angel-ai"];
@@ -144,21 +144,33 @@ export function applyCapabilities(
   const realPrimary = config.models.some((m) =>
     m.provider !== "simulation" && m.provider !== "angel-ai" &&
     m.enabled && m.role === "primary");
-  // Tri explicitly approved ANGEL AI on Private Preview and the server
-  // route selects it. Migrate the old Simulation-only stored control
-  // once in view; an explicitly stored ANGEL AI row is always respected,
-  // so Admin can disable it and that decision survives reloads.
-  if (angelFact?.configured && angelFact.approved &&
-      angelModelFact?.configured && angelModelFact.approved &&
-      simulationPrimary && !realPrimary && angelStored && !angelStored.enabled &&
-      config.approvalId === DEFAULT_BRAIN_CONTROL.approvalId) {
-    config.providers = config.providers.map((p) => ({
-      ...p, enabled: p.provider === "angel-ai",
-    }));
-    config.models = config.models.map((m) => m.provider === "angel-ai"
-      ? { ...m, enabled: true, role: "primary" as const }
-      : { ...m, enabled: false, role: "off" as const });
+  if (!angelFact?.configured || !angelFact.approved ||
+      !angelModelFact?.configured || !angelModelFact.approved ||
+      !simulationPrimary || realPrimary || !angelStored || angelStored.enabled) {
+    return null;
   }
+  return {
+    ...config,
+    version: config.version + 1,
+    approvalId: "tri-angel-preview-approved-2026-12-29",
+    updatedBy: "tri-approved-preview-route",
+    updatedAtUtc: new Date().toISOString(),
+    fallbackEnabled: false,
+    providers: config.providers.map((provider) => ({
+      ...provider, enabled: provider.provider === "angel-ai",
+    })),
+    models: config.models.map((model) => model.provider === "angel-ai"
+      ? { ...model, enabled: true, role: "primary" as const }
+      : { ...model, enabled: false, role: "off" as const }),
+  };
+}
+
+export function applyCapabilities(
+  config: BrainControlConfig,
+  facts: CapabilityFacts,
+): BrainControlConfig {
+  config = normalizeBrainControlConfig(config);
+  facts = normalizeCapabilityFacts(facts);
   return {
     ...structuredClone(config),
     providers: config.providers.map((p) => ({

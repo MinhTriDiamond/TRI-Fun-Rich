@@ -278,18 +278,21 @@ export function deterministicTriIdentityResponse(message: string): string | null
   }
   return null;
 }
-const WRONG_SELF_ID = /^\s*(?:chào bạn[,.!]?\s*)?(?:mình|tôi|em|i)\s+(?:là|am|'m)\s+(?:angel ai|Muse|gemini|chatgpt)\b[^.!?\n]*[.!?]?/i;
+const WRONG_SELF_ID = /(?:^|[.!?\n]\s*)[\s“”"\']*(?:chào bạn[,.!]?\s*)?(?:mình|tôi|em|i)(?:\s+(?:là|am)|['’]m)\s+(?:angel ai|Muse|gemini|chatgpt)\b/i;
 export function validateTriIdentityOutput(text: string): string {
   const trimmed = text.trim();
   if (!trimmed) return text;
-  // Preserve an explicitly quoted statement; it is not TRI claiming
-  // that identity. Only unquoted self-identification is corrected.
-  if (/^[“"']/.test(trimmed)) return text;
   const sentences = trimmed.match(/[^.!?\n]+[.!?]?|\n+/g) ?? [trimmed];
   let removed = false;
-  const kept = sentences.filter((sentence) => {
-    if (WRONG_SELF_ID.test(sentence.trim())) { removed = true; return false; }
-    return true;
+  const kept = sentences.map((sentence) => {
+    // A quote at the start never bypasses validation of later text.
+    // Remove quoted spans only for detection, so legitimate quotations
+    // are preserved while unquoted wrong self-identification is caught.
+    const unquoted = sentence.replace(/“[^”]*”|"[^"]*"|'[^']*'/g, " ");
+    if (!WRONG_SELF_ID.test(unquoted)) return sentence;
+    removed = true;
+    const quotes = sentence.match(/“[^”]*”|"[^"]*"|'[^']*'/g) ?? [];
+    return quotes.length ? quotes.join(" ") + " " : "";
   }).join("").replace(/\n{3,}/g, "\n\n").trim();
   if (!removed) return text;
   if (!kept) return TRI_IDENTITY_VI;

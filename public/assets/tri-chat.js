@@ -382,6 +382,7 @@
     }
     function safeError(reason, httpStatus) {
       if (httpStatus === 401) return "Chưa xác thực: cần đăng nhập Cloudflare Access.";
+      if (reason === "model-not-enabled-or-approved") return "TRI chưa được bật nguồn trả lời trên Preview này. Angel Muse cần kiểm tra cấu hình Admin Control.";
       if (reason === "emergency-stop") return "Emergency Stop đang bật: lượt gọi mới đã bị chặn, chưa gọi nhà cung cấp.";
       if (reason === "integrated-gateway-not-configured") return "Cổng tích hợp chưa cấu hình trên Preview này.";
       if (/angel-ai-http-40[13]/.test(reason)) return "ANGEL AI chưa chấp nhận key (" + reason + ").";
@@ -402,6 +403,7 @@
       };
       messages.splice(userIndex + 1, 0, assistant);
       loading = true; controller = new AbortController();
+      var activeSse = null;
       status.textContent = "TRI đang chờ phản hồi đầy đủ từ nguồn tri thức...";
       render(true); updateComposer();
       var idempotencyKey = "chat-" + Date.now().toString(36) + "-" +
@@ -409,7 +411,7 @@
       return fetch("/api/chat", {
         method: "POST", signal: controller.signal,
         headers: { "content-type": "application/json", "idempotency-key": idempotencyKey },
-        body: JSON.stringify({ message: user.text, context: context }),
+        body: JSON.stringify({ message: user.text, context: context, historyPartition: historyPartition }),
       }).then(function (response) {
         var contentType = response.headers.get("content-type") || "";
         if (response.ok && contentType.indexOf("text/event-stream") < 0) {
@@ -421,6 +423,12 @@
           return response.text().then(function (text) {
             var reason = "";
             try { reason = JSON.parse(text || "{}").reason || ""; } catch (e) {}
+            if (reason === "history-partition-mismatch") {
+              messages = []; editingId = null;
+              status.textContent = "Danh tính phiên đã thay đổi. TRI đang xác thực lại và tải đúng lịch sử.";
+              bootstrapSession();
+              return;
+            }
             assistant.status = "failed"; assistant.error = safeError(reason, response.status);
             status.textContent = assistant.error;
           });
@@ -429,7 +437,7 @@
         var reader = response.body.getReader();
         var decoder = new TextDecoder();
         var buffer = "";
-        var sse = window.TriChatCore.createSseState();
+        var sse = window.TriChatCore.createSseState(); activeSse = sse;
         function handleBlock(block) {
           var eventName = "message", dataLines = [];
           block.split("\n").forEach(function (line) {
@@ -467,6 +475,7 @@
             assistant.error = safeError(outcome.reason, 0);
             status.textContent = assistant.error;
           } else {
+            assistant.settlement = ""; assistant.usageLabel = "";
             assistant.error = "Kết nối bị gián đoạn hoặc sự kiện kết thúc không hợp lệ (" + outcome.reason + ").";
             status.textContent = assistant.error;
           }
@@ -490,8 +499,17 @@
       }).catch(function (err) {
         if (err && err.name === "AbortError") {
           assistant.status = "cancelled"; status.textContent = "Đã yêu cầu dừng. Nguồn tri thức có thể đã xử lý và tiêu hao hạn mức.";
+        } else if (activeSse && activeSse.terminal === "done" && !activeSse.invalid) {
+          assistant.status = "completed";
+          assistant.settlement = activeSse.settlement === "SETTLED"
+            ? "Quyết toán TRI USD: SETTLED"
+            : "Quyết toán TRI USD: PENDING_RECONCILIATION";
+          status.textContent = activeSse.settlement
+            ? "Hoàn thành. " + assistant.settlement + "."
+            : "Hoàn thành, nhưng quyết toán chưa được xác nhận. Quyết toán TRI USD: PENDING_RECONCILIATION.";
         } else {
-          assistant.status = "failed";
+          assistant.status = activeSse ? "interrupted" : "failed";
+          assistant.settlement = ""; assistant.usageLabel = "";
           assistant.error = "Không kết nối được cổng TRI trên Preview.";
           status.textContent = assistant.error;
         }

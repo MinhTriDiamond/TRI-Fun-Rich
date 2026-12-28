@@ -49,7 +49,7 @@ assert.ok(chat.includes("loadMessages()"));
 // Bounded context through the existing server contract.
 assert.ok(chat.includes("MAX_CONTEXT_CHARS = 3500"));
 assert.ok(chat.includes("MAX_CONTEXT_MESSAGES = 12"));
-assert.ok(chat.includes("body: JSON.stringify({ message: user.text, context: context })"));
+assert.ok(chat.includes("body: JSON.stringify({ message: user.text, context: context, historyPartition: historyPartition })"));
 
 // Safe rendering: DOM text nodes, no raw model HTML except fixed typing dots.
 assert.ok(chat.includes("document.createTextNode"));
@@ -98,6 +98,12 @@ assert.ok(!/mình là Angel AI/i.test(validateTriIdentityOutput("Chào bạn, m�
 assert.ok(!/I am ChatGPT/i.test(validateTriIdentityOutput("I am ChatGPT. Here is useful detail.")));
 assert.match(validateTriIdentityOutput("I am ChatGPT. Here is useful detail."), /useful detail/);
 assert.equal(validateTriIdentityOutput("“Mình là Angel AI” là câu trích dẫn."), "“Mình là Angel AI” là câu trích dẫn.");
+assert.ok(!/I'm Angel AI/i.test(validateTriIdentityOutput("I'm Angel AI. Useful detail.")));
+assert.ok(!/I’m Angel AI/i.test(validateTriIdentityOutput("“Hello.” I’m Angel AI. Useful detail.")));
+const quotedThenWrong = validateTriIdentityOutput("“Câu trích dẫn hợp lệ.” Mình là Angel AI. Nội dung hữu ích.");
+assert.match(quotedThenWrong, /Câu trích dẫn hợp lệ/);
+assert.ok(!/Mình là Angel AI/i.test(quotedThenWrong));
+assert.match(quotedThenWrong, /Nội dung hữu ích/);
 assert.equal(deterministicTriIdentityResponse("Ai là CEO của Apple?"), null);
 assert.equal(deterministicTriIdentityResponse("Slogan của Nike là gì?"), null);
 assert.match(deterministicTriIdentityResponse("ANGEL AI là gì?") || "", /hệ thống tri thức/);
@@ -163,6 +169,12 @@ assert.equal((await quotaCore.angelQuotaStatus(1, 2, Date.UTC(2026,11,29))).dail
 assert.ok(await quotaCore.reserveAngelQuota({ id: "q3", userId: "u1", dailyCap: 1, monthlyCap: 2 }, Date.UTC(2026,11,30)));
 await quotaCore.markAngelQuota("q3", "released-before-upstream");
 assert.equal((await quotaCore.angelQuotaStatus(1, 2, Date.UTC(2026,11,30))).dailyUsed, 0);
+assert.ok(await quotaCore.reserveAngelQuota({ id: "q4", userId: "u1", dailyCap: 2, monthlyCap: 3, provider: "angel-ai", environment: "preview", scope: "chat" }, Date.UTC(2026,11,30)));
+assert.equal(await quotaCore.markAngelQuota("q4", "consumed"), false);
+assert.equal(await quotaCore.markAngelQuota("q4", "upstream-started"), true);
+assert.equal(await quotaCore.markAngelQuota("q4", "released-before-upstream"), false);
+assert.equal(await quotaCore.markAngelQuota("q4", "consumed"), true);
+assert.equal(await quotaCore.reserveAngelQuota({ id: "q5", userId: "u1", dailyCap: 2, monthlyCap: 3, provider: "angel-ai", environment: "production", scope: "chat" }, Date.UTC(2026,11,30)), null);
 
 // Admin Control includes ANGEL AI and migrates old Simulation-only control
 // only when server facts prove explicit Preview route approval.
@@ -170,12 +182,38 @@ const { applyCapabilities, DEFAULT_BRAIN_CONTROL } = await import("../src/brain/
 const oldControl = structuredClone(DEFAULT_BRAIN_CONTROL);
 oldControl.providers = oldControl.providers.filter((p: any) => p.provider !== "angel-ai");
 oldControl.models = oldControl.models.filter((m: any) => m.provider !== "angel-ai");
-const migrated = applyCapabilities(oldControl, {
+const angelFacts = {
   providers: { simulation: { configured: true, approved: true }, "angel-ai": { configured: true, approved: true } },
   models: { "simulation/simulation": { configured: true, approved: true }, "angel-ai/angel-ai": { configured: true, approved: true } },
-});
+};
+// Legacy Durable config saved by Admin before ANGEL integration:
+// Simulation primary, ANGEL row present but disabled, custom approval.
+oldControl.version = 7;
+oldControl.approvalId = "legacy-admin-simulation-config";
+oldControl.providers.push({ provider: "angel-ai", labelVi: "ANGEL AI", labelEn: "ANGEL AI", enabled: false, configured: false, approved: false });
+oldControl.models.push({ provider: "angel-ai", model: "angel-ai", labelVi: "ANGEL AI", labelEn: "ANGEL AI", enabled: false, role: "off", priceModel: "mock", configured: false, approved: false });
+const legacyStorage = { data: new Map(), async get(k: string) { return this.data.get(k); }, async put(k: string, v: any) { this.data.set(k, structuredClone(v)); } };
+const seedCore = new TriBrainDurableStateCore(legacyStorage as any);
+const seedState: any = await seedCore.snapshot();
+seedState.control = oldControl;
+legacyStorage.data.set("tri-brain-layer2a-state-v1", seedState);
+const legacyCore = new TriBrainDurableStateCore(legacyStorage as any);
+const migrated = await legacyCore.getControl(angelFacts);
+assert.equal(migrated.version, 8);
+assert.equal(migrated.approvalId, "tri-angel-preview-approved-2026-12-29");
 assert.equal(migrated.models.find((m: any) => m.provider === "angel-ai")!.role, "primary");
 assert.equal(migrated.models.find((m: any) => m.provider === "simulation")!.enabled, false);
+const { selectRoute } = await import("../src/brain/admin-control.ts");
+assert.equal(selectRoute(migrated, "angel-ai")!.provider, "angel-ai");
+// One-time migration marker: a later explicit Admin disable is respected.
+const disabledState: any = await legacyCore.snapshot();
+disabledState.control.providers = disabledState.control.providers.map((x: any) => ({ ...x, enabled: x.provider === "simulation" }));
+disabledState.control.models = disabledState.control.models.map((x: any) => x.provider === "simulation"
+  ? { ...x, enabled: true, role: "primary" } : { ...x, enabled: false, role: "off" });
+legacyStorage.data.set("tri-brain-layer2a-state-v1", disabledState);
+const respected = await legacyCore.getControl(angelFacts);
+assert.equal(selectRoute(respected, "angel-ai"), null);
+assert.ok(chat.includes("TRI chưa được bật nguồn trả lời trên Preview này"));
 const { angelQuotaCapsFromEnv, capabilityFactsFromEnv } = await import("../functions/api/chat.ts");
 assert.deepEqual(angelQuotaCapsFromEnv({}), { dailyCap: 50, monthlyCap: 1000, valid: true });
 assert.equal(capabilityFactsFromEnv({ TRI_BRAIN_ENVIRONMENT: "preview", TRI_BRAIN_PROVIDER: "angel-ai", TRI_ANGEL_AI_API_KEY: "x" }).providers["angel-ai"].approved, true);
@@ -219,13 +257,21 @@ assert.equal(angelFetches, 0);
 async function gatewayTurn(message: string, idem: string) {
   const result = await finalGateway.handleChat(
     "feature-tri-brain-layer01.tri-fun-rich.pages.dev", new Headers(),
-    { message, idempotencyKey: idem }, undefined,
+    { message, idempotencyKey: idem, historyPartition: session.body.historyPartition }, undefined,
     { environment: "preview", deployment: "tri-fun-rich-preview" },
   );
   let text = "";
   if (result.stream) for await (const chunk of result.stream) text += chunk;
   return { result, text };
 }
+const mismatch = await finalGateway.handleChat(
+  "feature-tri-brain-layer01.tri-fun-rich.pages.dev", new Headers(),
+  { message: "FUN Ecosystem là gì?", context: "old-account-context", idempotencyKey: "final-mismatch-123456", historyPartition: "00000000000000000000000000000000" },
+  undefined, { environment: "preview", deployment: "tri-fun-rich-preview" },
+);
+assert.equal(mismatch.status, 409);
+assert.equal(mismatch.body?.reason, "history-partition-mismatch");
+assert.equal(angelFetches, 0);
 const identityTurn = await gatewayTurn("Bạn là ai?", "final-identity-123456");
 assert.match(identityTurn.text, /TRI - Triumph/);
 assert.equal(angelFetches, 0);

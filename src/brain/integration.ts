@@ -109,6 +109,7 @@ export interface IntegratedChatRequest {
   action?: string;
   model?: string;
   idempotencyKey: string;
+  historyPartition?: unknown;
   // Deliberately ignored if present: users never choose provider URL,
   // provider, system instructions, or budget.
   endpoint?: unknown;
@@ -342,6 +343,15 @@ export class IntegratedTriGateway {
       principal = null;
     }
     if (!principal) return deny(401, "unauthenticated");
+    const expectedHistoryPartition =
+      sha256Hex(`tri-history-v2\n${principal.userId}`).slice(0, 32);
+    const requiresHistoryPartition =
+      this.deps.route.provider === "angel-ai" ||
+      this.deps.controlFacts?.providers?.["angel-ai"]?.approved === true;
+    if (requiresHistoryPartition &&
+        req.historyPartition !== expectedHistoryPartition) {
+      return deny(409, "history-partition-mismatch");
+    }
 
     if (!req.message || req.message.length > 4000) {
       return deny(400, "message-empty-or-too-long");
@@ -532,6 +542,9 @@ export class IntegratedTriGateway {
         quota = await authority.reserveAngelQuota({
           id: requestId, userId: principal.userId,
           dailyCap: caps.dailyCap, monthlyCap: caps.monthlyCap,
+          provider: "angel-ai",
+          environment: this.deps.environment ?? context.environment ?? "preview",
+          scope: "chat",
         });
       } catch { quota = null; }
       if (!quota) {
@@ -655,6 +668,17 @@ export class IntegratedTriGateway {
             }
           },
         };
+        if (angelQuotaReserved) {
+          const startedUpstream = await authority
+            .markAngelQuota(requestId, "upstream-started")
+            .catch(() => false);
+          if (!startedUpstream) {
+            await authority.markUncertain(requestId).catch(() => undefined);
+            await setState("FAILED", "PENDING_RECONCILIATION");
+            await finishAudit("error", "integrated-chat-failed");
+            throw new Error("angel-ai-quota-transition-failed");
+          }
+        }
         const iterator = routingAdapter.streamEvents({
           requestId,
           provider: route.provider,

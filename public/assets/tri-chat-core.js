@@ -98,7 +98,7 @@
     state.invalid = "unknown-sse-event"; return state;
   }
   function finishSse(state) {
-    if (state.invalid) return { status: "interrupted", reason: state.invalid };
+    if (state.invalid) return { status: "interrupted", reason: state.invalid, settlement: null };
     if (!state.terminal) return { status: "interrupted", reason: "missing-terminal" };
     if (state.terminal === "done") {
       return { status: "completed", settlement: state.settlement || "PENDING_RECONCILIATION",

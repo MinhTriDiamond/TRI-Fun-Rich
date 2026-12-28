@@ -125,3 +125,61 @@ applies the audit condition on top of b659b43:
   persistence across fresh core, session mismatch and quota uncertain
   regressions retained. Owner browser acceptance remains pending;
   production remains HOLD/UI ONLY, no merge.
+
+## Angel GPT b659 P0 additions and Worker sync plan
+
+Angel GPT audited b659b43 and required single-authority quota:
+
+- Compatibility quota fallback removed. Any `reserveAngelQuota`
+  error (old Worker, unknown route, auth, network) fails closed 503
+  `angel-ai-quota-authority-unavailable`; no second ledger and no
+  ANGEL upstream call. Null reserve remains quota/emergency denial.
+- Env caps are hard maximum Tri-approved 50/day and 1000/month.
+  Lower caps allowed; higher caps invalid and ANGEL not approved.
+  Gateway also rejects caps above the hard maximum.
+- Key presence is capability only. Migration applies only to
+  positively identified legacy pre-approval control (system default
+  or updated before 29/12/2026 Asia/Kuala_Lumpur) and never over
+  explicit Admin marker or a deliberate new Admin Simulation choice.
+- Emergency Stop atomic upstream authorization from 5ffdbea remains.
+
+### Exact Worker sync plan - Preview only, Tri approval required
+
+Target Worker: `tri-brain-state-preview`, entry
+`workers/tri-brain-state/index.ts`, compatibility date 2026-12-28,
+workers_dev false, no routes. Preserve exact Durable Object bindings
+and namespaces: `TRI_BRAIN_STATE` ->
+`TriBrainStateDurableObject` namespace
+`4c2b22a2289e4701921c4811fd21abb0`; `TRI_BRAIN_CHECKPOINT` ->
+`TriBrainCheckpointDurableObject` namespace
+`fdba8f2f301c4553bdad321811df0a16`. Preserve object names used by
+Pages: `tri-brain-pilot-authority` and `tri-brain-audit-checkpoint`.
+Preserve vars TRI_DAILY_BUDGET_USD=0, TRI_MONTHLY_BUDGET_USD=0 and
+existing secret bindings without reading or changing secret values.
+Do not create/delete namespaces, do not run a new_sqlite_classes
+migration for existing classes, do not rename classes or state key
+`tri-brain-layer2a-state-v1`, do not reset storage.
+
+Grouped operation, one approval:
+1. Read current Worker script metadata, bindings, vars, routes,
+   latest version/deployment and both namespace IDs; snapshot
+   metadata (no secret values) for rollback.
+2. Reconcile compatibility usage before reopening: inspect durable
+   idempotency records with `tri-angel-quota:` day/month prefixes and
+   audit entries since b659b43 deployment; count consumed/uncertain
+   compat calls, exclude completed/released, and record the count in
+   the operation report. If any compat upstream call occurred, seed
+   or account it against the single Durable quota ledger before
+   reopening so total remains within 50/day and 1000/month; if it
+   cannot be reconciled, keep Emergency Stop / fail closed.
+3. Bundle Worker from final pushed SHA and deploy as a new version of
+   the same Worker with identical bindings/namespaces/vars/no routes.
+4. Read back version/deployment/bindings/namespaces; verify Pages
+   Preview session diagnostic and quota authority endpoint behavior
+   without an extra ANGEL call unless Tri-approved acceptance needs
+   one. Verify production tri.fun.rich untouched/UI ONLY.
+5. Rollback: redeploy/rollback to the prior Worker version with the
+   same bindings if verification fails; never delete namespaces or
+   storage. Pages remains fail closed on quota authority errors.
+
+No Worker deployment in the code round; separate Tri approval.

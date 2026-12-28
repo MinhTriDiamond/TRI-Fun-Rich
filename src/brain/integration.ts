@@ -576,43 +576,24 @@ export class IntegratedTriGateway {
     const deterministicIdentity = route.provider === "angel-ai" &&
       deterministicTriIdentityResponse(req.message) !== null;
     let angelQuotaReserved = false;
-    let angelQuotaCompatKeys: string[] | null = null;
     const markQuota = async (
       next: "upstream-started" | "consumed" | "uncertain" | "released-before-upstream",
-    ): Promise<boolean> => {
-      if (angelQuotaCompatKeys) {
-        if (next === "upstream-started") {
-          // Old Durable Worker compatibility: re-claiming the already
-          // held execution slot is an existing atomic Durable mutation
-          // that rechecks STOPPED/RESUMING and activeRequestId. This is
-          // the linearization point immediately before ANGEL upstream.
-          const authorized = await authority.claimExecution(requestId)
-            .catch(() => false);
-          if (!authorized) {
-            for (const key of angelQuotaCompatKeys) {
-              await authority.setIdempotencyState(
-                "tri-angel-quota", key, "completed",
-              ).catch(() => undefined);
-            }
-            return false;
-          }
-          return true;
-        }
-        if (next === "released-before-upstream") {
-          for (const key of angelQuotaCompatKeys) {
-            await authority.setIdempotencyState(
-              "tri-angel-quota", key, "completed",
-            ).catch(() => undefined);
-          }
-        }
-        return true;
-      }
-      return authority.markAngelQuota(requestId, next).catch(() => false);
-    };
+    ): Promise<boolean> =>
+      authority.markAngelQuota(requestId, next).catch(() => false);
     if (route.provider === "angel-ai" && !deterministicIdentity) {
       const caps = this.deps.angelQuota ?? { dailyCap: 50, monthlyCap: 1000 };
+      // Single quota authority only: the synced Durable Worker.
+      // Any reserve error (old Worker, unknown route, network, auth)
+      // fails closed. No compatibility/second ledger may authorize
+      // upstream; Worker sync is a separate Tri-approved operation.
+      if (!Number.isInteger(caps.dailyCap) || caps.dailyCap < 1 || caps.dailyCap > 50 ||
+          !Number.isInteger(caps.monthlyCap) || caps.monthlyCap < caps.dailyCap ||
+          caps.monthlyCap > 1000) {
+        await authority.release(requestId).catch(() => undefined);
+        await authority.releaseExecution(requestId).catch(() => undefined);
+        return failAfterClaim(503, "angel-ai-quota-cap-not-approved");
+      }
       let quota: unknown = null;
-      let quotaAuthorityMissing = false;
       try {
         quota = await authority.reserveAngelQuota({
           id: requestId, userId: principal.userId,
@@ -621,41 +602,10 @@ export class IntegratedTriGateway {
           environment: this.deps.environment ?? context.environment ?? "preview",
           scope: "chat",
         });
-      } catch { quotaAuthorityMissing = true; }
-      if (!quota && quotaAuthorityMissing) {
-        // Compatibility authority for a Durable Worker deployed before
-        // the ANGEL quota endpoints existed. Execution concurrency is
-        // already claimed (1), so counting durable idempotency slot
-        // records in the snapshot then claiming this request's day and
-        // month slots cannot race another chat. Released-before-upstream
-        // marks slots completed (excluded); consumed/uncertain keep
-        // counting. Caps stay Tri-approved 50/day and 1000/month.
-        try {
-          const now = Date.now();
-          const iso = new Date(now).toISOString();
-          const dayPrefix = `tri-angel-quota:d:${iso.slice(0, 10)}:`;
-          const monthPrefix = `tri-angel-quota:m:${iso.slice(0, 7)}:`;
-          const snapshot = await authority.snapshot() as unknown as {
-            idempotency?: Record<string, { state: string; expiresAt: number }>;
-          };
-          const records = Object.entries(snapshot.idempotency ?? {});
-          const used = (prefix: string) => records.filter(([key, value]) =>
-            key.includes("\n" + prefix) && value.state !== "completed" &&
-            value.expiresAt > now).length;
-          if (used(dayPrefix) < caps.dailyCap &&
-              used(monthPrefix) < caps.monthlyCap) {
-            const keys = [dayPrefix + requestId, monthPrefix + requestId];
-            let claimed = true;
-            for (const [index, key] of keys.entries()) {
-              const claim = await authority.claimIdempotency(
-                "tri-angel-quota", key, sha256Hex(requestId), requestId,
-                (index === 0 ? 40 : 400) * 24 * 60 * 60_000,
-              );
-              if (!claim.ok || claim.replay) claimed = false;
-            }
-            if (claimed) { angelQuotaCompatKeys = keys; quota = { compat: true }; }
-          }
-        } catch { quota = null; }
+      } catch {
+        await authority.release(requestId).catch(() => undefined);
+        await authority.releaseExecution(requestId).catch(() => undefined);
+        return failAfterClaim(503, "angel-ai-quota-authority-unavailable");
       }
       if (!quota) {
         await authority.release(requestId).catch(() => undefined);
@@ -664,7 +614,6 @@ export class IntegratedTriGateway {
       }
       angelQuotaReserved = true;
     }
-
     const userId = principal.userId;
     const timeoutMs = Math.min(
       Math.max(this.deps.timeoutMs ?? 30_000, 1), 120_000,
@@ -785,7 +734,7 @@ export class IntegratedTriGateway {
             if (!emergencyNow || emergencyNow.stopped ||
                 emergencyNow.state !== "RUNNING") {
               // Atomic authorization denied before upstream. Durable
-              // core / compat path already released only the reserved
+              // core already released only the reserved
               // slot; do not mark budget uncertain or call ANGEL.
               await authority.release(requestId).catch(() => undefined);
               await setState("FAILED", "SETTLED");

@@ -255,6 +255,11 @@ assert.equal(capabilityFactsFromEnv({ TRI_BRAIN_ENVIRONMENT: "production", TRI_B
 // Legacy provider env must not block Tri-approved Preview ANGEL route.
 assert.equal(capabilityFactsFromEnv({ TRI_BRAIN_ENVIRONMENT: "preview", TRI_BRAIN_PROVIDER: "simulation", TRI_ANGEL_AI_API_KEY: "x" }).providers["angel-ai"].approved, true);
 assert.equal(capabilityFactsFromEnv({ TRI_BRAIN_ENVIRONMENT: "preview", TRI_ANGEL_AI_API_KEY: "x" }).providers["angel-ai"].approved, true);
+// Hard approved maximum: lower env caps allowed, higher never approved.
+assert.deepEqual(angelQuotaCapsFromEnv({ TRI_ANGEL_AI_DAILY_LIMIT: "10", TRI_ANGEL_AI_MONTHLY_LIMIT: "100" }), { dailyCap: 10, monthlyCap: 100, valid: true });
+assert.equal(angelQuotaCapsFromEnv({ TRI_ANGEL_AI_DAILY_LIMIT: "51" }).valid, false);
+assert.equal(angelQuotaCapsFromEnv({ TRI_ANGEL_AI_MONTHLY_LIMIT: "1001" }).valid, false);
+assert.equal(capabilityFactsFromEnv({ TRI_BRAIN_ENVIRONMENT: "preview", TRI_ANGEL_AI_API_KEY: "x", TRI_ANGEL_AI_DAILY_LIMIT: "51" }).providers["angel-ai"].approved, false);
 
 // Authenticated session bootstrap + ANGEL quota through unified gateway.
 const { IntegratedTriGateway } = await import("../src/brain/integration.ts");
@@ -322,9 +327,9 @@ const quotaTurn = await gatewayTurn("Câu hỏi thứ hai", "final-quota-123456"
 assert.equal(quotaTurn.result.status, 429);
 assert.equal(quotaTurn.result.body?.reason, "angel-ai-quota-exceeded");
 assert.equal(angelFetches, 1);
-// Regression 29/12/2026 real Preview: legacy Simulation-only stored
-// control + Durable Worker predating migration/quota endpoints.
-// Pages-side migration + compat quota must activate ANGEL, cap 1/day here.
+// P0 single authority: legacy control may migrate in view, but a
+// Durable Worker predating quota endpoints must fail closed. No
+// compatibility/second quota ledger may authorize upstream.
 const compatStorage = { data: new Map(), async get(k: string) { return this.data.get(k); }, async put(k: string, v: any) { this.data.set(k, structuredClone(v)); } };
 const compatCore = new TriBrainDurableStateCore(compatStorage as any);
 const compatSeed: any = await compatCore.snapshot();
@@ -367,17 +372,25 @@ async function compatTurn(message: string, idem: string) {
   return { result, text };
 }
 const compatAngel = await compatTurn("Xin chào TRI - Triumph, FUN Ecosystem là gì?", "compat-angel-123456");
-assert.match(compatAngel.text, /Nội dung hữu ích/);
-assert.equal(angelFetches, 2);
-const compatQuota = await compatTurn("Câu hỏi vượt trần", "compat-quota-123456");
-assert.equal(compatQuota.result.status, 429);
-assert.equal(angelFetches, 2);
+assert.equal(compatAngel.result.status, 503);
+assert.equal(compatAngel.result.body?.reason, "angel-ai-quota-authority-unavailable");
+assert.equal(angelFetches, 1);
+const compatSnap: any = await compatCore.snapshot();
+assert.equal(Object.keys(compatSnap.idempotency).filter((k) => k.includes("tri-angel-quota:")).length, 0);
 // Explicit Admin disable (admin-control-vN approval) is never overridden.
 const { migrateAngelPreviewControl } = await import("../src/brain/admin-control.ts");
 const explicitDisable = structuredClone(DEFAULT_BRAIN_CONTROL);
 explicitDisable.version = 9;
 explicitDisable.approvalId = "admin-control-v9-test123";
 assert.equal(migrateAngelPreviewControl(explicitDisable, angelFacts), null);
+// Deliberate new Admin Simulation choice after Tri approval date is
+// never overridden by key presence, even with a custom approvalId.
+const deliberateSimulation = structuredClone(DEFAULT_BRAIN_CONTROL);
+deliberateSimulation.version = 10;
+deliberateSimulation.approvalId = "operator-simulation-choice";
+deliberateSimulation.updatedBy = "tri@example.com";
+deliberateSimulation.updatedAtUtc = "2026-12-29T01:00:00.000Z";
+assert.equal(migrateAngelPreviewControl(deliberateSimulation, angelFacts), null);
 
 // Gateway race: STOP lands after ANGEL quota reserve, at the atomic
 // upstream-started authorization. Provider must not be called and the
@@ -422,57 +435,4 @@ assert.equal(angelFetches, fetchesBeforeRace);
 assert.equal((await raceCore.angelQuotaStatus(50, 1000)).dailyUsed, 0);
 assert.ok((await raceCore.snapshot()).audit.some((e: any) => e.reason === "emergency-stop-before-upstream"));
 
-// Pages compatibility race (old Worker, no quota endpoints): STOP lands
-// before atomic execution re-claim authorization. No provider call and
-// compat quota slots are released/completed.
-const compatRaceStorage = { data: new Map(), async get(k: string) { return this.data.get(k); }, async put(k: string, v: any) { this.data.set(k, structuredClone(v)); } };
-const compatRaceCore = new TriBrainDurableStateCore(compatRaceStorage as any);
-const compatRaceSeed: any = await compatRaceCore.snapshot();
-compatRaceSeed.control = structuredClone(DEFAULT_BRAIN_CONTROL);
-compatRaceSeed.control.providers = compatRaceSeed.control.providers.filter((x: any) => x.provider !== "angel-ai");
-compatRaceSeed.control.models = compatRaceSeed.control.models.filter((x: any) => x.provider !== "angel-ai");
-compatRaceStorage.data.set("tri-brain-layer2a-state-v1", compatRaceSeed);
-const compatRaceAuthority: any = Object.create(compatRaceCore);
-compatRaceAuthority.getControl = async (facts: any) => applyCapabilities((await compatRaceCore.snapshot()).control, facts);
-compatRaceAuthority.reserveAngelQuota = async () => { throw new Error("unknown-durable-route"); };
-compatRaceAuthority.markAngelQuota = async () => { throw new Error("unknown-durable-route"); };
-let claimCalls = 0;
-const realClaim = compatRaceCore.claimExecution.bind(compatRaceCore);
-compatRaceAuthority.claimExecution = async (requestId: string) => {
-  claimCalls++;
-  if (claimCalls === 2) await compatRaceCore.setEmergencyStop(true, "operator-stop");
-  return realClaim(requestId);
-};
-let compatRaceCheckpoint: any = null;
-const compatRaceGateway = new IntegratedTriGateway({
-  authority: compatRaceAuthority,
-  provider: angelProvider,
-  providers: { "angel-ai/angel-ai": angelProvider },
-  controlFacts: angelFacts,
-  route: { provider: "angel-ai", model: "angel-ai", priceModel: "mock" },
-  angelQuota: { dailyCap: 50, monthlyCap: 1000 },
-  authenticateOverride: async () => ({ userId: "tri-user", email: "tri@example.com", role: "tri-operator" as const, synthetic: false, authMethod: "cloudflare-access-jwt" as const }),
-  checkpointSecret: "test-secret",
-  checkpointStore: { async get() { return compatRaceCheckpoint; }, async put(cp: any) { compatRaceCheckpoint = cp; } },
-  environment: "preview",
-});
-const compatRaceSession = await compatRaceGateway.authenticateSession(
-  "feature-tri-brain-layer01.tri-fun-rich.pages.dev", new Headers(),
-  { environment: "preview", deployment: "tri-fun-rich-preview" },
-);
-let compatRaceError = "";
-try {
-  const result = await compatRaceGateway.handleChat(
-    "feature-tri-brain-layer01.tri-fun-rich.pages.dev", new Headers(),
-    { message: "FUN Ecosystem là gì?", idempotencyKey: "compat-race-stop-123456", historyPartition: compatRaceSession.body.historyPartition },
-    undefined, { environment: "preview", deployment: "tri-fun-rich-preview" },
-  );
-  if (result.stream) for await (const _chunk of result.stream) {}
-} catch (err: any) { compatRaceError = String(err?.message ?? err); }
-assert.equal(compatRaceError, "emergency-stop-before-provider");
-assert.equal(angelFetches, fetchesBeforeRace);
-const compatRaceSnap: any = await compatRaceCore.snapshot();
-const compatSlots = Object.entries(compatRaceSnap.idempotency).filter(([k]) => k.includes("tri-angel-quota:"));
-assert.ok(compatSlots.length >= 2);
-assert.ok(compatSlots.every(([, v]: any) => v.state === "completed"));
 console.log("tri-chat-uiux: ok");

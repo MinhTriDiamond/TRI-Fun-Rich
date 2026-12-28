@@ -146,8 +146,8 @@ export function angelQuotaCapsFromEnv(env: ChatEnv): {
     ? 50 : Number(env.TRI_ANGEL_AI_DAILY_LIMIT);
   const monthlyCap = env.TRI_ANGEL_AI_MONTHLY_LIMIT === undefined
     ? 1000 : Number(env.TRI_ANGEL_AI_MONTHLY_LIMIT);
-  const valid = Number.isInteger(dailyCap) && dailyCap >= 1 && dailyCap <= 1000 &&
-    Number.isInteger(monthlyCap) && monthlyCap >= dailyCap && monthlyCap <= 10000;
+  const valid = Number.isInteger(dailyCap) && dailyCap >= 1 && dailyCap <= 50 &&
+    Number.isInteger(monthlyCap) && monthlyCap >= dailyCap && monthlyCap <= 1000;
   return { dailyCap, monthlyCap, valid };
 }
 export function capabilityFactsFromEnv(
@@ -159,10 +159,13 @@ export function capabilityFactsFromEnv(
   const angelConfigured = env.TRI_BRAIN_ENVIRONMENT === "preview" &&
     Boolean(env.TRI_ANGEL_AI_API_KEY);
   // Tri approved the Private Preview ANGEL route 28-29/12/2026 with
-  // quota 50/day and 1000/month. Approval facts are Preview + server
-  // key present + valid quota caps; a legacy TRI_BRAIN_PROVIDER value
-  // (simulation/fake/unset) must not silently block activation.
-  // Production never approves: angelConfigured requires preview.
+  // hard maximum quota 50/day and 1000/month. Lower env caps are
+  // allowed; higher caps are invalid and never approved. Key presence
+  // only makes ANGEL configured/approved as a capability: stored
+  // Admin control still decides routing, and migration applies only
+  // to positively identified legacy pre-approval config, never over
+  // a deliberate new Admin Simulation choice. Production never
+  // approves: angelConfigured requires preview.
   const angelApproved = angelConfigured && angelQuotaCapsFromEnv(env).valid;
   return {
     providers: {

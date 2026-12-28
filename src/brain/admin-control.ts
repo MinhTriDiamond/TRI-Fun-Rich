@@ -152,7 +152,17 @@ export function migrateAngelPreviewControl(
   const explicitOperatorDecision =
     /^admin-(control|rollback)-v\d+-/.test(config.approvalId) ||
     config.approvalId === "tri-angel-preview-approved-2026-12-29";
-  if (explicitOperatorDecision ||
+  // Positively identify legacy config only: system default, or a
+  // config last updated before Tri approved the ANGEL Preview route
+  // (29/12/2026 Asia/Kuala_Lumpur). A deliberate Simulation/Admin
+  // choice saved on/after approval is never overridden by key
+  // presence, whatever approvalId format it carries.
+  const updatedMs = Date.parse(config.updatedAtUtc);
+  const legacyPreApproval =
+    config.approvalId === "layer-2a-integration-simulation-only" ||
+    config.updatedBy === "system-default" ||
+    (Number.isFinite(updatedMs) && updatedMs < Date.parse("2026-12-28T17:00:00.000Z"));
+  if (explicitOperatorDecision || !legacyPreApproval ||
       !angelFact?.configured || !angelFact.approved ||
       !angelModelFact?.configured || !angelModelFact.approved ||
       !simulationPrimary || realPrimary || !angelStored || angelStored.enabled) {

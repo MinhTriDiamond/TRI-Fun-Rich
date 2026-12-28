@@ -132,9 +132,11 @@ export function validateControlConfig(
     }
   }
   if (primaries !== 1) errors.push("exactly-one-enabled-primary-required");
-  if (config.fallbackEnabled &&
-      !config.models.some((m) => m.enabled && m.role === "fallback")) {
-    errors.push("fallback-enabled-without-fallback-model");
+  // Pilot hard lock: fallback cannot be enabled until a later layer
+  // gives every attempt its own reservation, usage and settlement.
+  if (config.fallbackEnabled) errors.push("fallback-hard-locked-in-pilot");
+  if (config.models.some((m) => m.enabled && m.role === "fallback")) {
+    errors.push("fallback-role-hard-locked-in-pilot");
   }
   return { ok: errors.length === 0, errors };
 }
@@ -158,12 +160,7 @@ export function selectFallback(
   config: BrainControlConfig,
   failed: ModelControl,
 ): ModelControl | null {
-  if (!config.fallbackEnabled) return null;
-  return config.models.find((m) => {
-    const provider = config.providers.find((p) => p.provider === m.provider);
-    return m.enabled && m.role === "fallback" &&
-      !(m.provider === failed.provider && m.model === failed.model) &&
-      provider?.enabled && m.configured && m.approved &&
-      provider.configured && provider.approved;
-  }) ?? null;
+  // Hard-locked for TRI First Conversation pilot, regardless of UI/API.
+  void config; void failed;
+  return null;
 }

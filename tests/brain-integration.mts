@@ -101,7 +101,9 @@ function makeGateway(options: {
     jwksCache: { current: null },
     jwksFetch: jwksFetch as typeof fetch,
     checkpointSecret: "test-checkpoint-secret",
-    checkpointStore: options.checkpointStore,
+    checkpointStore: options.checkpointStore ?? (() => {
+      let v:any=null; return { async get(){return v;}, async put(cp:any){v=cp;} };
+    })(),
     onStep: options.steps ? (s) => options.steps!.push(s) : undefined,
   });
   return { gateway, authority, storage };
@@ -172,10 +174,10 @@ async function drain(stream?: AsyncGenerator<string>) {
   assert.ok(!sse.includes('"actualUsd":0'), "no fixed actualUsd in integrated path");
   assert.equal(seenInstructions, canonicalInstructions());
   assert.equal(seenVersion, SYSTEM_INSTRUCTIONS_VERSION);
-  assert.deepEqual(steps.slice(0, 7), [
+  assert.deepEqual(steps.slice(0, 8), [
     "auth", "policy", "idempotency", "router", "reserve",
-    "emergency-recheck", "provider",
-  ]);
+    "emergency-recheck", "audit", "provider",
+  ], "audit checkpoint succeeds before provider");
   assert.ok(steps.includes("settlement"));
   assert.equal(steps[steps.length - 1], "audit");
   const snap = await authority.snapshot();
@@ -291,16 +293,40 @@ async function drain(stream?: AsyncGenerator<string>) {
   }, undefined, CTX);
   assert.equal(blocked.status, 503);
   assert.equal(gateway.providerCalls, 0);
-  assert.equal((await gateway.adminEmergencyStop(principal, false)).ok, true);
+  assert.equal((await gateway.adminEmergencyStop(principal, false)).ok, false,
+    "resume requires confirmation and bound approval");
+  await authority.createApproval({
+    id: "resume-v1", scope: "emergency-resume",
+    approvedBySubject: principal.userId, approvedByEmail: principal.email,
+    environment: "preview",
+    expiresAtUtc: new Date(Date.now() + 600_000).toISOString(),
+  });
+  assert.equal((await gateway.adminEmergencyStop(principal, false, "operator-stop", {
+    approvalId: "resume-v1", environment: "preview", confirmResume: true,
+  })).ok, true);
 
+  const budgetIdentity = {
+    approvedBySubject: principal.userId, approvedByEmail: principal.email,
+    environment: "preview",
+  };
   assert.equal(await authority.updateBudget({
     dailyCapUsd: 0.5, monthlyCapUsd: 10, version: 3,
-    approvalId: "budget-v3", approvedBy: "minh-tri",
-  }), null, "version must increase by one");
+    approvalId: "budget-v3", ...budgetIdentity,
+  }), null, "no bound approval record");
+  await authority.createApproval({
+    id: "budget-v2-tri-approved", scope: "budget", ...budgetIdentity,
+    approvedBySubject: principal.userId, approvedByEmail: principal.email,
+    budgetVersion: 2, dailyCapUsd: 0.5, monthlyCapUsd: 10,
+    expiresAtUtc: new Date(Date.now() + 600_000).toISOString(),
+  });
   assert.ok(await authority.updateBudget({
     dailyCapUsd: 0.5, monthlyCapUsd: 10, version: 2,
-    approvalId: "budget-v2-tri-approved", approvedBy: "minh-tri",
+    approvalId: "budget-v2-tri-approved", ...budgetIdentity,
   }));
+  assert.equal(await authority.updateBudget({
+    dailyCapUsd: 0.5, monthlyCapUsd: 10, version: 3,
+    approvalId: "budget-v2-tri-approved", ...budgetIdentity,
+  }), null, "approval is one-time and version-bound");
 }
 
 // 6. Token estimator conservative for Vietnamese; input limit includes
@@ -329,6 +355,16 @@ async function drain(stream?: AsyncGenerator<string>) {
   const base = {
     enabled: true, providerApproved: true, budgetApproved: true,
     systemInstructionsApproved: true,
+    systemInstructionsApproval: {
+      approvalId: "instructions-v4-test", approvedBySubject: "access-tri-1",
+      approvedByEmail: "tri@example.com", environment: "preview",
+      provider: "meta-model-api", model: "muse-spark-1.3",
+      instructionsVersion: SYSTEM_INSTRUCTIONS_VERSION,
+      instructionsSha256: SYSTEM_INSTRUCTIONS_SHA256,
+      dailyCapUsd: 0.5, monthlyCapUsd: 10,
+      expiresAtUtc: new Date(Date.now() + 3600_000).toISOString(),
+    },
+    environment: "preview", dailyCapUsd: 0.5, monthlyCapUsd: 10,
     apiKey: "test-only-not-real",
     modelId: "verified-model-id",
     gatewayUrl: "https://gateway.example.invalid/v1/chat",
@@ -448,10 +484,14 @@ async function drain(stream?: AsyncGenerator<string>) {
   const attemptReal = structuredClone(current);
   attemptReal.providers.find((p: any) => p.provider === "meta-model-api")!.enabled = true;
   attemptReal.models.find((m: any) => m.model === "muse-spark-1.3")!.enabled = true;
+  const adminIdentity = {
+    approvedBySubject: "access-tri-1", approvedByEmail: "tri@example.com",
+    environment: "preview",
+  };
   assert.equal(await authority.updateControl({
     expectedVersion: current.version,
     approvalId: "admin-attempt-real",
-    approvedBy: "minh-tri",
+    ...adminIdentity,
     config: attemptReal,
     facts: FAKE_ONLY_CAPABILITIES,
   }), null, "toggle alone cannot grant real call permission");
@@ -478,19 +518,42 @@ async function drain(stream?: AsyncGenerator<string>) {
   spark.enabled = true;
   spark.role = "fallback";
   hybrid.fallbackEnabled = true;
+  await authority.createApproval({
+    id: "admin-hybrid-v2", scope: "admin-control", ...adminIdentity,
+    approvedBySubject: adminIdentity.approvedBySubject,
+    approvedByEmail: adminIdentity.approvedByEmail,
+    configVersion: current.version + 1,
+    expiresAtUtc: new Date(Date.now() + 600_000).toISOString(),
+  });
+  assert.equal(await authority.updateControl({
+    expectedVersion: current.version,
+    approvalId: "admin-hybrid-v2",
+    ...adminIdentity,
+    config: hybrid,
+    facts,
+  }), null, "fallback hard-locked in pilot");
+  spark.role = "specialist";
+  hybrid.fallbackEnabled = false;
   const updated = await authority.updateControl({
     expectedVersion: current.version,
     approvalId: "admin-hybrid-v2",
-    approvedBy: "minh-tri",
+    ...adminIdentity,
     config: hybrid,
     facts,
   });
   assert.equal(updated?.version, current.version + 1);
-  assert.equal(updated?.fallbackEnabled, true);
+  assert.equal(updated?.fallbackEnabled, false);
+  await authority.createApproval({
+    id: "admin-rollback-v3", scope: "admin-rollback", ...adminIdentity,
+    approvedBySubject: adminIdentity.approvedBySubject,
+    approvedByEmail: adminIdentity.approvedByEmail,
+    configVersion: updated!.version + 1,
+    expiresAtUtc: new Date(Date.now() + 600_000).toISOString(),
+  });
   const rolled = await authority.rollbackControl({
     expectedVersion: updated!.version,
     approvalId: "admin-rollback-v3",
-    approvedBy: "minh-tri",
+    ...adminIdentity,
     facts: FAKE_ONLY_CAPABILITIES,
   });
   assert.equal(rolled?.version, updated!.version + 1);
@@ -507,6 +570,9 @@ async function drain(stream?: AsyncGenerator<string>) {
     accessConfig,
     jwksCache: { current: null },
     jwksFetch: jwksFetch as typeof fetch,
+    checkpointSecret: "test-checkpoint-secret",
+    checkpointStore: (() => { let v:any=null; return {
+      async get(){return v;}, async put(cp:any){v=cp;} }; })(),
   });
   const ok = await gateway.handleChat(PREVIEW, authHeaders(), {
     message: "hello", model: "auto", idempotencyKey: key(),

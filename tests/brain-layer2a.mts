@@ -4,6 +4,8 @@ import assert from "node:assert";
 import { generateKeyPairSync, sign } from "node:crypto";
 import {
   TriIntelligenceGateway,
+  SYSTEM_INSTRUCTIONS_SHA256,
+  SYSTEM_INSTRUCTIONS_VERSION,
   canonicalInstructions,
   mintPreviewTestToken,
   type ProviderAdapter,
@@ -270,6 +272,16 @@ const key = () => `idem-layer2a-${++seq}-abcdefgh`;
   assert.equal(verifyMuseSparkAdapterConfig({
     enabled: true, providerApproved: true, budgetApproved: true,
     systemInstructionsApproved: true,
+    systemInstructionsApproval: {
+      approvalId: "instructions-v4-test", approvedBySubject: "access-tri-1",
+      approvedByEmail: "tri@example.com", environment: "preview",
+      provider: "meta-model-api", model: "muse-spark-1.3",
+      instructionsVersion: SYSTEM_INSTRUCTIONS_VERSION,
+      instructionsSha256: SYSTEM_INSTRUCTIONS_SHA256,
+      dailyCapUsd: 0.5, monthlyCapUsd: 10,
+      expiresAtUtc: new Date(Date.now() + 3600_000).toISOString(),
+    },
+    environment: "preview", dailyCapUsd: 0.5, monthlyCapUsd: 10,
     providerAllowlist: ["meta-model-api"], modelAllowlist: [],
     endpointOriginAllowlist: [],
     maxInputTokens: 8000, maxOutputTokens: 2000,
@@ -290,6 +302,16 @@ const key = () => `idem-layer2a-${++seq}-abcdefgh`;
   const adapter = createMuseSparkAdapter({
     enabled: true, providerApproved: true, budgetApproved: true,
     systemInstructionsApproved: true,
+    systemInstructionsApproval: {
+      approvalId: "instructions-v4-test", approvedBySubject: "access-tri-1",
+      approvedByEmail: "tri@example.com", environment: "preview",
+      provider: "meta-model-api", model: "muse-spark-1.3",
+      instructionsVersion: SYSTEM_INSTRUCTIONS_VERSION,
+      instructionsSha256: SYSTEM_INSTRUCTIONS_SHA256,
+      dailyCapUsd: 0.5, monthlyCapUsd: 10,
+      expiresAtUtc: new Date(Date.now() + 3600_000).toISOString(),
+    },
+    environment: "preview", dailyCapUsd: 0.5, monthlyCapUsd: 10,
     apiKey: "test-only-not-real", modelId: "verified-model-id-from-account",
     gatewayUrl: "https://gateway.example.invalid/v1/chat",
     gatewayAuthToken: "test-gateway-token",

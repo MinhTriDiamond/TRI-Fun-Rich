@@ -447,6 +447,10 @@ assert.equal(authorizeResourceAccess({ userId: "test-a", role: "tri-tester", syn
         }),
         route: { provider: "fake", model: "fake", priceModel: "mock" },
         authenticateOverride: async () => principal,
+        checkpointSecret: "test-checkpoint-secret",
+        checkpointStore: (() => { let v:any=null; return {
+          async get(){return v;}, async put(cp:any){v=cp;}
+        }; })(),
         timeoutMs,
       }, env),
     };

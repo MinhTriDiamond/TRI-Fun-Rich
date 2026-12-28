@@ -150,6 +150,26 @@ export class IntegratedTriGateway {
       });
       await this.writeCheckpoint();
     };
+    if (!this.deps.checkpointSecret || !this.deps.checkpointStore) {
+      return {
+        status: 503, requestId,
+        body: { ok: false, status: "DENIED", reason: "audit-checkpoint-required", requestId },
+      };
+    }
+    try {
+      const existing = await this.deps.checkpointStore.get();
+      if (existing && !(await authority.verifyAudit(existing, this.deps.checkpointSecret))) {
+        return {
+          status: 503, requestId,
+          body: { ok: false, status: "DENIED", reason: "audit-checkpoint-invalid", requestId },
+        };
+      }
+    } catch {
+      return {
+        status: 503, requestId,
+        body: { ok: false, status: "DENIED", reason: "audit-checkpoint-unavailable", requestId },
+      };
+    }
     const deny = async (
       status: number,
       reason: string,
@@ -262,14 +282,9 @@ export class IntegratedTriGateway {
         model: selected.model,
         priceModel: selected.priceModel,
       };
-      const fallback = selectFallback(control, selected);
-      if (fallback) {
-        fallbackRoute = {
-          provider: fallback.provider,
-          model: fallback.model,
-          priceModel: fallback.priceModel,
-        };
-      }
+      // Fallback is hard-locked in pilot: selectFallback always null.
+      fallbackRoute = null;
+      void selectFallback;
       providerAdapter =
         this.deps.providers?.[`${route.provider}/${route.model}`] ??
         this.deps.provider;
@@ -299,8 +314,9 @@ export class IntegratedTriGateway {
     if (estimatedInput > maxInputTokens) {
       return failAfterClaim(413, "input-token-limit-exceeded");
     }
+    // Reserve the full approved pilot maximum, not a tokenizer estimate.
     const estimateUsd = maxCallCostUsd(
-      route.priceModel, estimatedInput, maxOutputTokens,
+      route.priceModel, maxInputTokens, maxOutputTokens,
     );
     if (!Number.isFinite(estimateUsd) || estimateUsd < 0) {
       return failAfterClaim(503, "price-not-verified");
@@ -378,7 +394,7 @@ export class IntegratedTriGateway {
       this.step("audit");
       await authority.appendAudit({
         requestId, userId, action, model: route.model, decision, reason,
-      }).catch(() => undefined);
+      });
       await this.writeCheckpoint();
     };
 
@@ -416,6 +432,8 @@ export class IntegratedTriGateway {
           return;
         }
         await setState("RUNNING", "PENDING_RECONCILIATION");
+        // Audit + checkpoint must succeed before provider execution.
+        await finishAudit("allow", "integrated-chat-started");
 
         // 7. Provider Adapter with server-side System Instructions.
         self.step("provider");
@@ -605,12 +623,14 @@ export class IntegratedTriGateway {
   private async writeCheckpoint() {
     const secret = this.deps.checkpointSecret;
     const store = this.deps.checkpointStore;
-    if (!secret || !store) return;
-    try {
-      const checkpoint = await this.deps.authority.auditCheckpoint(secret);
-      await store.put(checkpoint);
-    } catch {
-      // Checkpoint failure must not leak content; audit chain remains.
+    if (!secret || !store) throw new Error("audit-checkpoint-required");
+    const checkpoint = await this.deps.authority.auditCheckpoint(secret);
+    await store.put(checkpoint);
+    const stored = await store.get();
+    if (!stored || stored.seq !== checkpoint.seq ||
+        stored.signature !== checkpoint.signature ||
+        !(await this.deps.authority.verifyAudit(stored, secret))) {
+      throw new Error("audit-checkpoint-verify-failed");
     }
   }
 
@@ -619,9 +639,24 @@ export class IntegratedTriGateway {
     principal: AccessPrincipal | null,
     stopped: boolean,
     reason = "operator-stop",
+    resumeApproval?: { approvalId: string; environment: string; confirmResume: boolean },
   ): Promise<{ ok: boolean; reason: string }> {
     if (!principal || principal.role !== "tri-operator") {
       return { ok: false, reason: "admin-auth-denied" };
+    }
+    if (typeof stopped !== "boolean") return { ok: false, reason: "stopped-boolean-required" };
+    if (!this.deps.checkpointSecret || !this.deps.checkpointStore) {
+      return { ok: false, reason: "audit-checkpoint-required" };
+    }
+    if (!stopped) {
+      if (!resumeApproval?.confirmResume || !resumeApproval.approvalId) {
+        return { ok: false, reason: "resume-confirmation-required" };
+      }
+      const consumed = await this.deps.authority.consumeEmergencyResumeApproval({
+        approvalId: resumeApproval.approvalId, subject: principal.userId,
+        email: principal.email, environment: resumeApproval.environment,
+      }).catch(() => false);
+      if (!consumed) return { ok: false, reason: "resume-approval-invalid" };
     }
     await this.deps.authority.setEmergencyStop(stopped, reason);
     await this.deps.authority.appendAudit({

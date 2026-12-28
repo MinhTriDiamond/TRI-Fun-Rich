@@ -25,7 +25,8 @@ export async function onRequest(context: {
     environment: env.TRI_BRAIN_ENVIRONMENT,
     deployment: env.TRI_BRAIN_DEPLOYMENT,
   });
-  if (!guard.ok || !env.TRI_BRAIN_STATE || !env.TRI_BRAIN_INTERNAL_TOKEN ||
+  if (!guard.ok || !env.TRI_BRAIN_STATE || !env.TRI_BRAIN_CHECKPOINT ||
+      !env.TRI_BRAIN_INTERNAL_TOKEN || !env.TRI_AUDIT_CHECKPOINT_SECRET ||
       !env.TRI_ACCESS_TEAM_DOMAIN || !env.TRI_ACCESS_AUDIENCE ||
       !env.TRI_ACCESS_ALLOWED_EMAILS) {
     return Response.json(
@@ -46,20 +47,51 @@ export async function onRequest(context: {
   if (!principal) {
     return Response.json({ ok: false, reason: "admin-auth-denied" }, { status: 401 });
   }
-  const body = await request.json().catch(() => ({})) as Record<string, unknown>;
+  let body: Record<string, unknown>;
+  try { body = await request.json() as Record<string, unknown>; }
+  catch { return Response.json({ ok: false, reason: "invalid-json" }, { status: 400 }); }
+  if (typeof body.stopped !== "boolean") {
+    return Response.json({ ok: false, reason: "stopped-boolean-required" }, { status: 400 });
+  }
   const stub: DurableObjectStub = env.TRI_BRAIN_STATE.get(
     env.TRI_BRAIN_STATE.idFromName("tri-brain-pilot-authority"),
   );
+  const cpStub = env.TRI_BRAIN_CHECKPOINT.get(
+    env.TRI_BRAIN_CHECKPOINT.idFromName("tri-brain-audit-checkpoint"),
+  );
+  const checkpointStore = {
+    async get() {
+      const r = await cpStub.fetch(new Request("https://tri-brain-checkpoint/checkpoint-get", {
+        headers: { "x-tri-internal-token": env.TRI_BRAIN_INTERNAL_TOKEN! },
+      }));
+      const parsed = await r.json().catch(() => null) as any;
+      if (!r.ok || !parsed?.ok) throw new Error("checkpoint-store-unavailable");
+      return parsed.value;
+    },
+    async put(checkpoint: unknown) {
+      const r = await cpStub.fetch(new Request("https://tri-brain-checkpoint/checkpoint-put", {
+        method: "POST",
+        headers: { "content-type": "application/json",
+          "x-tri-internal-token": env.TRI_BRAIN_INTERNAL_TOKEN! },
+        body: JSON.stringify(checkpoint),
+      }));
+      if (!r.ok) throw new Error("checkpoint-store-unavailable");
+    },
+  };
   const gateway = new IntegratedTriGateway({
     authority: new DurableStateClient(stub, env.TRI_BRAIN_INTERNAL_TOKEN),
     provider: createFakeProvider(),
     route: { provider: "fake", model: "fake", priceModel: "mock" },
     checkpointSecret: env.TRI_AUDIT_CHECKPOINT_SECRET,
+    checkpointStore,
   });
   const result = await gateway.adminEmergencyStop(
     principal,
-    body.stopped === true,
+    body.stopped,
     "operator-stop",
+    { approvalId: String(body.approvalId ?? ""),
+      environment: env.TRI_BRAIN_ENVIRONMENT ?? "",
+      confirmResume: body.confirmResume === true },
   );
   return Response.json(result, { status: result.ok ? 200 : 403 });
 }

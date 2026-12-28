@@ -16,7 +16,9 @@ import {
 import {
   DurableStateClient,
   createMuseSparkAdapter,
+  verifySystemInstructionsApproval,
   type DurableObjectStub,
+  type SystemInstructionsApproval,
 } from "../../src/brain/layer2a";
 import { createFakeProvider } from "../../src/brain/provider";
 import {
@@ -41,15 +43,15 @@ export interface ChatEnv {
     idFromName(name: string): unknown;
     get(id: unknown): DurableObjectStub;
   };
-  // Separate checkpoint namespace binding (external to audit data).
+  // Separate checkpoint Durable Object namespace (external to audit).
   TRI_BRAIN_CHECKPOINT?: {
-    get(key: string): Promise<string | null>;
-    put(key: string, value: string): Promise<void>;
+    idFromName(name: string): unknown;
+    get(id: unknown): DurableObjectStub;
   };
-  // Real-provider approval gates. All absent in Layer 2A Integration.
-  TRI_PROVIDER_APPROVED?: string;
-  TRI_BUDGET_APPROVED?: string;
-  TRI_SYSTEM_INSTRUCTIONS_APPROVED?: string;
+  // Real-provider approval is one bound record, never bare booleans.
+  TRI_SYSTEM_INSTRUCTIONS_APPROVAL_JSON?: string;
+  TRI_DAILY_BUDGET_USD?: string;
+  TRI_MONTHLY_BUDGET_USD?: string;
   TRI_MODEL_API_KEY?: string;
   TRI_MODEL_ID?: string;
   TRI_MODEL_ENDPOINT?: string;
@@ -62,14 +64,24 @@ export interface ChatEnv {
 // Server-side capability facts. Admin toggles can never set these:
 // configured = key/endpoint present server-side, approved = explicit
 // approval flags from Tri. Absent flags keep real providers locked.
+export function approvalFromEnv(env: ChatEnv): SystemInstructionsApproval | undefined {
+  try {
+    return env.TRI_SYSTEM_INSTRUCTIONS_APPROVAL_JSON
+      ? JSON.parse(env.TRI_SYSTEM_INSTRUCTIONS_APPROVAL_JSON)
+      : undefined;
+  } catch { return undefined; }
+}
 export function capabilityFactsFromEnv(env: ChatEnv): CapabilityFacts {
   const metaConfigured = Boolean(
     env.TRI_MODEL_API_KEY && env.TRI_MODEL_ID &&
     (env.TRI_MODEL_ENDPOINT || env.TRI_AI_GATEWAY_URL),
   );
-  const metaApproved = env.TRI_PROVIDER_APPROVED === "true" &&
-    env.TRI_BUDGET_APPROVED === "true" &&
-    env.TRI_SYSTEM_INSTRUCTIONS_APPROVED === "true";
+  const metaApproved = verifySystemInstructionsApproval(approvalFromEnv(env), {
+    environment: env.TRI_BRAIN_ENVIRONMENT ?? "",
+    provider: "meta-model-api", model: "muse-spark-1.3",
+    dailyCapUsd: Number(env.TRI_DAILY_BUDGET_USD ?? 0),
+    monthlyCapUsd: Number(env.TRI_MONTHLY_BUDGET_USD ?? 0),
+  });
   return {
     providers: {
       ...FAKE_ONLY_CAPABILITIES.providers,
@@ -91,7 +103,8 @@ export function capabilityFactsFromEnv(env: ChatEnv): CapabilityFacts {
 }
 
 function gatewayFromEnv(env: ChatEnv): IntegratedTriGateway | null {
-  if (!env.TRI_BRAIN_STATE || !env.TRI_BRAIN_INTERNAL_TOKEN) return null;
+  if (!env.TRI_BRAIN_STATE || !env.TRI_BRAIN_CHECKPOINT ||
+      !env.TRI_BRAIN_INTERNAL_TOKEN || !env.TRI_AUDIT_CHECKPOINT_SECRET) return null;
   if (!env.TRI_ACCESS_TEAM_DOMAIN || !env.TRI_ACCESS_AUDIENCE ||
       !env.TRI_ACCESS_ALLOWED_EMAILS) return null;
   const stub = env.TRI_BRAIN_STATE.get(
@@ -99,19 +112,25 @@ function gatewayFromEnv(env: ChatEnv): IntegratedTriGateway | null {
   );
   const authority = new DurableStateClient(stub, env.TRI_BRAIN_INTERNAL_TOKEN);
   const providerName = env.TRI_BRAIN_PROVIDER ?? "fake";
-  const checkpointStore = env.TRI_BRAIN_CHECKPOINT
-    ? {
-        async get() {
-          const raw = await env.TRI_BRAIN_CHECKPOINT!.get("audit-checkpoint");
-          return raw ? JSON.parse(raw) : null;
-        },
-        async put(checkpoint: unknown) {
-          await env.TRI_BRAIN_CHECKPOINT!.put(
-            "audit-checkpoint", JSON.stringify(checkpoint),
-          );
-        },
-      }
-    : undefined;
+  const checkpointStub = env.TRI_BRAIN_CHECKPOINT.get(
+    env.TRI_BRAIN_CHECKPOINT.idFromName("tri-brain-audit-checkpoint"),
+  );
+  const checkpointCall = async (path: string, body?: unknown) => {
+    const response = await checkpointStub.fetch(new Request(
+      `https://tri-brain-checkpoint${path}`,
+      { method: body ? "POST" : "GET",
+        headers: { "content-type": "application/json",
+          "x-tri-internal-token": env.TRI_BRAIN_INTERNAL_TOKEN! },
+        body: body ? JSON.stringify(body) : undefined },
+    ));
+    const parsed = await response.json().catch(() => null) as any;
+    if (!response.ok || !parsed?.ok) throw new Error("checkpoint-store-unavailable");
+    return parsed.value;
+  };
+  const checkpointStore = {
+    async get() { return checkpointCall("/checkpoint-get"); },
+    async put(checkpoint: unknown) { await checkpointCall("/checkpoint-put", checkpoint); },
+  };
 
   const common = {
     authority,
@@ -137,12 +156,22 @@ function gatewayFromEnv(env: ChatEnv): IntegratedTriGateway | null {
     });
   }
   if (providerName === "meta-model-api") {
+    const approval = approvalFromEnv(env);
+    const approved = verifySystemInstructionsApproval(approval, {
+      environment: env.TRI_BRAIN_ENVIRONMENT ?? "",
+      provider: "meta-model-api", model: "muse-spark-1.3",
+      dailyCapUsd: Number(env.TRI_DAILY_BUDGET_USD ?? 0),
+      monthlyCapUsd: Number(env.TRI_MONTHLY_BUDGET_USD ?? 0),
+    });
     const adapter = createMuseSparkAdapter({
       enabled: true,
-      providerApproved: env.TRI_PROVIDER_APPROVED === "true",
-      budgetApproved: env.TRI_BUDGET_APPROVED === "true",
-      systemInstructionsApproved:
-        env.TRI_SYSTEM_INSTRUCTIONS_APPROVED === "true",
+      providerApproved: approved,
+      budgetApproved: approved,
+      systemInstructionsApproved: approved,
+      systemInstructionsApproval: approval,
+      environment: env.TRI_BRAIN_ENVIRONMENT,
+      dailyCapUsd: Number(env.TRI_DAILY_BUDGET_USD ?? 0),
+      monthlyCapUsd: Number(env.TRI_MONTHLY_BUDGET_USD ?? 0),
       apiKey: env.TRI_MODEL_API_KEY,
       modelId: env.TRI_MODEL_ID,
       endpoint: env.TRI_MODEL_ENDPOINT,

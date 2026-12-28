@@ -250,6 +250,27 @@ interface DurableIdempotency {
   state: "executing" | "pending-reconciliation" | "completed";
   expiresAt: number;
 }
+export type ApprovalScope =
+  | "admin-control" | "admin-rollback" | "budget"
+  | "system-instructions" | "emergency-resume";
+export interface ApprovalRecord {
+  id: string;
+  scope: ApprovalScope;
+  approvedBySubject: string;
+  approvedByEmail: string;
+  environment: string;
+  configVersion?: number;
+  budgetVersion?: number;
+  dailyCapUsd?: number;
+  monthlyCapUsd?: number;
+  provider?: string;
+  model?: string;
+  instructionsVersion?: string;
+  instructionsSha256?: string;
+  createdAtUtc: string;
+  expiresAtUtc: string;
+  consumedAtUtc?: string;
+}
 interface DurableState {
   dailyCapUsd: number;
   monthlyCapUsd: number;
@@ -264,6 +285,7 @@ interface DurableState {
   emergency: { stopped: boolean; reason: string };
   control: BrainControlConfig;
   controlHistory: BrainControlConfig[];
+  approvals: Record<string, ApprovalRecord>;
 }
 
 const STATE_KEY = "tri-brain-layer2a-state-v1";
@@ -277,7 +299,7 @@ const AUDIT_MODELS = new Set(["mock", "fake", "muse-ember-1.1", "muse-spark-1.3"
 const AUDIT_DECISIONS = new Set(["allow", "deny", "cancelled", "error"]);
 const AUDIT_REASONS = new Set([
   "integrated-chat-completed", "integrated-chat-cancelled",
-  "integrated-chat-failed", "integrated-chat-denied",
+  "integrated-chat-failed", "integrated-chat-denied", "integrated-chat-started",
   "emergency-stop", "operator-stop", "budget-update-approved", "admin-control-updated", "admin-control-rollback",
   "redacted-unsafe-metadata",
 ]);
@@ -302,6 +324,7 @@ export class TriBrainDurableStateCore {
       existing.budgetVersion ??= 1;
       existing.budgetApprovalId ??= "layer-2a-budget-zero";
       existing.activeRequestId ??= null;
+      existing.approvals ??= {};
       return existing;
     }
     return {
@@ -318,6 +341,7 @@ export class TriBrainDurableStateCore {
       emergency: { stopped: false, reason: "" },
       control: structuredClone(DEFAULT_BRAIN_CONTROL),
       controlHistory: [],
+      approvals: {},
     };
   }
   private run<T>(fn: (state: DurableState) => T): Promise<T> {
@@ -333,6 +357,52 @@ export class TriBrainDurableStateCore {
   private period(state: DurableState, key: string) {
     state.periods[key] ??= { heldUsd: 0, spentUsd: 0 };
     return state.periods[key];
+  }
+
+  createApproval(input: Omit<ApprovalRecord, "createdAtUtc" | "consumedAtUtc">, nowMs = Date.now()) {
+    return this.run((state) => {
+      const expiry = Date.parse(input.expiresAtUtc);
+      if (!/^[a-z0-9][a-z0-9:._-]{2,95}$/.test(input.id) || state.approvals[input.id]) return null;
+      if (!input.approvedBySubject || !input.approvedByEmail || !input.environment) return null;
+      if (!Number.isFinite(expiry) || expiry <= nowMs || expiry > nowMs + 31 * 24 * 3600_000) return null;
+      if ((input.scope === "admin-control" || input.scope === "admin-rollback") &&
+          !Number.isInteger(input.configVersion)) return null;
+      if (input.scope === "budget" && (!Number.isInteger(input.budgetVersion) ||
+          !validAmount(input.dailyCapUsd ?? NaN) || !validAmount(input.monthlyCapUsd ?? NaN))) return null;
+      if (input.scope === "system-instructions" &&
+          (!input.provider || !input.model || !input.instructionsVersion ||
+           !/^[a-f0-9]{64}$/.test(input.instructionsSha256 ?? "") ||
+           !validAmount(input.dailyCapUsd ?? NaN) || !validAmount(input.monthlyCapUsd ?? NaN))) return null;
+      const record: ApprovalRecord = {
+        ...structuredClone(input), createdAtUtc: new Date(nowMs).toISOString(),
+      };
+      state.approvals[record.id] = record;
+      return structuredClone(record);
+    });
+  }
+  private consumeApproval(state: DurableState, input: {
+    approvalId: string; scope: ApprovalScope; subject: string; email: string;
+    environment: string; configVersion?: number; budgetVersion?: number;
+    dailyCapUsd?: number; monthlyCapUsd?: number;
+  }, nowMs = Date.now()): ApprovalRecord | null {
+    const record = state.approvals[input.approvalId];
+    if (!record || record.consumedAtUtc || record.scope !== input.scope) return null;
+    if (record.approvedBySubject !== input.subject || record.approvedByEmail !== input.email) return null;
+    if (record.environment !== input.environment) return null;
+    if (Date.parse(record.expiresAtUtc) <= nowMs) return null;
+    if (input.configVersion !== undefined && record.configVersion !== input.configVersion) return null;
+    if (input.budgetVersion !== undefined && record.budgetVersion !== input.budgetVersion) return null;
+    if (input.dailyCapUsd !== undefined && record.dailyCapUsd !== input.dailyCapUsd) return null;
+    if (input.monthlyCapUsd !== undefined && record.monthlyCapUsd !== input.monthlyCapUsd) return null;
+    record.consumedAtUtc = new Date(nowMs).toISOString();
+    return record;
+  }
+  consumeEmergencyResumeApproval(input: {
+    approvalId: string; subject: string; email: string; environment: string;
+  }) {
+    return this.run((state) => Boolean(this.consumeApproval(state, {
+      ...input, scope: "emergency-resume",
+    })));
   }
 
   reserve(id: string, userId: string, estimateUsd: number, nowMs = Date.now()) {
@@ -565,13 +635,19 @@ export class TriBrainDurableStateCore {
     monthlyCapUsd: number;
     version: number;
     approvalId: string;
-    approvedBy: string;
+    approvedBySubject: string;
+    approvedByEmail: string;
+    environment: string;
   }) {
     return this.run((state) => {
       if (!validAmount(input.dailyCapUsd) || !validAmount(input.monthlyCapUsd)) return null;
       if (input.version !== state.budgetVersion + 1) return null;
-      if (!/^[a-z0-9][a-z0-9:._-]{2,95}$/.test(input.approvalId)) return null;
-      if (input.approvedBy !== "minh-tri") return null;
+      if (!this.consumeApproval(state, {
+        approvalId: input.approvalId, scope: "budget",
+        subject: input.approvedBySubject, email: input.approvedByEmail,
+        environment: input.environment, budgetVersion: input.version,
+        dailyCapUsd: input.dailyCapUsd, monthlyCapUsd: input.monthlyCapUsd,
+      })) return null;
       state.dailyCapUsd = input.dailyCapUsd;
       state.monthlyCapUsd = input.monthlyCapUsd;
       state.budgetVersion = input.version;
@@ -592,22 +668,28 @@ export class TriBrainDurableStateCore {
   updateControl(input: {
     expectedVersion: number;
     approvalId: string;
-    approvedBy: string;
+    approvedBySubject: string;
+    approvedByEmail: string;
+    environment: string;
     config: BrainControlConfig;
     facts: CapabilityFacts;
   }) {
     return this.run((state) => {
       if (input.expectedVersion !== state.control.version) return null;
-      if (input.approvedBy !== "minh-tri") return null;
       const candidate = applyCapabilities({
         ...structuredClone(input.config),
         version: state.control.version + 1,
         approvalId: input.approvalId,
-        updatedBy: input.approvedBy,
+        updatedBy: input.approvedByEmail,
         updatedAtUtc: new Date().toISOString(),
       }, input.facts);
       const check = validateControlConfig(candidate);
       if (!check.ok) return null;
+      if (!this.consumeApproval(state, {
+        approvalId: input.approvalId, scope: "admin-control",
+        subject: input.approvedBySubject, email: input.approvedByEmail,
+        environment: input.environment, configVersion: candidate.version,
+      })) return null;
       state.controlHistory.push(structuredClone(state.control));
       if (state.controlHistory.length > 20) state.controlHistory.shift();
       state.control = candidate;
@@ -618,23 +700,29 @@ export class TriBrainDurableStateCore {
   rollbackControl(input: {
     expectedVersion: number;
     approvalId: string;
-    approvedBy: string;
+    approvedBySubject: string;
+    approvedByEmail: string;
+    environment: string;
     facts: CapabilityFacts;
   }) {
     return this.run((state) => {
       if (input.expectedVersion !== state.control.version) return null;
-      if (input.approvedBy !== "minh-tri") return null;
       const previous = state.controlHistory[state.controlHistory.length - 1];
       if (!previous) return null;
       const candidate = applyCapabilities({
         ...structuredClone(previous),
         version: state.control.version + 1,
         approvalId: input.approvalId,
-        updatedBy: input.approvedBy,
+        updatedBy: input.approvedByEmail,
         updatedAtUtc: new Date().toISOString(),
       }, input.facts);
       const check = validateControlConfig(candidate);
       if (!check.ok) return null;
+      if (!this.consumeApproval(state, {
+        approvalId: input.approvalId, scope: "admin-rollback",
+        subject: input.approvedBySubject, email: input.approvedByEmail,
+        environment: input.environment, configVersion: candidate.version,
+      })) return null;
       state.controlHistory.pop();
       state.controlHistory.push(structuredClone(state.control));
       state.control = candidate;
@@ -683,17 +771,24 @@ export interface DurableAuthority {
   emergency(): Promise<{ stopped: boolean; reason: string }>;
   claimExecution(requestId: string): Promise<boolean>;
   releaseExecution(requestId: string): Promise<boolean>;
+  createApproval(input: Omit<ApprovalRecord, "createdAtUtc" | "consumedAtUtc">): Promise<ApprovalRecord | null>;
+  consumeEmergencyResumeApproval(input: {
+    approvalId: string; subject: string; email: string; environment: string;
+  }): Promise<boolean>;
   updateBudget(input: {
     dailyCapUsd: number; monthlyCapUsd: number; version: number;
-    approvalId: string; approvedBy: string;
+    approvalId: string; approvedBySubject: string; approvedByEmail: string;
+    environment: string;
   }): Promise<unknown>;
   getControl(facts: CapabilityFacts): Promise<BrainControlConfig>;
   updateControl(input: {
-    expectedVersion: number; approvalId: string; approvedBy: string;
+    expectedVersion: number; approvalId: string;
+    approvedBySubject: string; approvedByEmail: string; environment: string;
     config: BrainControlConfig; facts: CapabilityFacts;
   }): Promise<BrainControlConfig | null>;
   rollbackControl(input: {
-    expectedVersion: number; approvalId: string; approvedBy: string;
+    expectedVersion: number; approvalId: string;
+    approvedBySubject: string; approvedByEmail: string; environment: string;
     facts: CapabilityFacts;
   }): Promise<BrainControlConfig | null>;
   snapshot(): Promise<DurableState>;
@@ -724,7 +819,12 @@ export class TriBrainStateDurableObject {
       case "/snapshot": return json(await this.core.snapshot());
       case "/emergency": return json(await this.core.emergency());
       case "/emergency-stop":
-        return json(await this.core.setEmergencyStop(body.stopped === true, String(body.reason ?? "operator-stop")));
+        if (typeof body.stopped !== "boolean") {
+          return Response.json({ ok: false, reason: "stopped-boolean-required" }, { status: 400 });
+        }
+        return json(await this.core.setEmergencyStop(body.stopped, String(body.reason ?? "operator-stop")));
+      case "/approval-create": return json(await this.core.createApproval(body as Parameters<TriBrainDurableStateCore["createApproval"]>[0]));
+      case "/approval-emergency-resume": return json(await this.core.consumeEmergencyResumeApproval(body as Parameters<TriBrainDurableStateCore["consumeEmergencyResumeApproval"]>[0]));
       case "/reserve":
         return json(await this.core.reserve(String(body.id), String(body.userId), Number(body.estimateUsd), body.nowMs));
       case "/settle": return json(await this.core.settle(String(body.id), Number(body.actualUsd)));
@@ -750,6 +850,36 @@ export class TriBrainStateDurableObject {
       default:
         return Response.json({ ok: false, reason: "unknown-durable-route" }, { status: 404 });
     }
+  }
+}
+
+// Separate checkpoint authority: different Durable Object class and
+// namespace from audit/budget state, internal-token only.
+export class TriBrainCheckpointDurableObject {
+  constructor(
+    private state: { storage: DurableStorage },
+    private env: Record<string, string | undefined> = {},
+  ) {}
+  async fetch(request: Request): Promise<Response> {
+    const token = this.env.TRI_BRAIN_INTERNAL_TOKEN;
+    if (!token || request.headers.get("x-tri-internal-token") !== token) {
+      return Response.json({ ok: false, reason: "internal-auth-denied" }, { status: 403 });
+    }
+    const path = new URL(request.url).pathname;
+    if (path === "/checkpoint-get") {
+      const value = await this.state.storage.get("audit-checkpoint");
+      return Response.json({ ok: true, value: value ?? null });
+    }
+    if (path === "/checkpoint-put" && request.method === "POST") {
+      const body = await request.json().catch(() => null) as Record<string, unknown> | null;
+      if (!body || !Number.isInteger(body.seq) || typeof body.lastHash !== "string" ||
+          typeof body.instructionsVersion !== "string" || typeof body.signature !== "string") {
+        return Response.json({ ok: false, reason: "checkpoint-invalid" }, { status: 400 });
+      }
+      await this.state.storage.put("audit-checkpoint", body);
+      return Response.json({ ok: true, value: true });
+    }
+    return Response.json({ ok: false, reason: "unknown-checkpoint-route" }, { status: 404 });
   }
 }
 
@@ -828,6 +958,12 @@ export class DurableStateClient implements DurableAuthority {
   releaseExecution(requestId: string) {
     return this.call<boolean>("/execution-release", { requestId });
   }
+  createApproval(input: Parameters<DurableAuthority["createApproval"]>[0]) {
+    return this.call<ApprovalRecord | null>("/approval-create", { ...input });
+  }
+  consumeEmergencyResumeApproval(input: Parameters<DurableAuthority["consumeEmergencyResumeApproval"]>[0]) {
+    return this.call<boolean>("/approval-emergency-resume", { ...input });
+  }
   updateBudget(input: Parameters<DurableAuthority["updateBudget"]>[0]) {
     return this.call("/budget-update", { ...input });
   }
@@ -896,11 +1032,47 @@ export const LAYER2A_CF_AI_GATEWAY_CONFIG: CloudflareAiGatewayConfig = {
 // no approval, no key, or budget 0 means no call. The exact API model
 // identifier must come from verified account access at Layer 2B.
 
+export interface SystemInstructionsApproval {
+  approvalId: string;
+  approvedBySubject: string;
+  approvedByEmail: string;
+  environment: string;
+  provider: string;
+  model: string;
+  instructionsVersion: string;
+  instructionsSha256: string;
+  dailyCapUsd: number;
+  monthlyCapUsd: number;
+  expiresAtUtc: string;
+}
+export function verifySystemInstructionsApproval(
+  approval: SystemInstructionsApproval | undefined,
+  expected: { environment: string; provider: string; model: string;
+    dailyCapUsd: number; monthlyCapUsd: number },
+  nowMs = Date.now(),
+): boolean {
+  if (!approval) return false;
+  return Boolean(approval.approvalId && approval.approvedBySubject &&
+    approval.approvedByEmail &&
+    approval.environment === expected.environment &&
+    approval.provider === expected.provider && approval.model === expected.model &&
+    approval.instructionsVersion === SYSTEM_INSTRUCTIONS_VERSION &&
+    approval.instructionsSha256 === SYSTEM_INSTRUCTIONS_SHA256 &&
+    validAmount(approval.dailyCapUsd) && validAmount(approval.monthlyCapUsd) &&
+    expected.dailyCapUsd <= approval.dailyCapUsd &&
+    expected.monthlyCapUsd <= approval.monthlyCapUsd &&
+    Date.parse(approval.expiresAtUtc) > nowMs);
+}
+
 export interface MuseSparkAdapterConfig {
   enabled: boolean;
   providerApproved: boolean;
   budgetApproved: boolean;
   systemInstructionsApproved: boolean;
+  systemInstructionsApproval?: SystemInstructionsApproval;
+  environment?: string;
+  dailyCapUsd?: number;
+  monthlyCapUsd?: number;
   apiKey?: string;
   modelId?: string;
   endpoint?: string;
@@ -929,8 +1101,13 @@ export function verifyMuseSparkAdapterConfig(
   if (config.enabled) {
     if (!config.providerApproved) errors.push("provider-not-approved");
     if (!config.budgetApproved) errors.push("budget-not-approved");
-    if (!config.systemInstructionsApproved) {
-      errors.push("system-instructions-not-approved");
+    if (!config.systemInstructionsApproved || !verifySystemInstructionsApproval(
+      config.systemInstructionsApproval,
+      { environment: config.environment ?? "", provider: "meta-model-api",
+        model: "muse-spark-1.3", dailyCapUsd: config.dailyCapUsd ?? Infinity,
+        monthlyCapUsd: config.monthlyCapUsd ?? Infinity },
+    )) {
+      errors.push("system-instructions-approval-record-invalid");
     }
     if (!config.apiKey) errors.push("api-key-not-configured");
     if (!config.modelId) errors.push("verified-model-id-required");

@@ -437,8 +437,50 @@ assert.equal(verifySystemInstructionsApproval(approval, {
   assert.equal(observed.claim, false, "provider execution locked during RESUMING");
   assert.equal(observed.reserve, null, "reserve locked during RESUMING");
   assert.equal(observed.directOpen.state, "RESUMING");
-  assert.deepEqual(await authority.emergency(),
-    { stopped: false, reason: "", state: "RUNNING" });
+  const finalEmergency = await authority.emergency();
+  assert.equal(finalEmergency.stopped, false);
+  assert.equal(finalEmergency.state, "RUNNING");
+  assert.equal(finalEmergency.resumeTransactionId, null);
+  assert.ok(finalEmergency.resumeGeneration > 0);
+}
+
+// STOP intervening in RESUME invalidates old transaction; stale complete/abort
+// cannot finish a newer RESUME.
+{
+  const authority = new TriBrainDurableStateCore(new SimulationStorage());
+  await authority.setEmergencyStop(true, "operator-stop");
+  for (const id of ["resume-stale-old", "resume-stale-new"]) {
+    await authority.createApproval({
+      id, scope: "emergency-resume", approvedBySubject: principal.userId,
+      approvedByEmail: principal.email, environment: "preview",
+      expiresAtUtc: new Date(Date.now() + 600_000).toISOString(),
+    });
+  }
+  const oldResume = await authority.beginEmergencyResume({
+    approvalId: "resume-stale-old", subject: principal.userId,
+    email: principal.email, environment: "preview",
+  });
+  assert.ok(oldResume?.resumeTransactionId);
+  await authority.setEmergencyStop(true, "operator-stop");
+  assert.equal(await authority.completeEmergencyResume(
+    oldResume.resumeTransactionId, oldResume.resumeGeneration), null);
+  const newResume = await authority.beginEmergencyResume({
+    approvalId: "resume-stale-new", subject: principal.userId,
+    email: principal.email, environment: "preview",
+  });
+  assert.ok(newResume?.resumeTransactionId);
+  assert.notEqual(newResume.resumeTransactionId, oldResume.resumeTransactionId);
+  assert.ok(newResume.resumeGeneration > oldResume.resumeGeneration);
+  assert.equal(await authority.completeEmergencyResume(
+    oldResume.resumeTransactionId, oldResume.resumeGeneration), null,
+    "stale RESUME cannot complete newer transaction");
+  const staleAbort = await authority.abortEmergencyResume(
+    oldResume.resumeTransactionId, oldResume.resumeGeneration);
+  assert.equal(staleAbort.state, "RESUMING");
+  assert.equal(staleAbort.resumeTransactionId, newResume.resumeTransactionId);
+  const completed = await authority.completeEmergencyResume(
+    newResume.resumeTransactionId, newResume.resumeGeneration);
+  assert.equal(completed?.state, "RUNNING");
 }
 
 console.log("brain-private-preview: fallback lock, bound approvals, mandatory checkpoint, max reserve, restart/disconnect/concurrency/settlement tests passed");

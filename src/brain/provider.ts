@@ -143,7 +143,7 @@ export const createFakeProvider = createSimulationProvider;
 // code, the key comes only from a server secret, and TRI USD budget
 // stays 0 because ANGEL AI quota is accounted separately by its key.
 export const ANGEL_AI_CHAT_ENDPOINT =
-  "https://ssjoetiitctqzapymtzl.supabase.co/functions/v1/angel-chat";
+  "https://zghvgxwdpsapvuvvdgjl.supabase.co/functions/v1/angel-chat";
 
 function angelAiText(payload: unknown, depth = 0): string {
   if (depth > 6 || payload == null) return "";

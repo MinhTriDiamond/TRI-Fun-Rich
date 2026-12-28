@@ -662,7 +662,7 @@ console.log("brain-integration: unified POST /api/chat path, Real Auth JWT, Dura
     systemInstructionsSha256: "abc", userMessage: "Chào TRI", context: "Ngữ cảnh",
     maxInputTokens: 8000, maxOutputTokens: 2000,
   })) events.push(event);
-  assert.equal(seenUrl, "https://ssjoetiitctqzapymtzl.supabase.co/functions/v1/angel-chat");
+  assert.equal(seenUrl, "https://zghvgxwdpsapvuvvdgjl.supabase.co/functions/v1/angel-chat");
   assert.equal(seenInit.headers["x-api-key"], "test-angel-key");
   const body = JSON.parse(seenInit.body);
   assert.deepEqual(Object.keys(body), ["messages"]);

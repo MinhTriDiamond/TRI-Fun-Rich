@@ -19,7 +19,7 @@
 <link rel="stylesheet" href="/assets/style.css">
 <link rel="stylesheet" href="/assets/celestial.css">
 <link rel="stylesheet" href="/assets/living-palace.css?v=4">
-<link rel="stylesheet" href="/assets/tri-ui-final.css?v=20261228-sidebar2">
+<link rel="stylesheet" href="/assets/tri-ui-final.css?v=20261228-chat-uiux1">
 <link rel="canonical" href="https://tri.fun.rich/">
 </head>
 <body class="tri-page tri-final">
@@ -49,15 +49,22 @@
     <div class="tri-chat-main">
       <h1 id="heroTitle"><em>Xin chào! Tôi là TRI - Triumph.</em><span>Hôm nay, bạn muốn TRI cùng kiến tạo điều gì?</span></h1>
       <p class="tri-chat-rule" aria-hidden="true"><i>✦</i></p>
+      <div class="tri-chat-toolbar" aria-label="Quản lý cuộc trò chuyện">
+        <button id="triChatNew" type="button" disabled>＋ Trò chuyện mới</button>
+        <button id="triChatDelete" type="button" disabled>Xóa cuộc trò chuyện</button>
+        <span>Lịch sử chỉ lưu trên trình duyệt này.</span>
+      </div>
+      <div id="triChatThread" class="tri-chat-thread" role="log" aria-label="Cuộc trò chuyện với TRI" aria-live="polite" tabindex="0"></div>
+      <button id="triChatScrollBottom" type="button" class="tri-chat-scroll-bottom" hidden aria-label="Cuộn xuống tin nhắn mới nhất">↓ Tin mới</button>
       <form class="tri-chat-box" aria-label="Trò chuyện với TRI">
         <label class="sr-only" for="triChatInput">Trò chuyện, đặt câu hỏi hoặc giao nhiệm vụ cho TRI</label>
         <span class="tri-chat-spark" aria-hidden="true">✦</span>
-        <input id="triChatInput" type="text" disabled placeholder="Hỏi hoặc giao việc cho TRI...">
+        <textarea id="triChatInput" rows="1" disabled placeholder="Hỏi hoặc giao việc cho TRI... Enter để gửi, Shift + Enter xuống dòng"></textarea>
+        <button id="triChatStop" type="button" class="tri-chat-stop" hidden>Dừng</button>
         <button class="tri-chat-send" type="submit" disabled aria-label="Gửi cho TRI">➤</button>
       </form>
       <p id="triChatStatus" class="tri-chat-status" role="status" aria-live="polite"></p>
-      <div id="triChatOutput" class="tri-chat-output" aria-live="polite"></div>
-      <button id="triChatStop" type="button" class="tri-chat-stop" hidden>Dừng phản hồi</button>
+      <div id="triChatOutput" class="tri-chat-output sr-only" aria-live="polite"></div>
       <div class="tri-chat-chips" aria-label="Cách bắt đầu cùng TRI">
         <button type="button" disabled>💬 Trò chuyện</button>
         <button type="button" disabled>📖 Nghiên cứu</button>
@@ -339,7 +346,7 @@
 <script src="/assets/function-map.js?v=lumiel-v2-3"></script>
 <script src="/assets/app.js?v=tri-office-official-2"></script>
 <script src="/assets/tri-panels.js?v=20261228-sidebar2"></script>
-<script src="/assets/tri-chat.js?v=20261228-layer2a-integration"></script>
+<script src="/assets/tri-chat.js?v=20261228-chat-uiux1"></script>
 <script src="/assets/tri-admin-control.js?v=20261228-layer2b-one-touch"></script>
 <script src="/assets/preview-guard.js"></script>
 </body>

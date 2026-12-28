@@ -668,7 +668,9 @@ console.log("brain-integration: unified POST /api/chat path, Real Auth JWT, Dura
   assert.deepEqual(Object.keys(body), ["messages"]);
   assert.equal(body.useKnowledge, undefined);
   assert.equal(body.stream, undefined);
-  assert.equal(body.messages[0].content, "TRI instructions");
+  assert.ok(body.messages[0].content.includes("TRI instructions"));
+  assert.ok(body.messages[0].content.includes("Bạn là TRI - Triumph"));
+  assert.ok(body.messages[0].content.includes("Không tự giới thiệu là Angel AI"));
   assert.equal(body.messages.at(-1).content, "Chào TRI");
   assert.equal(events[0].text, "Xin chào Tri");
   assert.equal(events[1].usage.providerRequestId, "angel-req-angel-1");

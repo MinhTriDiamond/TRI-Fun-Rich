@@ -807,12 +807,13 @@ export class IntegratedTriGateway {
       email: principal.email, environment: resumeApproval.environment,
       reason,
     }).catch(() => null);
-    if (!resuming || resuming.state !== "RESUMING" || !resuming.stopped) {
+    if (!resuming || resuming.state !== "RESUMING" || !resuming.stopped ||
+        !resuming.resumeTransactionId || !Number.isInteger(resuming.resumeGeneration)) {
       return { ok: false, reason: "resume-approval-invalid" };
     }
     try {
       await record();
-      const emergency = await this.deps.authority.completeEmergencyResume();
+      const emergency = await this.deps.authority.completeEmergencyResume(resuming.resumeTransactionId, resuming.resumeGeneration);
       if (!emergency || emergency.state !== "RUNNING" || emergency.stopped) {
         throw new Error("resume-complete-failed");
       }
@@ -821,7 +822,7 @@ export class IntegratedTriGateway {
       // Fail closed from RESUMING back to STOPPED; execution was
       // locked for the entire audit/checkpoint window.
       const emergency = await this.deps.authority
-        .abortEmergencyResume("operator-stop")
+        .abortEmergencyResume(resuming.resumeTransactionId, resuming.resumeGeneration, "operator-stop")
         .catch(() => undefined);
       return {
         ok: false, reason: "resume-audit-checkpoint-failed",

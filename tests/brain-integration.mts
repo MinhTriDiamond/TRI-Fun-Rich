@@ -2,6 +2,7 @@
 // Simulation provider, budget 0 USD, Preview isolation, production UI ONLY.
 // Proves ONE unified POST /api/chat execution path in exact order.
 import assert from "node:assert";
+import { readFileSync } from "node:fs";
 import { generateKeyPairSync, sign } from "node:crypto";
 import {
   SYSTEM_INSTRUCTIONS_SHA256,
@@ -293,6 +294,7 @@ async function drain(stream?: AsyncGenerator<string>) {
     message: "hello", idempotencyKey: key(),
   }, undefined, CTX);
   assert.equal(blocked.status, 503);
+  assert.equal((blocked.body as any)?.reason, "emergency-stop");
   assert.equal(gateway.providerCalls, 0);
   assert.equal((await gateway.adminEmergencyStop(principal, false)).ok, false,
     "resume requires confirmation and bound approval");
@@ -627,3 +629,12 @@ async function drain(stream?: AsyncGenerator<string>) {
 }
 
 console.log("brain-integration: unified POST /api/chat path, Real Auth JWT, Durable authority, System Instructions, usage settlement, allowlists, checkpoint tests passed");
+
+// Frontend must surface the server denial reason, especially Emergency Stop,
+// instead of misreporting every non-401 failure as missing configuration.
+{
+  const chatJs = readFileSync(new URL("../public/assets/tri-chat.js", import.meta.url), "utf8");
+  assert.ok(chatJs.includes('reason === "emergency-stop"'));
+  assert.ok(chatJs.includes("Emergency Stop đang bật"));
+  assert.ok(chatJs.includes('reason === "integrated-gateway-not-configured"'));
+}

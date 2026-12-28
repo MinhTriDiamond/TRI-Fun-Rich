@@ -55,10 +55,16 @@
         body: JSON.stringify({ message: message }),
       }).then(function (response) {
         if (!response.ok || !response.body) {
-          return response.text().then(function () {
+          return response.text().then(function (text) {
+            var reason = "";
+            try { reason = JSON.parse(text || "{}").reason || ""; } catch (e) {}
             setState(response.status === 401
               ? "Chưa xác thực: cần đăng nhập Cloudflare Access."
-              : "Chưa mở: cổng tích hợp chưa cấu hình trên Preview này.");
+              : reason === "emergency-stop"
+                ? "Emergency Stop đang bật: lượt gọi mới đã bị chặn, chưa gọi nhà cung cấp."
+                : reason === "integrated-gateway-not-configured"
+                  ? "Chưa mở: cổng tích hợp chưa cấu hình trên Preview này."
+                  : "Lượt gọi bị chặn an toàn: " + (reason || ("HTTP " + response.status)) + ".");
             if (stop) stop.hidden = true;
           });
         }

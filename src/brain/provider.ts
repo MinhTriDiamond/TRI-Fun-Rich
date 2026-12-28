@@ -145,25 +145,90 @@ export const createFakeProvider = createSimulationProvider;
 export const ANGEL_AI_CHAT_ENDPOINT =
   "https://ssjoetiitctqzapymtzl.supabase.co/functions/v1/angel-chat";
 
-function angelAiText(payload: unknown): string {
-  if (!payload || typeof payload !== "object") return "";
+function angelAiText(payload: unknown, depth = 0): string {
+  if (depth > 6 || payload == null) return "";
+  if (typeof payload === "string") return payload.trim() ? payload : "";
+  if (Array.isArray(payload)) {
+    const parts = payload.map((item) => angelAiText(item, depth + 1)).filter(Boolean);
+    return parts.join("");
+  }
+  if (typeof payload !== "object") return "";
   const p = payload as Record<string, any>;
+  // ANGEL AI cached greeting/FAQ responses use `reply`; fast-path and
+  // full non-stream responses use `content`; OpenAI-compatible shapes
+  // use choices[].message/delta. Keep this parser bounded and explicit
+  // so error bodies are never surfaced as assistant text.
   const candidates = [
+    p.reply,
     p.content,
+    p.output_text,
     p.message,
     p.text,
     p.response,
     p.answer,
+    p.delta,
     p.choices?.[0]?.message?.content,
+    p.choices?.[0]?.delta?.content,
     p.choices?.[0]?.text,
-    p.data?.content,
-    p.data?.message,
-    p.data?.text,
+    p.choices?.[0]?.message,
+    p.choices?.[0]?.delta,
+    p.data,
+    p.result,
+    p.output,
   ];
   for (const candidate of candidates) {
-    if (typeof candidate === "string" && candidate.trim()) return candidate;
+    const text = angelAiText(candidate, depth + 1);
+    if (text.trim()) return text;
   }
   return "";
+}
+
+function angelAiSafeCode(payload: unknown): string {
+  if (!payload || typeof payload !== "object") return "";
+  const p = payload as Record<string, any>;
+  const raw = p.code ?? p.error_code ?? p.error?.code ?? p.error?.type ?? p.status;
+  if (typeof raw !== "string" && typeof raw !== "number") return "";
+  const code = String(raw).toLowerCase().replace(/[^a-z0-9_-]/g, "-")
+    .replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 48);
+  return /^[a-z0-9][a-z0-9_-]*$/.test(code) ? code : "";
+}
+
+function parseAngelAiBody(body: string, contentType: string): {
+  text: string;
+  payload: unknown;
+} {
+  const trimmed = body.trim();
+  if (!trimmed) return { text: "", payload: null };
+  const looksSse = /text\/event-stream/i.test(contentType) ||
+    /(^|\n)\s*(event|data):/.test(trimmed);
+  if (looksSse) {
+    let text = "";
+    let lastPayload: unknown = null;
+    for (const line of trimmed.split(/\r?\n/)) {
+      const match = line.match(/^\s*data:\s?(.*)$/);
+      if (!match) continue;
+      const data = match[1].trim();
+      if (!data || data === "[DONE]") continue;
+      try {
+        const payload = JSON.parse(data);
+        lastPayload = payload;
+        text += angelAiText(payload);
+      } catch {
+        text += data;
+      }
+    }
+    return { text, payload: lastPayload };
+  }
+  try {
+    const payload = JSON.parse(trimmed);
+    return { text: angelAiText(payload), payload };
+  } catch {
+    // A successful plain-text response is valid; HTML error pages are not.
+    if (/text\/plain/i.test(contentType) && !/^</.test(trimmed)) {
+      return { text: trimmed, payload: null };
+    }
+    return { text: "", payload: null };
+  }
 }
 
 export function createAngelAiProvider(options: {
@@ -194,17 +259,30 @@ export function createAngelAiProvider(options: {
           signal: request.signal,
         });
       } catch {
+        if (request.signal?.aborted) throw new Error("aborted");
         throw new Error("angel-ai-request-failed");
       }
+      const body = await response.text().catch(() => "");
+      const parsed = parseAngelAiBody(
+        body,
+        response.headers.get("content-type") ?? "",
+      );
       if (!response.ok) {
-        throw new Error(`angel-ai-http-${response.status}`);
+        const code = angelAiSafeCode(parsed.payload);
+        throw new Error(code
+          ? `angel-ai-http-${response.status}-${code}`
+          : `angel-ai-http-${response.status}`);
       }
-      const payload = await response.json().catch(() => null);
-      const text = angelAiText(payload);
-      if (!text) throw new Error("angel-ai-empty-response");
+      const text = parsed.text;
+      if (!text.trim()) {
+        const code = angelAiSafeCode(parsed.payload);
+        throw new Error(code
+          ? `angel-ai-error-${code}`
+          : "angel-ai-empty-response");
+      }
       yield { type: "delta", text };
-      const inputTokens = estimateProviderInputTokens(request);
-      const outputTokens = estimateTokensConservative(text);
+      const inputTokens = Math.max(1, estimateProviderInputTokens(request));
+      const outputTokens = Math.max(1, estimateTokensConservative(text));
       yield {
         type: "usage",
         usage: {

@@ -380,7 +380,8 @@ async function serveChat(
         send("error", {
           requestId: result.requestId,
           state: "error",
-          reason: state?.request === "FAILED" ? "request-failed" : "provider-error",
+          reason: result.getFailureReason?.() ??
+            (state?.request === "FAILED" ? "request-failed" : "provider-error"),
         });
       }
       send("settlement", {

@@ -89,7 +89,25 @@
           } else if (eventName === "cancelled") {
             setState("Đã dừng.");
           } else if (eventName === "error") {
-            setState("Lượt gọi thất bại, chưa ghi nhận phản hồi hoàn chỉnh.");
+            var reason = /^[a-z0-9][a-z0-9_-]{0,79}$/.test(parsed.reason || "")
+              ? parsed.reason : "provider-error";
+            var detail = reason.indexOf("angel-ai-http-401") === 0 ||
+                reason.indexOf("angel-ai-http-403") === 0
+              ? "ANGEL AI chưa chấp nhận key"
+              : reason.indexOf("angel-ai-http-429") === 0
+                ? "ANGEL AI đã chạm giới hạn lượt"
+                : reason.indexOf("angel-ai-http-402") === 0
+                  ? "ANGEL AI cần kiểm tra tín dụng"
+                  : /^angel-ai-http-5\d\d/.test(reason)
+                    ? "ANGEL AI đang lỗi phía máy chủ"
+                    : reason === "angel-ai-empty-response"
+                      ? "ANGEL AI trả về phản hồi rỗng"
+                      : reason === "angel-ai-request-failed"
+                        ? "Không kết nối được ANGEL AI"
+                        : reason === "provider-timeout"
+                          ? "Lượt gọi quá thời gian chờ"
+                          : "Chưa ghi nhận phản hồi hoàn chỉnh";
+            setState("Lượt gọi thất bại: " + detail + " (" + reason + ").");
           } else if (eventName === "settlement") {
             status.textContent += " Quyết toán: " + (parsed.settlement || "");
             if (stop) stop.hidden = true;

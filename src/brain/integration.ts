@@ -120,6 +120,7 @@ export interface IntegratedResult {
   stream?: AsyncGenerator<string>;
   getState?: () => RequestStatus | undefined;
   getUsage?: () => ProviderUsage | undefined;
+  getFailureReason?: () => string | undefined;
   cancel?: () => void;
 }
 
@@ -214,9 +215,16 @@ export async function recoverAuditCheckpoint(
   });
 }
 
+function safeFailureReason(error: unknown): string {
+  const message = error instanceof Error ? error.message : "";
+  return /^(angel-ai-(?:http-\d{3}(?:-[a-z0-9][a-z0-9_-]{0,47})?|empty-response|request-failed|key-missing|error-[a-z0-9][a-z0-9_-]{0,47})|provider-timeout|aborted)$/
+    .test(message) ? message : "provider-error";
+}
+
 export class IntegratedTriGateway {
   private states = new Map<string, RequestStatus>();
   private usages = new Map<string, ProviderUsage>();
+  private failureReasons = new Map<string, string>();
   providerCalls = 0;
 
   constructor(private deps: IntegratedGatewayDeps) {}
@@ -642,6 +650,7 @@ export class IntegratedTriGateway {
           if (remaining <= 0) {
             await cleanupIterator();
             await authority.markUncertain(requestId).catch(() => undefined);
+            self.failureReasons.set(requestId, "provider-timeout");
             await setState("FAILED", "PENDING_RECONCILIATION");
             await finishAudit("error", "integrated-chat-failed");
             throw new Error("provider-timeout");
@@ -667,6 +676,7 @@ export class IntegratedTriGateway {
               await finishAudit("cancelled", "integrated-chat-cancelled");
               return null;
             }
+            self.failureReasons.set(requestId, safeFailureReason(err));
             await setState("FAILED", "PENDING_RECONCILIATION");
             await finishAudit("error", "integrated-chat-failed");
             throw err;
@@ -729,6 +739,7 @@ export class IntegratedTriGateway {
         await finishAudit("allow", "integrated-chat-completed");
       } catch (err) {
         if (self.states.get(requestId)?.request === "RUNNING") {
+          self.failureReasons.set(requestId, safeFailureReason(err));
           await authority.markUncertain(requestId).catch(() => undefined);
           await setState("FAILED", "PENDING_RECONCILIATION");
           await finishAudit("error", "integrated-chat-failed");
@@ -745,6 +756,7 @@ export class IntegratedTriGateway {
       stream: run(),
       getState: () => this.states.get(requestId),
       getUsage: () => this.usages.get(requestId),
+      getFailureReason: () => this.failureReasons.get(requestId),
       cancel,
     };
   }

@@ -691,4 +691,59 @@ console.log("brain-integration: unified POST /api/chat path, Real Auth JWT, Dura
   assert.ok(chatTs.includes('providerName === "angel-ai"'));
   assert.ok(chatTs.includes('env.TRI_BRAIN_ENVIRONMENT !== "preview"'));
   assert.ok(chatTs.includes('route: { provider: "angel-ai", model: "angel-ai", priceModel: "mock" }'));
+  assert.ok(chatTs.includes("result.getFailureReason?.()"));
+
+  const chatJs = readFileSync(new URL("../public/assets/tri-chat.js", import.meta.url), "utf8");
+  assert.ok(chatJs.includes("ANGEL AI chưa chấp nhận key"));
+  assert.ok(chatJs.includes("angel-ai-empty-response"));
+
+  // Regression: ANGEL AI greeting/FAQ cache returns { reply }, SSE uses
+  // choices[].delta.content, and other deployments may nest content.
+  const shapes: Array<[string, Response, string]> = [
+    ["reply", Response.json({ reply: "Xin chào Tri", source: "greeting_cache" }), "Xin chào Tri"],
+    ["nested", Response.json({ data: { result: { output: [{ type: "text", text: "Nội dung lồng nhau" }] } } }), "Nội dung lồng nhau"],
+    ["sse", new Response(
+      'data: {"choices":[{"delta":{"content":"Xin "}}]}\n\n' +
+      'data: {"choices":[{"delta":{"content":"chào"}}]}\n\n' +
+      "data: [DONE]\n\n",
+      { headers: { "content-type": "text/event-stream" } },
+    ), "Xin chào"],
+    ["plain", new Response("Phản hồi văn bản", {
+      headers: { "content-type": "text/plain; charset=utf-8" },
+    }), "Phản hồi văn bản"],
+  ];
+  for (const [name, response, expected] of shapes) {
+    const shapeProvider = createAngelAiProvider({
+      apiKey: "test-angel-key",
+      fetchImpl: (async () => response) as typeof fetch,
+    });
+    const shapeEvents: any[] = [];
+    for await (const event of shapeProvider.streamEvents({
+      requestId: `req-angel-${name}`, provider: "angel-ai", model: "angel-ai",
+      systemInstructions: "TRI", systemInstructionsVersion: "v4",
+      systemInstructionsSha256: "abc", userMessage: "Xin chào, bạn là ai?", context: "",
+      maxInputTokens: 8000, maxOutputTokens: 2000,
+    })) shapeEvents.push(event);
+    assert.equal(shapeEvents[0].text, expected, name);
+    assert.equal(shapeEvents[1].usage.settlement, "SETTLED", name);
+    assert.ok(shapeEvents[1].usage.billableTokens >=
+      shapeEvents[1].usage.inputTokens + shapeEvents[1].usage.outputTokens, name);
+  }
+
+  const codedFailure = createAngelAiProvider({
+    apiKey: "secret-must-not-leak",
+    fetchImpl: (async () => Response.json(
+      { code: "API_KEY_NOT_FOUND", message: "secret-must-not-leak" },
+      { status: 401 },
+    )) as typeof fetch,
+  });
+  await assert.rejects(async () => {
+    for await (const _event of codedFailure.streamEvents({
+      requestId: "req-angel-coded", provider: "angel-ai", model: "angel-ai",
+      systemInstructions: "TRI", systemInstructionsVersion: "v4",
+      systemInstructionsSha256: "abc", userMessage: "hi", context: "",
+      maxInputTokens: 8000, maxOutputTokens: 2000,
+    })) { /* consume */ }
+  }, (error: any) => error.message === "angel-ai-http-401-api_key_not_found" &&
+    !String(error.message).includes("secret-must-not-leak"));
 }

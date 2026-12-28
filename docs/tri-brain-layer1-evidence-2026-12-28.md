@@ -52,3 +52,31 @@ Ket qua: npm test toan bo dat, build dat, typecheck brain dat.
   dung that la Layer 2.
 - Chua merge production. Layer 2 TRI Chat can Tri chot nha cung cap,
   khoa qua trang bao mat, ngan sach rieng.
+
+## Angel GPT vong 2 - 7 dieu chinh cuoi (28/12/2026)
+
+Da ap dung vao thiet ke va ma, kiem thu hoi quy dat:
+
+1. Lo trinh Layer 0-8 phu luc 19.9 la lo trinh duy nhat, thay bang muc 16.
+2. Mot nguon quyet dinh ngan sach: TRI Cost Governor Durable Objects,
+   Supabase doi soat bao cao, Cloudflare AI Gateway van bo sung.
+   Layer 1 Mock cung giao dien authority trong mot isolate, ngan sach 0.
+3. Thu tu Authenticate, Authorize, Context, Route, Estimate, Reserve,
+   Execute kiem tra lai, Stream, Settle, Audit. routeModel allowlist
+   truoc estimate va reserve.
+4. Huy stream khong bao dam dung tinh phi: trang thai request
+   RECEIVED/RESERVED/RUNNING/COMPLETED/CANCELLED/FAILED tach quyet toan
+   SETTLED/PENDING_RECONCILIATION, huy giu reservation cho doi soat.
+5. service_role khong thay kiem tra quyen so huu; authorizeResourceAccess,
+   thu hoi nguoi dung, pilot chi tai khoan chi dinh.
+6. Cloudflare pilot: Gateway Authentication bat, cache rieng tu va cong
+   khai tat, payload logging tat, retry/fallback tu dong tat, Unified
+   Billing chua phep, provider/model allowlist mock, production gateway
+   chua kich hoat.
+7. Emergency Stop Fail Closed khi trang thai khong doc duoc, kiem tra lai
+   ngay truoc thuc thi, audit hash chain ban ghi dong bang verifyChain,
+   phe duyet gan pham vi het han dung mot lan thu hoi duoc.
+
+Gioi han: Durable Objects, xac thuc nguoi dung that, audit store ben
+vung SHA-256 va quyen database la lop sau truoc goi AI that. Chua khoa
+API, chua chi tien, chua backend that, production UI ONLY.

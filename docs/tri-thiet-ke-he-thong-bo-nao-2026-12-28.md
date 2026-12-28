@@ -65,13 +65,13 @@ Nguyên tắc kiến trúc:
 2. TRI Intelligence Gateway xác thực phiên, kiểm tra Emergency Stop, giới hạn tốc độ theo người dùng và theo toàn hệ thống.
 3. Policy Engine kiểm tra nội dung thuộc phạm vi cho phép, việc cần phê duyệt con người thì dừng và tạo yêu cầu phê duyệt, không gọi mô hình để thực thi.
 4. Memory and Knowledge nạp ngữ cảnh tối thiểu cần thiết: lịch sử phiên gần, trí nhớ liên quan có quyền đọc, tài liệu nguồn kèm xuất xứ. Nội dung truy xuất là dữ liệu tham khảo, không thành chỉ dẫn hệ thống.
-5. Cost Governor ước tính token và chi phí tối đa, giữ chỗ ngân sách atomic reservation - giữ chỗ nguyên tử, vượt trần thì từ chối lịch sự trước khi gọi, không gọi rồi mới biết vượt.
-6. Model Router chọn mô hình theo nhiệm vụ, độ khó, ngân sách còn lại, trạng thái nhà cung cấp.
-7. Lượt gọi đi qua Cloudflare AI Gateway tới nhà cung cấp, phản hồi streaming quay về TRI Intelligence Gateway, kiểm tra đầu ra theo chính sách rồi truyền dần xuống giao diện.
+5. Model Router chọn nhà cung cấp và mô hình được phép theo nhiệm vụ, độ khó, ngân sách còn lại, trạng thái nhà cung cấp. Quy tắc nội bộ miễn phí trước, lượt phân loại bằng AI nếu có là lượt gọi riêng phải cấp quyền và giữ ngân sách như mọi lượt gọi.
+6. Cost Governor ước tính chi phí tối đa của mô hình đã chọn, giữ trước ngân sách atomic reservation - giữ trước nguyên tử, vượt trần thì từ chối lịch sự trước khi gọi, không gọi rồi mới biết vượt. Thứ tự chính thức: Authenticate - Xác thực, Authorize - Kiểm tra quyền, Context - Ngữ cảnh, Route - Định tuyến, Estimate - Ước tính, Reserve - Giữ trước, Execute - Thực thi có kiểm tra lại quyền, Stream - Truyền phát, Settle - Đối soát, Audit - Kiểm toán.
+7. Lượt gọi đi qua Cloudflare AI Gateway tới nhà cung cấp, phản hồi streaming quay về TRI Intelligence Gateway, kiểm tra đầu ra theo chính sách theo từng đoạn phù hợp rồi truyền dần xuống giao diện. Nội dung đã gửi trình duyệt không thu hồi hoàn toàn được.
 8. Kết thúc lượt: ghi nhật ký token, chi phí thật, độ trễ, mô hình, lý do định tuyến hoặc chuyển dự phòng, cập nhật sổ ngân sách, lưu lịch sử phiên nếu người dùng đồng ý.
-9. Lỗi giữa chừng: giao diện hiện thông báo rõ ràng, không giả lập câu trả lời, không tính trùng ngân sách, thử lại có giới hạn hoặc chuyển dự phòng theo quy tắc mục 6.
+9. Lỗi giữa chừng: giao diện hiện thông báo rõ ràng, không giả lập câu trả lời, không tính trùng ngân sách, không tự thử lại stream đã gửi một phần nội dung, thử lại nếu được phép là lượt riêng có kiểm soát, giai đoạn đầu retry tắt.
 
-Trạng thái giao diện: đang suy nghĩ chỉ hiện khi có lượt gọi thật đang chạy, không hoạt cảnh giả. Nút dừng cho người dùng hủy lượt gọi, hủy thì ngừng tính token tiếp theo và ghi nhật ký hủy.
+Trạng thái giao diện: đang suy nghĩ chỉ hiện khi có lượt gọi thật đang chạy, không hoạt cảnh giả. Nút dừng yêu cầu hủy kết nối và quá trình sinh nội dung, không bảo đảm nhà cung cấp dừng tính phí ngay lập tức, không tự giải phóng ngân sách khi chưa biết usage cuối cùng. Trạng thái request RECEIVED, RESERVED, RUNNING, COMPLETED, CANCELLED, FAILED quản lý riêng với trạng thái quyết toán SETTLED hoặc PENDING RECONCILIATION - Chờ đối soát.
 
 ## 4. System Instructions, danh tính, Hiến pháp, V2.3.1
 
@@ -112,9 +112,9 @@ Quy tắc định tuyến:
 - **Observability and Analytics - Quan sát và phân tích**: lượt gọi, token, chi phí, lỗi, độ trễ theo nhà cung cấp và mô hình. Bổ sung nhật ký TRI, không thay thế nhật ký kiểm toán TRI.
 - **Logging - Nhật ký**: mặc định Cloudflare có thể ghi nội dung prompt và phản hồi. Cấu hình bảo vệ riêng tư: chỉ giữ metadata - siêu dữ liệu gồm mô hình, token, chi phí, trạng thái, độ trễ, bỏ nội dung prompt và phản hồi ở tầng Cloudflare. Nội dung hội thoại chỉ lưu trong kho TRI theo đồng ý người dùng và thời hạn lưu giữ.
 - **Rate Limiting - Giới hạn tốc độ**: trần lượt gọi theo cửa sổ thời gian cho toàn gateway, chống lạm dụng và vòng lặp lỗi đốt ngân sách. Giới hạn theo từng người dùng do TRI Intelligence Gateway thực thi trước.
-- **Caching - Bộ nhớ đệm**: chỉ yêu cầu giống hệt mới trúng đệm. Bật có chọn lọc cho nội dung công khai lặp lại như giới thiệu, hướng dẫn người mới, không đệm hội thoại riêng tư, không đệm nội dung chứa dữ liệu cá nhân. Thời hạn đệm ngắn, bỏ qua đệm khi có ngữ cảnh riêng.
-- **Retry and Fallback - Thử lại và chuyển dự phòng**: thử lại giới hạn với giãn cách tăng dần cho lỗi tạm thời, chuyển mô hình dự phòng khi nhà chính không khả dụng, theo quy tắc Model Router và ngân sách. Không thử lại mù cho hành động có tác dụng phụ.
-- **Spend and Model Access Policies - Chính sách chi tiêu và truy cập mô hình**: van chặn tầng mạng bổ sung Cost Governor, giới hạn mô hình được phép gọi, trần chi tiêu dự phòng nếu Cost Governor lỗi.
+- **Caching - Bộ nhớ đệm**: pilot tắt cả đệm hội thoại riêng tư và đệm phản hồi công khai. Chỉ cân nhắc bật có chọn lọc nội dung công khai lặp lại ở lớp sau sau kiểm toán, không đệm hội thoại riêng tư hay dữ liệu cá nhân.
+- **Retry and Fallback - Thử lại và chuyển dự phòng**: pilot tắt retry và fallback tự động, một tầng quyết định duy nhất là TRI Intelligence Gateway, Cloudflare tối đa một lần thử. Bật ở lớp sau theo quy tắc Model Router và ngân sách, không thử lại mù hành động có tác dụng phụ.
+- **Spend and Model Access Policies - Chính sách chi tiêu và truy cập mô hình**: van chặn tầng mạng bổ sung Cost Governor, không nguồn quyết định ngân sách thứ hai. Gateway Authentication - Xác thực cổng bật, provider allowlist và model allowlist - danh sách nhà cung cấp và mô hình được phép bắt buộc, production gateway chưa kích hoạt trong pilot. Endpoint, model ID, giao thức streaming, giá lấy từ tài liệu API chính thức và quyền tài khoản thực tế, không đưa tên thương mại chưa xác minh thành định danh API production.
 - **BYOK - Bring Your Own Keys, Mang khóa riêng**: khóa nhà cung cấp riêng của TRI lưu phía máy chủ hoặc trong kho khóa Cloudflare, không frontend, không repo, không chat, không nhật ký. Không dùng Unified Billing - Thanh toán hợp nhất nếu phát sinh phí ngoài ngân sách Tri duyệt, ưu tiên khóa riêng không phí cổng.
 - **Guardrails and DLP - Hàng rào nội dung và chống rò dữ liệu**: cân nhắc ở lớp sau nếu chi phí và độ trễ chấp nhận được, không thay Policy Engine của TRI.
 - Tách gateway theo môi trường: Preview cách ly và production riêng, khóa thử riêng, ngân sách thử riêng, nhật ký riêng. Không dùng khóa production cho Preview.
@@ -122,7 +122,7 @@ Quy tắc định tuyến:
 
 ## 7. Cost Governor - Bộ quản trị chi phí
 
-Ngân sách đề xuất chưa Tri chốt: 0,50 USD mỗi ngày và 10 USD mỗi tháng cho toàn bộ lượt gọi mô hình thử nghiệm ban đầu. Ngân sách hiện hành vẫn 0 USD, chặn mọi API trả phí tới khi Tri chốt số, nhà cung cấp và khóa.
+Ngân sách đề xuất chưa Tri chốt: 0,50 USD mỗi ngày và 10 USD mỗi tháng cho toàn bộ lượt gọi mô hình thử nghiệm ban đầu. Ngân sách hiện hành vẫn 0 USD, chặn mọi API trả phí tới khi Tri chốt số, nhà cung cấp và khóa. Một nguồn quyết định ngân sách duy nhất: TRI Cost Governor trên Cloudflare Durable Objects thực hiện Reserve, Commit, Release, Reconcile - Giữ trước, Ghi nhận, Giải phóng, Đối soát. Supabase chỉ lưu sổ đối soát và báo cáo, Cloudflare AI Gateway chỉ van bảo vệ bổ sung. Không hai nguồn tự quyết định chi tiêu, nếu sau này chọn giao dịch PostgreSQL Supabase làm nguồn chính thì Durable Objects không thành nguồn thứ hai.
 
 - Trần nhiều lớp: ngày, tháng, mỗi người dùng, mỗi phiên, mỗi nhiệm vụ, mỗi nhà cung cấp, mỗi mô hình đắt như Wonder.
 - Ước tính trước gọi theo bảng giá chính thức và giới hạn token đầu ra, giữ chỗ ngân sách nguyên tử, quyết toán theo token thật sau gọi, hoàn phần giữ thừa.
@@ -153,7 +153,7 @@ Dữ liệu hội thoại: người dùng xem, xuất, xóa lịch sử của m�
 **Policy Engine - Bộ máy chính sách** kiểm soát mọi đường thực thi, không đi vòng, kiểm tra lại quyền lúc thực thi. Quyết định ALLOW - Cho phép, DENY - Từ chối, REQUIRE_APPROVAL - Cần phê duyệt, REVIEW - Cần xem xét.
 
 - Mặc định từ chối Default Deny. Quyền tối thiểu least privilege - đặc quyền tối thiểu cho từng vai trò, từng công cụ, từng tài nguyên.
-- Vai trò: khách giới hạn, thành viên, người điều hành, người phê duyệt, quản trị viên, kiểm toán viên. service_role - vai trò dịch vụ không bao giờ ở trình duyệt, prompt hay Preview.
+- Vai trò: khách giới hạn, thành viên, người điều hành, người phê duyệt, quản trị viên, kiểm toán viên. service_role - vai trò dịch vụ không bao giờ ở trình duyệt, prompt hay Preview, và không thay thế kiểm tra quyền người dùng vì service_role bỏ qua RLS. Mọi truy cập phiên, bộ nhớ, tài nguyên kiểm tra quyền sở hữu bằng mã phía server, kiểm thử ID người dùng khác, JWT hết hạn, thu hồi quyền, API quản trị. Không kết nối cơ sở dữ liệu LUMIEL lịch sử chỉ vì đã tồn tại, tái sử dụng cần kiểm kê schema, quyền, dữ liệu và phê duyệt riêng. Pilot chỉ Tri và tài khoản kiểm thử chỉ định, không chat ẩn danh hay công khai.
 - Việc cần con người phê duyệt trước: gửi ra ngoài, đăng công khai, đổi hệ thống thật, xóa dữ liệu, đổi quyền, ký kết, báo giá, cam kết, chi tiền, quà, tiếp cận người thật hàng loạt, nội dung trẻ em nhạy cảm.
 - Phê duyệt gắn đúng nội dung, phạm vi, ngân sách, thời hạn, người phê duyệt, không phê duyệt trống, không tự phê duyệt việc nhạy cảm.
 - Công cụ và MCP mặc định tắt, sổ đăng ký công cụ ghi đọc hay ghi, quyền, chi phí, phê duyệt, bằng chứng, quay lui, ví dụ, trường hợp biên. Công cụ lạ, thiếu trường, vượt phạm vi bị chặn.
@@ -181,7 +181,7 @@ Dữ liệu hội thoại: người dùng xem, xuất, xóa lịch sử của m�
 
 ## 12. Nhật ký kiểm toán và quan sát
 
-**Audit Log - Nhật ký kiểm toán** TRI ghi mọi lượt gọi và quyết định quan trọng, chống sửa xóa, chỉ thêm mới append-only - chỉ ghi nối tiếp:
+**Audit Log - Nhật ký kiểm toán** TRI ghi mọi lượt gọi và quyết định quan trọng, append-only - chỉ ghi nối tiếp được bảo vệ bằng cơ chế kỹ thuật thật: chuỗi băm hash chain, bản ghi đóng băng, quyền database chỉ INSERT và SELECT cho vai trò ứng dụng, không UPDATE hay DELETE, kiểm thử chống sửa. Không chỉ đặt tên bảng audit log:
 
 - Thời gian UTC, báo cáo Asia/Kuala_Lumpur, mã yêu cầu, mã phiên ẩn danh hóa, vai trò, phòng phụ trách.
 - Phiên bản System Instructions, chính sách, mô hình, nhà cung cấp, lý do định tuyến và chuyển dự phòng.
@@ -195,7 +195,7 @@ Chỉ số vận hành: tỷ lệ thành công, độ trễ, chi phí mỗi nhi�
 
 ## 13. Emergency Stop - Dừng khẩn cấp
 
-- Một công tắc phía máy chủ tắt toàn bộ runtime mô hình ngay, giao diện quay về trạng thái khóa kỹ thuật, không giả lập trả lời.
+- Một công tắc phía máy chủ độc lập AI, lưu trạng thái bền vững, kiểm tra ngay trước mỗi lượt gọi, tắt toàn bộ runtime mô hình ngay, giao diện quay về trạng thái khóa kỹ thuật, không giả lập trả lời. Fail Closed - Từ chối khi không chắc chắn: không đọc được trạng thái quyền hạn, ngân sách hay công tắc dừng thì từ chối thực thi. Phê duyệt gắn phạm vi, hết hạn, dùng một lần, thu hồi được khi đang chờ, kiểm tra lại quyền lúc thực thi, chống trùng request.
 - Dừng theo phạm vi: toàn hệ thống, một nhà cung cấp, một mô hình, một công cụ, một người dùng, một phòng.
 - Người giữ quyền dừng: Tri và người Tri chỉ định, ghi nhật ký người dừng, lý do, thời gian, điều kiện mở lại.
 - Tự dừng khi chạm trần ngân sách, lỗi lặp đốt chi phí, nghi lộ khóa, tấn công chèn lệnh quy mô, nhà cung cấp sự cố dữ liệu.
@@ -230,21 +230,7 @@ Bộ kiểm thử bắt buộc trước production chat:
 
 ## 16. Lộ trình từng lớp và cổng phê duyệt
 
-Mỗi lớp có phê duyệt Tri, kiểm chứng và rollback riêng. GATE giao diện đã xong không kích hoạt lớp nào.
-
-| Lớp | Nội dung | Cổng vào | Cổng ra |
-|---|---|---|---|
-| 0 Quản trị | Chốt nhà cung cấp, model, ngân sách, khóa qua trang bảo mật, người giữ dừng khẩn cấp, chính sách dữ liệu nhà cung cấp | Tri quyết định | Hồ sơ quyết định ký nhận |
-| 1 Cổng tối thiểu | TRI Intelligence Gateway phía máy chủ, Cloudflare AI Gateway Preview, xác minh đường Muse, streaming chat dữ liệu thử | Lớp 0 đạt | Kiểm thử Preview, nhật ký, ngân sách từ lượt đầu |
-| 2 Danh tính và phiên | Đăng nhập, vai trò, lịch sử phiên, xóa dữ liệu, giới hạn khách | Lớp 1 đạt | Kiểm thử quyền và riêng tư |
-| 3 Trí nhớ và kiến thức | Bảy loại trí nhớ, kho nguồn đã duyệt, truy xuất kèm nguồn | Lớp 2 đạt | Kiểm thử nguồn, xóa, phân quyền |
-| 4 Chính sách và phê duyệt | Policy Engine đầy đủ, phê duyệt con người, sổ công cụ mặc định tắt | Lớp 3 đạt | Kiểm thử chèn lệnh và phê duyệt |
-| 5 Công cụ chỉ đọc | Công cụ đọc và soạn nháp quyền tối thiểu, MCP chỉ đọc đã xác thực | Lớp 4 đạt | Kiểm thử công cụ, bằng chứng, quay lui |
-| 6 Nhiệm vụ có kiểm soát | Mission Engine, workflow, Agent loop giới hạn, Mission Control dữ liệu thật | Lớp 5 đạt | Nghiệm thu nhiệm vụ, chi phí, khiếu nại |
-| 7 Connector và tài chính | FUN Connector, quà, ngân sách thật, tách vai tài chính | Cổng nghiệp vụ riêng | Pilot, đối soát, kiểm toán riêng |
-| 8 Mở dần production | Nhóm nhỏ, theo dõi chi phí, lỗi, chất lượng, công bố rộng khi chat vận hành an toàn theo A07 | Lớp 1 đến 4 đạt tối thiểu cho chat | Tri duyệt mở rộng từng bước |
-
-Thứ tự tốc độ cao nhưng an toàn: lớp 0, 1, 2, 4 tối thiểu và kiểm thử Preview là đường ngắn nhất tới trò chuyện thật. Trí nhớ sâu, công cụ, nhiệm vụ, Connector mở sau, không chờ xây xong mười hai phòng mới cho TRI trò chuyện.
+Lộ trình chính thức duy nhất là Layer 0 đến Layer 8 tại Phụ lục 19.9, thay thế toàn bộ bảng đánh số lớp cũ của mục này theo điều chỉnh Angel GPT vòng 2. Không hai lộ trình song song. Xác thực, phiên tối thiểu, quyền truy cập và Cost Governor hoàn thành trước Layer 2 TRI Chat. Kiểm thử tích hợp phát sinh chi phí thuộc cổng phê duyệt riêng, không nằm Layer 0 và Layer 1 ngân sách 0 USD. Đưa chat ra production là mốc phát hành độc lập sau nghiệm thu chat tối thiểu, không chờ Layer 8. Mỗi lớp GATE 1 thiết kế phạm vi, GATE 2 kiểm toán mã kiểm thử bằng chứng, GATE 3 Tri phê duyệt thực thi gắn môi trường, commit SHA, phiên bản chính sách, quyền, ngân sách, nhà cung cấp, phạm vi, rollback riêng.
 
 ## 17. Quyết định cần Tri
 
@@ -267,7 +253,7 @@ Chưa quyết định các mục trên thì ngân sách giữ 0 USD, không khó
 
 ## 19. Phụ lục phản biện Angel GPT 28/12/2026 - điều kiện bắt buộc
 
-Angel GPT đồng thuận kiến trúc hai Gateway **PASS WITH CONDITIONS - Đạt có điều kiện**. Phụ lục này là một phần thiết kế, các điều kiện dưới đây bắt buộc trước lần gọi mô hình thật đầu tiên. Angel GPT chưa nhận toàn văn file thiết kế trong vòng phản biện, bản hoàn chỉnh này cần gửi lại để đối chiếu trước chốt phạm vi xây dựng. Chỉ hồ sơ, chưa xây, chưa khóa API, chưa chi tiền, chưa backend thật.
+Angel GPT đồng thuận kiến trúc hai Gateway **PASS WITH CONDITIONS - Đạt có điều kiện**. Phụ lục này là một phần thiết kế, các điều kiện dưới đây bắt buộc trước lần gọi mô hình thật đầu tiên. Angel GPT đã đọc toàn văn bản 369 dòng và phản biện vòng 2 ngày 28/12/2026 đồng thuận kiến trúc PASS WITH CONDITIONS kèm bảy điều chỉnh cuối, đã tích hợp vào mục 3, 6, 7, 9, 12, 13, 16 và mã Layer 1. Tri đã phê duyệt Layer 0 và Layer 1 lúc 08:08 ngày 28/12/2026 và đã xây Mock Provider ngân sách 0 USD trên Preview cách ly, production UI ONLY. Chưa khóa API thật, chưa chi tiền, chưa backend thật, Layer 2 chờ cổng riêng.
 
 ### 19.1 Cloudflare Custom Provider và đường Muse
 
@@ -366,4 +352,4 @@ Angel GPT đồng thuận lộ trình 0 đến 8, điều chỉnh tên lớp the
 | 7 Tool Gateway - Công cụ | Đọc trước, ghi sau, phê duyệt phạm vi, nhật ký, rollback | Default Deny, MCP riêng |
 | 8 Global Collaboration - Hợp tác toàn cầu | Connector, Connections, Mission Registry, liên Agent | Tài chính, gửi tin, quà cổng riêng |
 
-Đề xuất trình Tri trước mắt chỉ phê duyệt Layer 0 và Layer 1, ngân sách AI 0 USD, production backend khóa, chưa cấp API key. Sau kiểm toán đạt mới trình nhà cung cấp, model, khóa, ngân sách, phạm vi Layer 2 TRI Chat.
+Tri đã phê duyệt Layer 0 và Layer 1 lúc 08:08 ngày 28/12/2026, ngân sách AI 0 USD, production backend khóa, chưa cấp API key. Sau kiểm toán Layer 0 và Layer 1 đạt mới trình nhà cung cấp, model, khóa, ngân sách, phạm vi Layer 2 TRI Chat.

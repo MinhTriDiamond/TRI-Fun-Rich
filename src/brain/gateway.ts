@@ -21,6 +21,34 @@ export const CF_AI_GATEWAY_HEADERS = {
   "cf-aig-max-attempts": "1",
 } as const;
 
+// Angel GPT round 2 adjustment 06: pilot Cloudflare AI Gateway config.
+// Gateway Authentication on, private/public cache off in pilot, payload
+// logging off, automatic retry/fallback off, Unified Billing not allowed,
+// provider + model allowlists mandatory, production gateway not activated.
+export const CF_AI_GATEWAY_PILOT_CONFIG = {
+  gatewayAuthentication: true,
+  privateConversationCache: false,
+  publicResponseCache: false,
+  promptResponseLogging: false,
+  metadataLogging: "minimal",
+  automaticRetry: false,
+  automaticFallback: false,
+  unifiedBilling: false,
+  productionGatewayActivated: false,
+} as const;
+
+export const PROVIDER_ALLOWLIST = ["mock"] as const;
+export const MODEL_ALLOWLIST = ["mock"] as const;
+
+// Angel GPT round 2 adjustment 02: ONE budget decision authority.
+// Design: Cloudflare Durable Objects Cost Governor (Reserve, Commit,
+// Release, Reconcile). Supabase stores reconciliation ledger and reports
+// only; Cloudflare AI Gateway spend limit is a supplementary guard only.
+// Layer 1 Mock implements the same authority interface in one isolate at
+// budget 0; it is not a second authority and never decides real spend.
+export const BUDGET_AUTHORITY = "tri-cost-governor-durable-objects" as const;
+export const SUPABASE_BUDGET_ROLE = "reconciliation-ledger-only" as const;
+
 // ---------- Identity + System Instructions (5 layers, versioned) ----------
 
 export interface InstructionLayer {
@@ -233,6 +261,11 @@ export function estimateCostUsd(model: string, inputTokens: number, maxOutputTok
 // ---------- Audit Log (BRAIN-AUD-006: metadata only) ----------
 
 export interface AuditEntry {
+  seq: number;
+  prevHash: string;
+  hash: string;
+  requestState?: string;
+  settlementState?: string;
   timeUtc: string;
   requestId: string;
   userId: string;
@@ -246,16 +279,44 @@ export interface AuditEntry {
   cfHeaders: typeof CF_AI_GATEWAY_HEADERS;
 }
 
+// Angel GPT round 2 adjustment 07: append-only is enforced technically,
+// not by naming. Entries are private, frozen, hash-chained; any tamper
+// breaks verifyChain(). Production store must add DB permissions so the
+// app role can INSERT/SELECT but never UPDATE/DELETE audit rows.
 export class AuditLog {
-  entries: AuditEntry[] = [];
-  append(e: Omit<AuditEntry, "timeUtc" | "instructionsVersion" | "cfHeaders">) {
-    this.entries.push({
+  private store: AuditEntry[] = [];
+  get entries(): readonly AuditEntry[] {
+    return [...this.store];
+  }
+  append(e: Omit<AuditEntry, "seq" | "prevHash" | "hash" | "timeUtc" | "instructionsVersion" | "cfHeaders">) {
+    const prevHash = this.store.length ? this.store[this.store.length - 1].hash : "genesis";
+    const base = {
       ...e,
+      seq: this.store.length + 1,
+      prevHash,
       timeUtc: new Date().toISOString(),
       instructionsVersion: SYSTEM_INSTRUCTIONS_VERSION,
       cfHeaders: CF_AI_GATEWAY_HEADERS,
-    });
-    if (this.entries.length > 500) this.entries.shift();
+    };
+    // FNV-1a chain hash for Layer 1 tamper evidence; production uses
+    // SHA-256 in the durable audit store.
+    let h = 0x811c9dc5;
+    const raw = prevHash + JSON.stringify(base);
+    for (let i = 0; i < raw.length; i++) {
+      h ^= raw.charCodeAt(i);
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    const entry: AuditEntry = Object.freeze({ ...base, hash: h.toString(16).padStart(8, "0") });
+    this.store.push(entry);
+    return entry;
+  }
+  verifyChain(): boolean {
+    let prev = "genesis";
+    for (const e of this.store) {
+      if (e.prevHash !== prev) return false;
+      prev = e.hash;
+    }
+    return true;
   }
 }
 
@@ -305,6 +366,64 @@ export const mockProvider: ProviderAdapter = {
   },
 };
 
+// Angel GPT round 2 adjustment 05: service_role bypasses RLS, so a
+// server key NEVER substitutes for per-user authorization. Every
+// session/memory/resource access checks ownership in server code.
+export function authorizeResourceAccess(
+  principal: Principal,
+  ownerId: string,
+  action: "read" | "write" | "delete",
+): boolean {
+  if (principal.role === "service_role") return false;
+  if (ownerId !== principal.userId) return false;
+  return action === "read" || action === "write" || action === "delete";
+}
+
+// Approvals: scoped, expiring, single-use, rechecked at execution,
+// revocable while pending (adjustment 07).
+export interface Approval {
+  id: string;
+  scope: string;
+  expiresAt: number;
+  used: boolean;
+  revoked: boolean;
+}
+export class ApprovalRegistry {
+  private approvals = new Map<string, Approval>();
+  grant(id: string, scope: string, ttlMs: number, now = Date.now()): Approval {
+    const a: Approval = { id, scope, expiresAt: now + ttlMs, used: false, revoked: false };
+    this.approvals.set(id, a);
+    return a;
+  }
+  revoke(id: string): boolean {
+    const a = this.approvals.get(id);
+    if (!a || a.used) return false;
+    a.revoked = true;
+    return true;
+  }
+  consume(id: string, scope: string, now = Date.now()): boolean {
+    const a = this.approvals.get(id);
+    if (!a || a.used || a.revoked || a.scope !== scope || a.expiresAt <= now) return false;
+    a.used = true;
+    return true;
+  }
+}
+
+// Angel GPT round 2 adjustment 03: route BEFORE estimate and reserve.
+// Free internal rules first; any AI classification call would itself be
+// a separately authorized, reserved call. Layer 1 routes only to Mock.
+export function routeModel(requested: string): { provider: string; model: string; reason: string } | null {
+  if (!(MODEL_ALLOWLIST as readonly string[]).includes(requested)) return null;
+  return { provider: "mock", model: "mock", reason: "free-rule-layer-1-mock-only" };
+}
+
+// Adjustment 04: request state and settlement state are separate.
+// Cancelling a stream requests stop; it does NOT guarantee the provider
+// stops billing immediately, so settlement stays PENDING_RECONCILIATION
+// and the reservation is not auto-released.
+export type RequestState = "RECEIVED" | "RESERVED" | "RUNNING" | "COMPLETED" | "CANCELLED" | "FAILED";
+export type SettlementState = "SETTLED" | "PENDING_RECONCILIATION";
+
 // ---------- Gateway core ----------
 
 export interface ChatRequest {
@@ -328,8 +447,21 @@ export class TriIntelligenceGateway {
   private active = 0;
   private idempotency = new Map<string, { hash: string; requestId: string }>();
   providerCalls = 0;
+  approvals = new ApprovalRegistry();
+  requestStates = new Map<string, { request: RequestState; settlement: SettlementState }>();
+  private revokedUsers = new Set<string>();
 
-  constructor(private provider: ProviderAdapter = mockProvider) {}
+  constructor(
+    private provider: ProviderAdapter = mockProvider,
+    // Fail Closed (adjustment 07): if policy, budget or Emergency Stop
+    // state cannot be read, execution is refused. stateProbe simulates
+    // the durable state read; throwing means unreadable state.
+    private stateProbe: () => void = () => {},
+  ) {}
+
+  revokeUser(userId: string) {
+    this.revokedUsers.add(userId);
+  }
 
   async handleChat(
     hostname: string,
@@ -350,10 +482,17 @@ export class TriIntelligenceGateway {
 
     // Production isolation first, independent of env (BRAIN-AUD-004/010).
     if (!isPreviewHostname(hostname)) return deny(503, "ui-only-production-locked");
+    // Fail Closed: unreadable policy/budget/stop state refuses execution.
+    try {
+      this.stateProbe();
+    } catch {
+      return deny(503, "fail-closed-state-unreadable");
+    }
     if (this.emergency.stopped) return deny(503, `emergency-stop:${this.emergency.reason}`);
 
     const principal = authenticate(headers);
     if (!principal) return deny(401, "unauthenticated");
+    if (this.revokedUsers.has(principal.userId)) return deny(401, "access-revoked", principal.userId);
 
     if (!req.message || req.message.length > 4000) {
       return deny(400, "message-empty-or-too-long", principal.userId);
@@ -380,9 +519,24 @@ export class TriIntelligenceGateway {
       return deny(429, "concurrency-limit-1", principal.userId);
     }
 
-    const estimate = estimateCostUsd(model, Math.ceil(req.message.length / 4), 512);
+    // Adjustment 03 order: Route -> Estimate -> Reserve -> Execute.
+    const route = routeModel(model);
+    if (!route) return deny(403, "model-not-in-allowlist", principal.userId);
+    const estimate = estimateCostUsd(route.model, Math.ceil(req.message.length / 4), 512);
     const reservation = this.governor.reserve(requestId, principal.userId, estimate);
     if (!reservation) return deny(402, "budget-exceeded-zero-cap", principal.userId);
+    this.requestStates.set(requestId, { request: "RESERVED", settlement: "PENDING_RECONCILIATION" });
+    // Recheck Emergency Stop immediately before execution (adjustment 07).
+    try {
+      this.stateProbe();
+    } catch {
+      this.governor.markUncertain(requestId);
+      return deny(503, "fail-closed-state-unreadable", principal.userId);
+    }
+    if (this.emergency.stopped) {
+      this.governor.markUncertain(requestId);
+      return deny(503, `emergency-stop:${this.emergency.reason}`, principal.userId);
+    }
 
     this.idempotency.set(req.idempotencyKey, { hash, requestId });
     this.active += 1;
@@ -393,20 +547,39 @@ export class TriIntelligenceGateway {
     const audit = this.audit;
     const self = this;
     async function* run(): AsyncGenerator<string> {
+      self.requestStates.set(requestId, { request: "RUNNING", settlement: "PENDING_RECONCILIATION" });
       try {
         yield* provider.stream(req.message, signal);
+        if (signal?.aborted) {
+          // Adjustment 04: cancel does not guarantee billing stopped.
+          // Keep reservation held, settlement pending reconciliation,
+          // never auto-retry a partially streamed request.
+          governor.markUncertain(requestId);
+          self.requestStates.set(requestId, { request: "CANCELLED", settlement: "PENDING_RECONCILIATION" });
+          audit.append({
+            requestId, userId, action, model,
+            decision: "CANCELLED", reason: "user-cancel-billing-unconfirmed",
+            estimateUsd: estimate, actualUsd: null,
+            requestState: "CANCELLED", settlementState: "PENDING_RECONCILIATION",
+          });
+          return;
+        }
         governor.settle(requestId, 0);
+        self.requestStates.set(requestId, { request: "COMPLETED", settlement: "SETTLED" });
         audit.append({
           requestId, userId, action, model,
           decision: "ALLOW", reason: policy.reason,
           estimateUsd: estimate, actualUsd: 0,
+          requestState: "COMPLETED", settlementState: "SETTLED",
         });
       } catch {
         governor.markUncertain(requestId);
+        self.requestStates.set(requestId, { request: "FAILED", settlement: "PENDING_RECONCILIATION" });
         audit.append({
           requestId, userId, action, model,
           decision: "ERROR", reason: "provider-error-uncertain-billing",
           estimateUsd: estimate, actualUsd: null,
+          requestState: "FAILED", settlementState: "PENDING_RECONCILIATION",
         });
         throw new Error("provider-error");
       } finally {

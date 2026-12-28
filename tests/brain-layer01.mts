@@ -12,6 +12,15 @@ import {
   evaluatePolicy,
   isPreviewHostname,
   CF_AI_GATEWAY_HEADERS,
+  CF_AI_GATEWAY_PILOT_CONFIG,
+  PROVIDER_ALLOWLIST,
+  MODEL_ALLOWLIST,
+  BUDGET_AUTHORITY,
+  SUPABASE_BUDGET_ROLE,
+  routeModel,
+  authorizeResourceAccess,
+  ApprovalRegistry,
+  mockProvider,
 } from "../src/brain/gateway.ts";
 import { handleChat } from "../functions/api/chat.ts";
 import { handleAgentRun } from "../functions/api/agent/run.ts";
@@ -183,4 +192,71 @@ assert.equal(canAccessMemory("test-a", { userId: "test-b", role: "tri-tester", s
   assert.match(sse, /event: done/);
 }
 
-console.log("brain-layer01: all P0 BRAIN-AUD-001..010 tests passed");
+
+// Angel GPT round 2, adjustment 02: one budget authority
+assert.equal(BUDGET_AUTHORITY, "tri-cost-governor-durable-objects");
+assert.equal(SUPABASE_BUDGET_ROLE, "reconciliation-ledger-only");
+// Adjustment 06: pilot gateway config + allowlists
+assert.equal(CF_AI_GATEWAY_PILOT_CONFIG.gatewayAuthentication, true);
+assert.equal(CF_AI_GATEWAY_PILOT_CONFIG.privateConversationCache, false);
+assert.equal(CF_AI_GATEWAY_PILOT_CONFIG.publicResponseCache, false);
+assert.equal(CF_AI_GATEWAY_PILOT_CONFIG.automaticRetry, false);
+assert.equal(CF_AI_GATEWAY_PILOT_CONFIG.automaticFallback, false);
+assert.equal(CF_AI_GATEWAY_PILOT_CONFIG.unifiedBilling, false);
+assert.deepEqual([...PROVIDER_ALLOWLIST], ["mock"]);
+assert.deepEqual([...MODEL_ALLOWLIST], ["mock"]);
+// Adjustment 03: route before estimate/reserve, allowlist enforced
+assert.equal(routeModel("mock")?.model, "mock");
+assert.equal(routeModel("muse-spark-1.3"), null);
+// Adjustment 05: service_role never substitutes ownership check
+assert.equal(authorizeResourceAccess({ userId: "test-a", role: "service_role", synthetic: true }, "test-a", "read"), false);
+assert.equal(authorizeResourceAccess({ userId: "test-a", role: "tri-tester", synthetic: true }, "test-b", "read"), false);
+assert.equal(authorizeResourceAccess({ userId: "test-a", role: "tri-tester", synthetic: true }, "test-a", "delete"), true);
+// Adjustment 07: approvals scoped, expiring, single-use, revocable
+{
+  const reg = new ApprovalRegistry();
+  reg.grant("a1", "chat", 1000, 1000);
+  assert.equal(reg.consume("a1", "finance", 1500), false);
+  assert.equal(reg.consume("a1", "chat", 1500), true);
+  assert.equal(reg.consume("a1", "chat", 1600), false); // reuse blocked
+  reg.grant("a2", "chat", 1000, 1000);
+  assert.equal(reg.consume("a2", "chat", 3000), false); // expired
+  reg.grant("a3", "chat", 10000, 1000);
+  assert.equal(reg.revoke("a3"), true);
+  assert.equal(reg.consume("a3", "chat", 1500), false); // revoked
+}
+// Adjustment 07: Fail Closed when state unreadable; revoked user blocked
+{
+  const gw = new TriIntelligenceGateway(mockProvider, () => { throw new Error("state-down"); });
+  assert.equal((await chat(gw, PREVIEW, auth(), {})).status, 503);
+  assert.equal(gw.providerCalls, 0);
+  const gw2 = new TriIntelligenceGateway();
+  gw2.revokeUser("test-tri");
+  assert.equal((await chat(gw2, PREVIEW, auth(), {})).status, 401);
+  assert.equal(gw2.providerCalls, 0);
+}
+// Adjustment 04: cancel separates request/settlement, hold not released
+{
+  const gw = new TriIntelligenceGateway();
+  const ac = new AbortController();
+  const r = await gw.handleChat(PREVIEW, auth(), { message: "hello cancel", idempotencyKey: key() }, ac.signal);
+  assert.equal(r.status, 200);
+  ac.abort();
+  await drain(r.stream);
+  const st = gw.requestStates.get(r.requestId);
+  assert.equal(st?.request, "CANCELLED");
+  assert.equal(st?.settlement, "PENDING_RECONCILIATION");
+  assert.equal(gw.governor.snapshot().spentUsd, 0);
+}
+// Adjustment 07: audit hash chain tamper-evident, entries frozen copies
+{
+  const gw = new TriIntelligenceGateway();
+  const r = await chat(gw, PREVIEW, auth(), {});
+  await drain(r.stream);
+  assert.equal(gw.audit.verifyChain(), true);
+  assert.ok(Object.isFrozen(gw.audit.entries[0]));
+  assert.equal(gw.requestStates.get(r.requestId)?.request, "COMPLETED");
+  assert.equal(gw.requestStates.get(r.requestId)?.settlement, "SETTLED");
+}
+
+console.log("brain-layer01: all P0 BRAIN-AUD-001..010 + Angel GPT round 2 tests passed");

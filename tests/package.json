@@ -1,7 +1,7 @@
 {
   "private": true,
   "scripts": {
-    "test": "tsx security.mts && tsx council.mts && tsx customer-requests.mts && tsx solo-office.mts && tsx connector.mts && tsx agent-core.mts && tsx agent-phase2.mts && tsx brain-layer01.mts",
+    "test": "tsx security.mts && tsx council.mts && tsx customer-requests.mts && tsx solo-office.mts && tsx connector.mts && tsx agent-core.mts && tsx agent-phase2.mts && tsx brain-layer01.mts && tsx brain-layer2a.mts",
     "bundle": "esbuild realtime-client.mts --bundle --minify --outfile=../public/assets/realtime-client.js"
   },
   "devDependencies": {

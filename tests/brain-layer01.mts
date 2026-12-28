@@ -90,7 +90,7 @@ assert.equal(isPreviewHostname("evil.example.com"), false);
   const r = await chat(gw, PREVIEW, auth(), {});
   assert.equal(r.status, 200);
   const text = await drain(r.stream);
-  assert.match(text, /MOCK - kiểm thử Layer 1\.1, không phải TRI thật/);
+  assert.match(text, /MOCK - kiểm thử Layer 2A, không phải TRI thật/);
   assert.equal(gw.governor.snapshot().spentUsd, 0);
   // BRAIN-AUD-006 audit metadata only: no message content, CF headers present
   const log = JSON.stringify(gw.audit.entries);
@@ -496,12 +496,13 @@ assert.equal(authorizeResourceAccess({ userId: "test-a", role: "tri-tester", syn
   assert.match(all, /Urantia/);
   assert.match(all, /không tự tạo trích dẫn/);
   assert.match(all, /nguyên bản, bản dịch, diễn giải, ứng dụng và sáng tạo/);
-  assert.equal(SYSTEM_INSTRUCTIONS_VERSION, "tri-system-instructions-v3-2026-12-28");
+  assert.equal(SYSTEM_INSTRUCTIONS_VERSION, "tri-system-instructions-v4-2026-12-28");
   assert.match(all, /Slogan chính thức duy nhất: TENACITY · RESILIENCE · INTELLIGENCE - KIÊN TRÌ · BỀN BỈ · TRÍ TUỆ/);
   for (const retired of ["Bel" + "ieve", "Per" + "severe", "Tin tưởng, Kiên trì, Chiến " + "thắng"])
     assert.ok(!all.includes(retired), `retired slogan fragment: ${retired}`);
   assert.match(all, /Layer 1\.1 đã đạt PASS WITH CONDITIONS/);
   assert.match(all, /Trước Layer 2B chat thật phải hoàn thành Layer 2A/);
+  assert.match(all, /Layer 2A xây nền tảng AI thật/);
   assert.equal(SYSTEM_INSTRUCTIONS_STATUS, "draft-awaiting-tri-approval-layer-2b");
 }
 

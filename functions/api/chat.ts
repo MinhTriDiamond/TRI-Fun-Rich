@@ -1,5 +1,5 @@
 // Cloudflare Pages Function: POST /api/chat
-// TRI Brain Layer 1.1 Gateway Hardening (28/12/2026).
+// TRI Brain Layer 2A Real AI Foundation (28/12/2026).
 // Separate chat endpoint, Mock Provider only, Preview isolation:
 // hostname + deployment binding + environment binding must agree,
 // signed Preview test token required, budget 0 USD.
@@ -90,7 +90,7 @@ export function createChatHandler(
         send("meta", {
           requestId: result.requestId,
           mock: true,
-          layer: "layer-1.1-mock-preview-hardening",
+          layer: "layer-2a-real-ai-foundation-mock",
           budgetUsd: 0,
           note: "Kiểm thử Mock trên Preview cách ly, không phải TRI thật.",
         });
@@ -129,7 +129,7 @@ export function createChatHandler(
       headers: {
         "content-type": "text/event-stream; charset=utf-8",
         "cache-control": "no-store",
-        "x-tri-mock": "layer-1.1-preview-only",
+        "x-tri-mock": "layer-2a-preview-only",
       },
     });
   };

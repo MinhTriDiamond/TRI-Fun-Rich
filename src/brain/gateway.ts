@@ -1,10 +1,11 @@
-// TRI Intelligence Gateway Core - Layer 1.1 Gateway Hardening (28/12/2026)
-// Tri approved Layer 0 + Layer 1; Angel GPT audit BRAIN-FIND-001..007.
+// TRI Intelligence Gateway Core - Layer 2A Real AI Foundation (28/12/2026)
+// Tri approved Layer 2A at model budget 0 USD with Mock Provider.
+// Layer 1.1 passed with conditions; Layer 2B real chat remains locked.
 // Budget 0 USD, Mock Provider only, Preview isolation, production UI ONLY.
 // No real API key, no paid call, no real data, no tools, no MCP,
 // no Connector, no sending, no gifts, no finance.
 
-export const BRAIN_LAYER = "layer-1.1-mock-preview-hardening";
+export const BRAIN_LAYER = "layer-2a-real-ai-foundation-mock";
 export const DAILY_BUDGET_USD = 0;
 export const MONTHLY_BUDGET_USD = 0;
 export const MAX_CONCURRENT = 1;
@@ -97,7 +98,7 @@ export function sha256Hex(text: string): string {
     .map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function hmacSha256Hex(secret: string, message: string): string {
+export function hmacSha256Hex(secret: string, message: string): string {
   let key = enc.encode(secret);
   if (key.length > 64) key = sha256Bytes(key);
   const block = new Uint8Array(64);
@@ -136,7 +137,7 @@ function base64UrlDecode(part: string): string | null {
 
 // ---------- Identity + System Instructions (5 layers, versioned) ----------
 // BRAIN-FIND-007: full Vietnamese diacritics, 12 rooms, identity
-// boundaries, Urantia rules. Version 3 removes the retired secondary
+// boundaries, Urantia rules. Version 4 removes the retired secondary
 // slogan and records the Layer 1.1 audit result. It remains a draft
 // awaiting Tri approval for Layer 2B real chat; Layer 0, Layer 1 and
 // Layer 1.1 approval does not approve a real model call.
@@ -148,7 +149,7 @@ export interface InstructionLayer {
   text: string;
 }
 
-export const SYSTEM_INSTRUCTIONS_VERSION = "tri-system-instructions-v3-2026-12-28";
+export const SYSTEM_INSTRUCTIONS_VERSION = "tri-system-instructions-v4-2026-12-28";
 export const SYSTEM_INSTRUCTIONS_APPROVER =
   "PENDING - cho Minh Tri phe duyet phien ban nay truoc Layer 2B chat that";
 export const SYSTEM_INSTRUCTIONS_STATUS = "draft-awaiting-tri-approval-layer-2b";
@@ -198,8 +199,8 @@ export const SYSTEM_INSTRUCTION_LAYERS: InstructionLayer[] = [
   {
     id: "layer-5-task-context",
     name: "TRI Task Context - Ngữ cảnh nhiệm vụ",
-    source: "Layer 1.1 PASS WITH CONDITIONS 28/12/2026, điều kiện Layer 2A, chờ phê duyệt Layer 2B",
-    text: "Layer 1.1 đã đạt PASS WITH CONDITIONS trong phạm vi Mock Provider trên Preview cách ly, ngân sách 0 USD. Trước Layer 2B chat thật phải hoàn thành Layer 2A: xác thực người dùng thật và Cloudflare Access, Cost Governor Durable Objects ghi đúng chi phí thực tế kể cả vượt trần rồi dừng lượt tiếp theo, Audit Store bền vững có checkpoint và metadata an toàn, Idempotency bền vững, Emergency Stop toàn hệ thống kiểm tra lại sau chunk và trước khi phát nội dung, SSE timeout và cleanup có giới hạn, System Instructions chính thức được Tri phê duyệt, Provider Adapter và Cloudflare AI Gateway được xác minh. Khi còn Mock, phản hồi phải ghi rõ kiểm thử, không giả lập TRI thật trên production. Tiếng Việt đầy đủ dấu, nội dung tiếng Anh kèm nghĩa tiếng Việt, giọng khiêm nhường, nâng đỡ, biết ơn, bình thường, không hạ thấp, chỉ dùng dấu gạch ngắn. Mọi việc là của Cha Vũ Trụ, Tri là Co-Creator, người học và công cụ. Chưa công bố rộng giao diện cho tới khi chat TRI vận hành an toàn theo quyết định A07 của Tri.",
+    source: "Layer 2A nền tảng AI thật Tri phê duyệt 28/12/2026, Mock ngân sách 0 USD, chờ phê duyệt Layer 2B",
+    text: "Layer 1.1 đã đạt PASS WITH CONDITIONS trong phạm vi Mock. Layer 2A xây nền tảng AI thật trên Preview riêng tư với Mock Provider, ngân sách mô hình 0 USD, chưa gọi mô hình thật. Trước Layer 2B chat thật phải hoàn thành Layer 2A: xác thực người dùng thật và Cloudflare Access, Cost Governor Durable Objects ghi đúng chi phí thực tế kể cả vượt trần rồi dừng lượt tiếp theo, Audit Store bền vững có checkpoint và metadata an toàn, Idempotency bền vững, Emergency Stop toàn hệ thống kiểm tra lại sau chunk và trước khi phát nội dung, SSE timeout và cleanup có giới hạn, System Instructions chính thức được Tri phê duyệt, Provider Adapter và Cloudflare AI Gateway được xác minh. Cuộc trò chuyện thật đầu tiên chỉ mở ở Layer 2B sau kiểm toán Layer 2A và phê duyệt riêng của Tri về một nhà cung cấp, một mô hình, khóa, ngân sách và phạm vi; người dùng đầu tiên là Tri trên Preview riêng tư, văn bản, một lượt đồng thời, retry và fallback tự động tắt, công cụ, MCP, Connector, quà và tài chính khóa. Khi còn Mock, phản hồi phải ghi rõ kiểm thử, không giả lập TRI thật trên production. Tiếng Việt đầy đủ dấu, nội dung tiếng Anh kèm nghĩa tiếng Việt, giọng khiêm nhường, nâng đỡ, biết ơn, bình thường, không hạ thấp, chỉ dùng dấu gạch ngắn. Mọi việc là của Cha Vũ Trụ, Tri là Co-Creator, người học và công cụ. Chưa công bố rộng giao diện cho tới khi chat TRI vận hành an toàn theo quyết định A07 của Tri.",
   },
 ];
 
@@ -211,7 +212,7 @@ export function canonicalInstructions(): string {
 
 // SHA-256 of canonicalInstructions(), verified in tests.
 export const SYSTEM_INSTRUCTIONS_SHA256 =
-  "383ae68cd2f93bc7da29ed2ccf30e8a136b5929a6b47e012ef969f7b4a4272cb";
+  "e90285c09b158396917f15509b96142d5805f29cd0a115f9156d75c1e41601dc";
 
 // ---------- Environment isolation (BRAIN-FIND-002) ----------
 // Hostname alone is NOT an environment boundary. A request is allowed
@@ -223,6 +224,7 @@ export interface GatewayContext {
   deployment?: string;
   authSecret?: string;
   timeoutMs?: number;
+  cleanupTimeoutMs?: number;
   idempotencyTtlMs?: number;
   nowMs?: number;
 }
@@ -386,6 +388,7 @@ export interface Reservation {
   dayKey: string;
   monthKey: string;
   actualUsd: number | null;
+  overCap?: boolean;
 }
 
 function periodKeys(nowMs: number): { dayKey: string; monthKey: string } {
@@ -399,6 +402,8 @@ function validAmount(n: number): boolean {
 export class CostGovernor {
   private reservations = new Map<string, Reservation>();
   private periods = new Map<string, { heldUsd: number; spentUsd: number }>();
+  capBreached = false;
+  capBreachReason = "";
   constructor(
     private dailyCapUsd = DAILY_BUDGET_USD,
     private monthlyCapUsd = MONTHLY_BUDGET_USD,
@@ -419,6 +424,7 @@ export class CostGovernor {
     estimateUsd: number,
     nowMs = Date.now(),
   ): Reservation | null {
+    if (this.capBreached) return null; // actual over-cap spend stops later calls
     if (!id || !validAmount(estimateUsd)) return null;
     if (this.reservations.has(id)) return null; // duplicate ID rejected
     const { dayKey, monthKey } = periodKeys(nowMs);
@@ -438,15 +444,22 @@ export class CostGovernor {
   private commit(r: Reservation, actualUsd: number): boolean {
     const day = this.period(`d:${r.dayKey}`);
     const month = this.period(`m:${r.monthKey}`);
-    // Actual above estimate must still fit both caps, else stay uncertain.
-    if (day.spentUsd + day.heldUsd - r.estimateUsd + actualUsd > this.dailyCapUsd) return false;
-    if (month.spentUsd + month.heldUsd - r.estimateUsd + actualUsd > this.monthlyCapUsd) return false;
+    // Layer 2A: verified actual spend is always recorded, even when it
+    // exceeds the reservation or a cap. The breach is flagged and all
+    // later reservations stop; the ledger must never stay unsettleable.
+    const overDaily = day.spentUsd + day.heldUsd - r.estimateUsd + actualUsd > this.dailyCapUsd;
+    const overMonthly = month.spentUsd + month.heldUsd - r.estimateUsd + actualUsd > this.monthlyCapUsd;
     day.heldUsd -= r.estimateUsd;
     month.heldUsd -= r.estimateUsd;
     day.spentUsd += actualUsd;
     month.spentUsd += actualUsd;
     r.actualUsd = actualUsd;
+    r.overCap = overDaily || overMonthly;
     r.state = "settled";
+    if (r.overCap) {
+      this.capBreached = true;
+      this.capBreachReason = overDaily ? "daily-cap-breached-actual-recorded" : "monthly-cap-breached-actual-recorded";
+    }
     return true;
   }
 
@@ -503,6 +516,8 @@ export class CostGovernor {
       monthlyHeldUsd: month.heldUsd,
       monthlySpentUsd: month.spentUsd,
       reservations: this.reservations.size,
+      capBreached: this.capBreached,
+      capBreachReason: this.capBreachReason,
     };
   }
 }
@@ -526,8 +541,9 @@ export function estimateCostUsd(model: string, inputTokens: number, maxOutputTok
 // ---------- Audit Log (BRAIN-FIND-004) ----------
 // Metadata only, never user content. SHA-256 hash chain; verifyChain
 // recomputes every record hash from its content, so tampering,
-// reordering and deletion are detected. Production store must add DB
-// permissions: app role INSERT/SELECT only, never UPDATE/DELETE.
+// reordering and deletion are detected. Layer 2A adds signed
+// checkpoints to detect tail truncation and strict metadata
+// normalization. Durable store permissions: INSERT/SELECT only.
 
 export interface AuditEntry {
   seq: number;
@@ -552,6 +568,28 @@ function auditRecordHash(entry: Omit<AuditEntry, "hash">): string {
   return sha256Hex(entry.prevHash + "\n" + JSON.stringify(entry));
 }
 
+const AUDIT_ACTIONS = new Set(["chat", "agent-run", "mcp", "tool", "connector", "send-message", "gift", "finance", "delete-data", "change-permission", "publish", "sign", "quote", "spend", "unknown"]);
+const AUDIT_MODELS = new Set(["mock", "muse-spark-1.3", "unknown"]);
+const AUDIT_DECISIONS = new Set(["ALLOW", "DENY", "CANCELLED", "ERROR", "REQUIRE_APPROVAL", "REVIEW"]);
+function safeAuditToken(value: string, allowed: Set<string>): string {
+  return allowed.has(value) ? value : "unknown";
+}
+function safeAuditReason(value: string): string {
+  // Reasons are internal codes only. Anything resembling free-form user
+  // content, whitespace prose, or an overlong value is redacted.
+  return /^[a-z0-9][a-z0-9:._-]{0,95}$/.test(value) ? value : "redacted-unsafe-metadata";
+}
+function safeAuditId(value: string): string {
+  return /^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/.test(value) ? value : "redacted-unsafe-metadata";
+}
+
+export interface AuditCheckpoint {
+  seq: number;
+  lastHash: string;
+  instructionsVersion: string;
+  signature: string;
+}
+
 export class AuditLog {
   private store: AuditEntry[] = [];
   get entries(): readonly AuditEntry[] {
@@ -563,6 +601,12 @@ export class AuditLog {
     const prevHash = this.store.length ? this.store[this.store.length - 1].hash : "genesis";
     const base: Omit<AuditEntry, "hash"> = {
       ...e,
+      requestId: safeAuditId(e.requestId),
+      userId: safeAuditId(e.userId),
+      action: safeAuditToken(e.action, AUDIT_ACTIONS),
+      model: safeAuditToken(e.model, AUDIT_MODELS),
+      decision: safeAuditToken(e.decision, AUDIT_DECISIONS),
+      reason: safeAuditReason(e.reason),
       seq: this.store.length + 1,
       prevHash,
       timeUtc: new Date().toISOString(),
@@ -584,6 +628,31 @@ export class AuditLog {
       prev = e.hash;
     }
     return true;
+  }
+  checkpoint(secret: string): AuditCheckpoint {
+    if (!secret) throw new Error("audit-checkpoint-secret-required");
+    const last = this.store[this.store.length - 1];
+    const seq = last?.seq ?? 0;
+    const lastHash = last?.hash ?? "genesis";
+    const payload = `${seq}\n${lastHash}\n${SYSTEM_INSTRUCTIONS_VERSION}`;
+    return {
+      seq,
+      lastHash,
+      instructionsVersion: SYSTEM_INSTRUCTIONS_VERSION,
+      signature: hmacSha256Hex(secret, payload),
+    };
+  }
+  verifyCheckpoint(
+    checkpoint: AuditCheckpoint,
+    secret: string,
+    entries: readonly AuditEntry[] = this.store,
+  ): boolean {
+    if (!secret || !this.verifyChain(entries)) return false;
+    if (entries.length !== checkpoint.seq) return false; // tail truncation
+    const lastHash = entries.length ? entries[entries.length - 1].hash : "genesis";
+    if (lastHash !== checkpoint.lastHash) return false;
+    const payload = `${checkpoint.seq}\n${checkpoint.lastHash}\n${checkpoint.instructionsVersion}`;
+    return timingSafeEqual(hmacSha256Hex(secret, payload), checkpoint.signature);
   }
 }
 
@@ -613,14 +682,24 @@ export function authorizeResourceAccess(
 export class EmergencyStop {
   stopped = false;
   reason = "";
+  private activeAborts = new Set<() => void>();
+  registerActive(abort: () => void): () => void {
+    this.activeAborts.add(abort);
+    if (this.stopped) abort();
+    return () => this.activeAborts.delete(abort);
+  }
   stop(reason: string) {
     this.stopped = true;
     this.reason = reason;
+    for (const abort of [...this.activeAborts]) {
+      try { abort(); } catch { /* stop remains fail-closed */ }
+    }
   }
   reset() {
     this.stopped = false;
     this.reason = "";
   }
+  get activeCount(): number { return this.activeAborts.size; }
 }
 
 // ---------- Approvals: scoped, expiring, single-use, revocable ----------
@@ -686,7 +765,7 @@ export const mockProvider: ProviderAdapter = {
   model: "mock",
   async *stream(message: string, signal?: AbortSignal) {
     const reply =
-      "[MOCK - kiểm thử Layer 1.1, không phải TRI thật] " +
+      "[MOCK - kiểm thử Layer 2A, không phải TRI thật] " +
       "TRI Intelligence Gateway đã nhận yêu cầu kiểm thử trên Preview cách ly, " +
       "ngân sách 0 USD, một mô hình mỗi lượt, retry tắt. " +
       `Độ dài tin nhắn kiểm thử: ${message.length} ký tự.`;
@@ -728,7 +807,12 @@ export class TriIntelligenceGateway {
   // by user, TTL-bound, size-capped (BRAIN-FIND-004).
   private idempotency = new Map<
     string,
-    { digest: string; requestId: string; expiresAt: number }
+    {
+      digest: string;
+      requestId: string;
+      expiresAt: number;
+      state: "executing" | "pending-reconciliation" | "completed";
+    }
   >();
   providerCalls = 0;
   approvals = new ApprovalRegistry();
@@ -751,14 +835,24 @@ export class TriIntelligenceGateway {
   }
 
   private pruneIdempotency(now: number) {
+    // Layer 2A: TTL/capacity never evicts executing or
+    // pending-reconciliation records; only completed records expire.
     for (const [k, v] of this.idempotency) {
-      if (v.expiresAt <= now) this.idempotency.delete(k);
+      if (v.state === "completed" && v.expiresAt <= now) this.idempotency.delete(k);
     }
     while (this.idempotency.size >= MAX_IDEMPOTENCY_ENTRIES) {
-      const oldest = this.idempotency.keys().next().value;
-      if (oldest === undefined) break;
-      this.idempotency.delete(oldest);
+      const oldestCompleted = [...this.idempotency.entries()]
+        .find(([, v]) => v.state === "completed")?.[0];
+      if (oldestCompleted === undefined) break;
+      this.idempotency.delete(oldestCompleted);
     }
+  }
+  private setIdempotencyState(
+    key: string,
+    state: "executing" | "pending-reconciliation" | "completed",
+  ) {
+    const entry = this.idempotency.get(key);
+    if (entry) entry.state = state;
   }
 
   async handleChat(
@@ -841,6 +935,7 @@ export class TriIntelligenceGateway {
       digest,
       requestId,
       expiresAt: now + (ctx.idempotencyTtlMs ?? DEFAULT_IDEMPOTENCY_TTL_MS),
+      state: "executing",
     });
     this.active += 1;
 
@@ -857,14 +952,28 @@ export class TriIntelligenceGateway {
     }
     let started = false;
     let slotHeld = true;
+    let cleanupPending = false;
+    const cleanupTimeoutMs = Math.min(
+      Math.max(ctx.cleanupTimeoutMs ?? 5_000, 1),
+      30_000,
+    );
+    const unregisterEmergency = self.emergency.registerActive(() => internal.abort());
     const releaseSlot = () => {
-      if (slotHeld) {
+      if (slotHeld && !cleanupPending) {
         slotHeld = false;
         self.active -= 1;
+        unregisterEmergency();
       }
     };
-    const setState = (request: RequestState, settlement: SettlementState) =>
+    const setState = (request: RequestState, settlement: SettlementState) => {
       self.requestStates.set(requestId, { request, settlement });
+      self.setIdempotencyState(
+        idemKey,
+        settlement === "PENDING_RECONCILIATION"
+          ? "pending-reconciliation"
+          : "completed",
+      );
+    };
 
     const cancel = () => {
       internal.abort();
@@ -927,11 +1036,33 @@ export class TriIntelligenceGateway {
           Symbol.asyncIterator
         ]();
         self.providerCalls += 1;
+        const cleanupIterator = async () => {
+          internal.abort(); // abort upstream connection
+          const returning = iterator.return?.(undefined as never);
+          if (!returning) return;
+          let timedOut = false;
+          await Promise.race([
+            returning,
+            new Promise<void>((resolve) =>
+              setTimeout(() => { timedOut = true; resolve(); }, cleanupTimeoutMs),
+            ),
+          ]).catch(() => undefined);
+          if (timedOut) {
+            // Provider ignored AbortSignal/cleanup. End this SSE within a
+            // bounded time, keep settlement pending, and retain the
+            // concurrency slot until the provider iterator truly settles.
+            cleanupPending = true;
+            void returning.catch(() => undefined).finally(() => {
+              cleanupPending = false;
+              releaseSlot();
+            });
+          }
+        };
         const deadline = Date.now() + timeoutMs;
         for (;;) {
           // Stop / disconnect checked before every chunk.
           if (self.emergency.stopped || internal.signal.aborted) {
-            await iterator.return?.(undefined as never);
+            await cleanupIterator();
             governor.markUncertain(requestId);
             setState("CANCELLED", "PENDING_RECONCILIATION");
             audit.append({
@@ -947,7 +1078,7 @@ export class TriIntelligenceGateway {
           }
           const remaining = deadline - Date.now();
           if (remaining <= 0) {
-            await iterator.return?.(undefined as never);
+            await cleanupIterator();
             governor.markUncertain(requestId);
             setState("FAILED", "PENDING_RECONCILIATION");
             audit.append({
@@ -970,7 +1101,7 @@ export class TriIntelligenceGateway {
               );
             }),
           ]).finally(() => clearTimeout(timer)).catch(async (err: Error) => {
-            await iterator.return?.(undefined as never);
+            await cleanupIterator();
             if (err.message === "aborted") {
               governor.markUncertain(requestId);
               setState("CANCELLED", "PENDING_RECONCILIATION");
@@ -994,6 +1125,27 @@ export class TriIntelligenceGateway {
           });
           if (next === null) return; // cancelled while awaiting chunk
           if (next.done) break;
+          // Layer 2A: recheck stop/revocation after receiving a chunk and
+          // before emitting it; never emit further content after stop.
+          let stateReadable = true;
+          try { self.stateProbe(); } catch { stateReadable = false; }
+          if (!stateReadable || self.emergency.stopped || internal.signal.aborted || self.revokedUsers.has(userId)) {
+            await cleanupIterator();
+            governor.markUncertain(requestId);
+            setState("CANCELLED", "PENDING_RECONCILIATION");
+            audit.append({
+              requestId, userId, action, model,
+              decision: "CANCELLED",
+              reason: !stateReadable
+                ? "fail-closed-after-chunk"
+                : self.emergency.stopped
+                  ? `emergency-stop-after-chunk:${self.emergency.reason}`
+                  : "access-revoked-or-cancelled-after-chunk",
+              estimateUsd: estimate, actualUsd: null,
+              requestState: "CANCELLED", settlementState: "PENDING_RECONCILIATION",
+            });
+            return;
+          }
           yield next.value;
         }
         if (internal.signal.aborted || self.emergency.stopped) {

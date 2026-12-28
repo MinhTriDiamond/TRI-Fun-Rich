@@ -76,8 +76,8 @@ Khắc phục kiểm toán Angel GPT BRAIN-FIND-001 đến 007 trong phạm vi M
 
 ## BRAIN-FIND-007 - System Instructions
 
-- Bản `tri-system-instructions-v3-2026-12-28`, SHA-256
-  `383ae68cd2f93bc7da29ed2ccf30e8a136b5929a6b47e012ef969f7b4a4272cb`.
+- Bản `tri-system-instructions-v4-2026-12-28`, SHA-256
+  `e90285c09b158396917f15509b96142d5805f29cd0a115f9156d75c1e41601dc`.
 - Đã loại bỏ hoàn toàn slogan phụ đã ngừng sử dụng theo kiểm toán
   Angel GPT Layer 1.1. Slogan chính thức duy nhất:
   TENACITY · RESILIENCE · INTELLIGENCE -

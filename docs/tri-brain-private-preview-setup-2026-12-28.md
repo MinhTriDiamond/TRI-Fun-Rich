@@ -30,3 +30,25 @@ Tri phê duyệt lúc 11:15 ngày 28/12/2026: kiểm tra chi phí trước, ngâ
 ## Hạ tầng và nghiệm thu
 
 Cập nhật sau khi tạo tài nguyên 0 USD, bind Pages Preview, cấu hình Access và AI Gateway, rồi kiểm thử Fake Provider trên Private Preview thật. Rollback là gỡ binding và env Preview, tắt Access app nếu cần, giữ production UI ONLY; không xóa lịch sử audit hay namespace khi chưa có phê duyệt riêng.
+
+## Kết quả hạ tầng 0 USD đã tạo
+
+- Commit mã đầu vòng: ec4d600f6d6422e3ca06483cd840d4562af13ab5. Cloudflare Preview deployment ae97a2cf success đúng commit, trước khi bind Durable Objects.
+- Worker tri-brain-state-preview đã deploy thành công, không route công khai, hai SQLite Durable Object namespaces: TriBrainStateDurableObject 4c2b22a2289e4701921c4811fd21abb0 và TriBrainCheckpointDurableObject fdba8f2f301c4553bdad321811df0a16.
+- Pages Preview deployment_configs đã bind TRI_BRAIN_STATE và TRI_BRAIN_CHECKPOINT, đặt environment preview, deployment tri-fun-rich-preview, provider fake, ngân sách ngày/tháng 0, team domain fun-ecosystem.cloudflareaccess.com, allowlist chỉ email Tri, internal token và checkpoint secret dạng secret_text. Production deployment_configs vẫn không env var và không Durable Object binding.
+- Secret hạ tầng được tạo ngẫu nhiên và chỉ gửi qua Cloudflare API dạng secret_text, không ghi vào git, tài liệu hay báo cáo.
+
+## Điểm chặn quyền token hiện tại
+
+- Tạo Cloudflare Access One-time PIN identity provider bị 403 auth.forbidden. Token hiện tại thiếu Access Identity Providers Write và Access Apps and Policies Write, nên chưa tạo được Access application chỉ Tri, chưa có audience để đặt TRI_ACCESS_AUDIENCE.
+- Tạo AI Gateway tri-brain-private-preview bị 403 Authentication error. Token hiện tại thiếu AI Gateway Write, nên chưa tạo gateway authentication, cache tắt, collect_logs tắt, retry 1, byok_only và Unified Billing tắt.
+- Đọc subscriptions bị 403 vì thiếu Billing Read. Không suy đoán plan trả phí và không tạo tài nguyên có thể tính tiền ngoài hạn mức Free đã kiểm chứng.
+- Vì thiếu Access audience, endpoint chat Preview tiếp tục fail closed 503 integrated-gateway-not-configured. Đây là trạng thái an toàn, chưa phải Fake Provider Private Preview acceptance hoàn chỉnh.
+- Cần Tri cấp lại credential Cloudflare qua trang bảo mật với quyền tối thiểu Access Apps and Policies Write, Access Identity Providers Write, AI Gateway Write và Billing Read, hoặc tự bật Enable access policy cho Pages project tri-fun-rich và tạo AI Gateway trong dashboard. Không gửi token qua chat.
+- Sau khi có Access app và audience: đặt TRI_ACCESS_AUDIENCE vào Pages Preview, redeploy Preview, Tri đăng nhập One-time PIN, kiểm thử Fake Provider, Admin Control, Emergency Stop, checkpoint và rollback trên hạ tầng thật.
+
+## Rollback
+
+- Gỡ TRI_BRAIN_STATE, TRI_BRAIN_CHECKPOINT và env Preview khỏi Pages deployment_configs, redeploy Preview; endpoint trở về fail closed 503.
+- Production không cần rollback vì không đổi deployment f94beb5a, không binding, POST /api/chat vẫn 405.
+- Không xóa Worker, namespace, audit hay checkpoint khi rollback thường; xóa dữ liệu cần phê duyệt riêng.

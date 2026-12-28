@@ -55,6 +55,9 @@
         <input id="triChatInput" type="text" disabled placeholder="Hỏi hoặc giao việc cho TRI...">
         <button class="tri-chat-send" type="submit" disabled aria-label="Gửi cho TRI">➤</button>
       </form>
+      <p id="triChatStatus" class="tri-chat-status" role="status" aria-live="polite"></p>
+      <div id="triChatOutput" class="tri-chat-output" aria-live="polite"></div>
+      <button id="triChatStop" type="button" class="tri-chat-stop" hidden>Dừng phản hồi</button>
       <div class="tri-chat-chips" aria-label="Cách bắt đầu cùng TRI">
         <button type="button" disabled>💬 Trò chuyện</button>
         <button type="button" disabled>📖 Nghiên cứu</button>
@@ -317,6 +320,7 @@
       <section class="section compact-section tri-private-section">
         <p class="eyebrow">Quản trị TRI</p><h2>Không gian quản trị và điều hành</h2>
         <p>Hội đồng Ánh Sáng, hàng đợi yêu cầu, Connector và Agent Admin được mở trong các trang quản trị riêng, giữ nguyên cuộc trò chuyện TRI tại đây.</p>
+        <section id="triAdminControl" class="tri-admin-control" hidden aria-label="Bảng điều khiển bộ não TRI"></section>
         <div class="tri-private-grid">
           <a href="/admin.html" target="_blank" rel="noopener"><strong>Hội đồng Ánh Sáng</strong><span>Điều hành, nhiệm vụ và báo cáo</span></a>
           <a href="/agent-admin.html" target="_blank" rel="noopener"><strong>Agent Admin</strong><span>CEO TRI, phòng ban và năng lực</span></a>
@@ -335,6 +339,8 @@
 <script src="/assets/function-map.js?v=lumiel-v2-3"></script>
 <script src="/assets/app.js?v=tri-office-official-2"></script>
 <script src="/assets/tri-panels.js?v=20261228-sidebar2"></script>
+<script src="/assets/tri-chat.js?v=20261228-layer2a-integration"></script>
+<script src="/assets/tri-admin-control.js?v=20261228-layer2a-integration"></script>
 <script src="/assets/preview-guard.js"></script>
 </body>
 </html>

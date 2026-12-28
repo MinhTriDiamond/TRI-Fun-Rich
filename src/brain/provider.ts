@@ -1,0 +1,132 @@
+// TRI Brain provider contract - Layer 2A Integration (28/12/2026).
+// One contract for fake provider (tests, budget 0) and the future
+// approved real provider. System Instructions are loaded server-side
+// and are part of every provider request; users can never supply them.
+
+export interface ProviderUsage {
+  inputTokens: number;
+  outputTokens: number;
+  billableTokens: number;
+  providerRequestId: string;
+  finishReason: string;
+  settlement: "SETTLED" | "PENDING_RECONCILIATION";
+}
+
+export type ProviderEvent =
+  | { type: "delta"; text: string }
+  | { type: "usage"; usage: ProviderUsage };
+
+export interface ProviderRequest {
+  requestId: string;
+  provider: string;
+  model: string;
+  systemInstructions: string;
+  systemInstructionsVersion: string;
+  systemInstructionsSha256: string;
+  userMessage: string;
+  context: string;
+  maxInputTokens: number;
+  maxOutputTokens: number;
+  signal?: AbortSignal;
+}
+
+export interface IntegratedProviderAdapter {
+  name: string;
+  model: string;
+  streamEvents(request: ProviderRequest): AsyncGenerator<ProviderEvent>;
+}
+
+export const PILOT_MAX_INPUT_TOKENS = 8000;
+export const PILOT_MAX_OUTPUT_TOKENS = 2000;
+
+export function validTokenLimit(
+  value: number,
+  pilotMax: number,
+): boolean {
+  return Number.isInteger(value) && value > 0 && value <= pilotMax;
+}
+
+// Conservative token estimate, deliberately over-counting Vietnamese
+// diacritics. UTF-8 bytes/2 dominates for Vietnamese (most syllables
+// are 2-3 bytes and often 1 token), code points and words guard the
+// other shapes. This is an upper-bound style estimate for reserving
+// budget, never a billing source; billing uses provider usage only.
+export function estimateTokensConservative(text: string): number {
+  if (!text) return 0;
+  const bytes = new TextEncoder().encode(text).length;
+  const codePoints = [...text].length;
+  const words = text.split(/\s+/).filter(Boolean).length;
+  return Math.ceil(
+    Math.max(bytes / 2, codePoints * 0.8, words * 2) + 16,
+  );
+}
+
+export function estimateProviderInputTokens(input: {
+  systemInstructions: string;
+  context: string;
+  userMessage: string;
+}): number {
+  // Per-message framing overhead for system/context/user roles.
+  return (
+    estimateTokensConservative(input.systemInstructions) +
+    estimateTokensConservative(input.context) +
+    estimateTokensConservative(input.userMessage) +
+    48
+  );
+}
+
+export function validUsage(usage: ProviderUsage | undefined): usage is ProviderUsage {
+  if (!usage) return false;
+  const ints = [usage.inputTokens, usage.outputTokens, usage.billableTokens];
+  if (!ints.every((n) => Number.isInteger(n) && n >= 0)) return false;
+  if (usage.billableTokens < usage.inputTokens + usage.outputTokens) return false;
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(usage.providerRequestId)) return false;
+  if (!/^[a-z][a-z0-9_-]{0,63}$/.test(usage.finishReason)) return false;
+  return usage.settlement === "SETTLED" ||
+    usage.settlement === "PENDING_RECONCILIATION";
+}
+
+// Fake provider for end-to-end integration tests. Budget 0, no network,
+// clearly labelled in its reply. It proves the unified execution path
+// including System Instructions delivery and usage settlement.
+export function createFakeProvider(options: {
+  chunks?: string[];
+  usage?: ProviderUsage | null;
+  onRequest?: (request: ProviderRequest) => void;
+  delayMs?: number;
+} = {}): IntegratedProviderAdapter {
+  return {
+    name: "fake",
+    model: "fake",
+    async *streamEvents(request: ProviderRequest) {
+      options.onRequest?.(request);
+      const chunks = options.chunks ?? [
+        "[FAKE - kiểm thử tích hợp Layer 2A, không phải TRI thật] ",
+        "Đường thực thi thống nhất đã nhận System Instructions phía máy chủ.",
+      ];
+      for (let i = 0; i < chunks.length; i++) {
+        if (request.signal?.aborted) return;
+        if (i > 0 && options.delayMs) {
+          await new Promise((resolve) => setTimeout(resolve, options.delayMs));
+        }
+        if (request.signal?.aborted) return;
+        yield { type: "delta", text: chunks[i] };
+      }
+      if (options.usage !== null) {
+        yield {
+          type: "usage",
+          usage: options.usage ?? {
+            inputTokens: estimateProviderInputTokens(request),
+            outputTokens: estimateTokensConservative(chunks.join("")),
+            billableTokens:
+              estimateProviderInputTokens(request) +
+              estimateTokensConservative(chunks.join("")),
+            providerRequestId: `fake-${request.requestId}`,
+            finishReason: "stop",
+            settlement: "SETTLED",
+          },
+        };
+      }
+    },
+  };
+}

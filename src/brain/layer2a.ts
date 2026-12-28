@@ -8,11 +8,32 @@
 import {
   CF_AI_GATEWAY_HEADERS,
   CF_AI_GATEWAY_PILOT_CONFIG,
+  SYSTEM_INSTRUCTIONS_SHA256,
   SYSTEM_INSTRUCTIONS_VERSION,
+  canonicalInstructions,
+  estimateCostUsd,
   hmacSha256Hex,
   sha256Hex,
   type ProviderAdapter,
 } from "./gateway";
+import {
+  PILOT_MAX_INPUT_TOKENS,
+  PILOT_MAX_OUTPUT_TOKENS,
+  estimateProviderInputTokens,
+  validTokenLimit,
+  validUsage,
+  type IntegratedProviderAdapter,
+  type ProviderEvent,
+  type ProviderRequest,
+  type ProviderUsage,
+} from "./provider";
+import {
+  DEFAULT_BRAIN_CONTROL,
+  applyCapabilities,
+  validateControlConfig,
+  type BrainControlConfig,
+  type CapabilityFacts,
+} from "./admin-control";
 
 export const LAYER2A_STATUS = {
   layer: "layer-2a-real-ai-foundation",
@@ -132,6 +153,63 @@ export async function verifyCloudflareAccessJwt(
   };
 }
 
+export interface JwksCache {
+  keys: AccessJwk[];
+  fetchedAtMs: number;
+}
+
+// JWKS is loaded only from the configured team domain over HTTPS,
+// cached briefly, and refetched once on an unknown kid (key rotation).
+// Any network or shape failure fails closed (null principal).
+export async function fetchAccessJwks(
+  config: CloudflareAccessConfig,
+  fetchImpl: typeof fetch = fetch,
+): Promise<AccessJwk[] | null> {
+  if (!/^[a-z0-9-]+\.cloudflareaccess\.com$/i.test(config.teamDomain)) return null;
+  try {
+    const response = await fetchImpl(
+      `https://${config.teamDomain}/cdn-cgi/access/certs`,
+      { redirect: "manual" },
+    );
+    if (!response.ok) return null;
+    const body = await response.json() as { keys?: unknown };
+    if (!Array.isArray(body.keys)) return null;
+    const keys = body.keys.filter((k): k is AccessJwk =>
+      !!k && typeof k === "object" &&
+      (k as AccessJwk).kty === "RSA" &&
+      typeof (k as AccessJwk).n === "string" &&
+      typeof (k as AccessJwk).e === "string");
+    return keys.length ? keys : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function verifyAccessWithJwks(
+  headers: Headers,
+  config: CloudflareAccessConfig | undefined,
+  cache: { current: JwksCache | null },
+  fetchImpl: typeof fetch = fetch,
+  nowMs = Date.now(),
+): Promise<AccessPrincipal | null> {
+  if (!config) return null;
+  const fresh = cache.current && nowMs - cache.current.fetchedAtMs < 5 * 60_000;
+  if (!fresh) {
+    const keys = await fetchAccessJwks(config, fetchImpl);
+    if (!keys) return null;
+    cache.current = { keys, fetchedAtMs: nowMs };
+  }
+  const principal = await verifyCloudflareAccessJwt(
+    headers, config, cache.current!.keys, nowMs,
+  );
+  if (principal) return principal;
+  // Possible key rotation: one refetch, then fail closed.
+  const keys = await fetchAccessJwks(config, fetchImpl);
+  if (!keys) return null;
+  cache.current = { keys, fetchedAtMs: nowMs };
+  return verifyCloudflareAccessJwt(headers, config, keys, nowMs);
+}
+
 // ---------- Durable state core for one Durable Object ----------
 // One Durable Object instance is the single budget/audit/idempotency/
 // emergency authority. Every mutation is serialized and persisted as
@@ -175,12 +253,17 @@ interface DurableIdempotency {
 interface DurableState {
   dailyCapUsd: number;
   monthlyCapUsd: number;
+  budgetVersion: number;
+  budgetApprovalId: string;
+  activeRequestId: string | null;
   capBreached: boolean;
   periods: Record<string, { heldUsd: number; spentUsd: number }>;
   reservations: Record<string, DurableReservation>;
   audit: DurableAuditEntry[];
   idempotency: Record<string, DurableIdempotency>;
   emergency: { stopped: boolean; reason: string };
+  control: BrainControlConfig;
+  controlHistory: BrainControlConfig[];
 }
 
 const STATE_KEY = "tri-brain-layer2a-state-v1";
@@ -189,8 +272,18 @@ const periodKeys = (nowMs: number) => {
   const iso = new Date(nowMs).toISOString();
   return { dayKey: iso.slice(0, 10), monthKey: iso.slice(0, 7) };
 };
-const safeCode = (v: string) =>
-  /^[a-z0-9][a-z0-9:._-]{0,95}$/.test(v) ? v : "redacted-unsafe-metadata";
+const AUDIT_ACTIONS = new Set(["chat", "emergency-stop", "budget-update", "admin-control", "unknown"]);
+const AUDIT_MODELS = new Set(["mock", "fake", "muse-ember-1.1", "muse-spark-1.3", "muse-wonder-1.0", "gemini-specialist", "openai-specialist", "unknown"]);
+const AUDIT_DECISIONS = new Set(["allow", "deny", "cancelled", "error"]);
+const AUDIT_REASONS = new Set([
+  "integrated-chat-completed", "integrated-chat-cancelled",
+  "integrated-chat-failed", "integrated-chat-denied",
+  "emergency-stop", "operator-stop", "budget-update-approved", "admin-control-updated", "admin-control-rollback",
+  "redacted-unsafe-metadata",
+]);
+const safeFrom = (allowed: Set<string>) => (v: string) =>
+  allowed.has(v) ? v : "redacted-unsafe-metadata";
+const safeCode = safeFrom(AUDIT_REASONS);
 const safeId = (v: string) =>
   /^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/.test(v) ? v : "redacted-unsafe-metadata";
 
@@ -203,16 +296,28 @@ export class TriBrainDurableStateCore {
 
   private async load(): Promise<DurableState> {
     const existing = await this.storage.get<DurableState>(STATE_KEY);
-    if (existing) return existing;
+    if (existing) {
+      existing.control ??= structuredClone(DEFAULT_BRAIN_CONTROL);
+      existing.controlHistory ??= [];
+      existing.budgetVersion ??= 1;
+      existing.budgetApprovalId ??= "layer-2a-budget-zero";
+      existing.activeRequestId ??= null;
+      return existing;
+    }
     return {
       dailyCapUsd: this.caps.dailyCapUsd,
       monthlyCapUsd: this.caps.monthlyCapUsd,
+      budgetVersion: 1,
+      budgetApprovalId: "layer-2a-budget-zero",
+      activeRequestId: null,
       capBreached: false,
       periods: {},
       reservations: {},
       audit: [],
       idempotency: {},
       emergency: { stopped: false, reason: "" },
+      control: structuredClone(DEFAULT_BRAIN_CONTROL),
+      controlHistory: [],
     };
   }
   private run<T>(fn: (state: DurableState) => T): Promise<T> {
@@ -299,9 +404,9 @@ export class TriBrainDurableStateCore {
         timeUtc: new Date().toISOString(),
         requestId: safeId(input.requestId),
         userId: safeId(input.userId),
-        action: safeCode(input.action),
-        model: safeCode(input.model),
-        decision: safeCode(input.decision.toLowerCase()),
+        action: safeFrom(AUDIT_ACTIONS)(input.action),
+        model: safeFrom(AUDIT_MODELS)(input.model),
+        decision: safeFrom(AUDIT_DECISIONS)(input.decision.toLowerCase()),
         reason: safeCode(input.reason),
         instructionsVersion: SYSTEM_INSTRUCTIONS_VERSION,
       };
@@ -400,36 +505,342 @@ export class TriBrainDurableStateCore {
     });
   }
 
+  emergency() {
+    return this.run((state) => ({ ...state.emergency }));
+  }
+
+  markUncertain(id: string) {
+    return this.run((state) => {
+      const r = state.reservations[id];
+      if (!r || r.state !== "held") return false;
+      r.state = "uncertain";
+      return true;
+    });
+  }
+
+  reconcile(id: string, actualUsd: number) {
+    return this.run((state) => {
+      const r = state.reservations[id];
+      if (!r || (r.state !== "uncertain" && r.state !== "held")) return null;
+      if (!validAmount(actualUsd)) return null;
+      const day = this.period(state, `d:${r.dayKey}`);
+      const month = this.period(state, `m:${r.monthKey}`);
+      const over = day.spentUsd + day.heldUsd - r.estimateUsd + actualUsd > state.dailyCapUsd ||
+        month.spentUsd + month.heldUsd - r.estimateUsd + actualUsd > state.monthlyCapUsd;
+      day.heldUsd -= r.estimateUsd;
+      month.heldUsd -= r.estimateUsd;
+      day.spentUsd += actualUsd;
+      month.spentUsd += actualUsd;
+      r.actualUsd = actualUsd;
+      r.overCap = over;
+      r.state = "settled";
+      if (over) state.capBreached = true;
+      return { ...r };
+    });
+  }
+
+  // Global concurrency authority: one executing request system-wide,
+  // consistent across isolates and restart because it lives in state.
+  claimExecution(requestId: string) {
+    return this.run((state) => {
+      if (state.emergency.stopped) return false;
+      if (state.activeRequestId && state.activeRequestId !== requestId) return false;
+      state.activeRequestId = requestId;
+      return true;
+    });
+  }
+
+  releaseExecution(requestId: string) {
+    return this.run((state) => {
+      if (state.activeRequestId !== requestId) return false;
+      state.activeRequestId = null;
+      return true;
+    });
+  }
+
+  // Budget changes require a versioned approval record, never a bare
+  // environment-variable edit. Version must increase by exactly one.
+  updateBudget(input: {
+    dailyCapUsd: number;
+    monthlyCapUsd: number;
+    version: number;
+    approvalId: string;
+    approvedBy: string;
+  }) {
+    return this.run((state) => {
+      if (!validAmount(input.dailyCapUsd) || !validAmount(input.monthlyCapUsd)) return null;
+      if (input.version !== state.budgetVersion + 1) return null;
+      if (!/^[a-z0-9][a-z0-9:._-]{2,95}$/.test(input.approvalId)) return null;
+      if (input.approvedBy !== "minh-tri") return null;
+      state.dailyCapUsd = input.dailyCapUsd;
+      state.monthlyCapUsd = input.monthlyCapUsd;
+      state.budgetVersion = input.version;
+      state.budgetApprovalId = input.approvalId;
+      return {
+        dailyCapUsd: state.dailyCapUsd,
+        monthlyCapUsd: state.monthlyCapUsd,
+        budgetVersion: state.budgetVersion,
+        budgetApprovalId: state.budgetApprovalId,
+      };
+    });
+  }
+
+  getControl(facts: CapabilityFacts) {
+    return this.run((state) => applyCapabilities(state.control, facts));
+  }
+
+  updateControl(input: {
+    expectedVersion: number;
+    approvalId: string;
+    approvedBy: string;
+    config: BrainControlConfig;
+    facts: CapabilityFacts;
+  }) {
+    return this.run((state) => {
+      if (input.expectedVersion !== state.control.version) return null;
+      if (input.approvedBy !== "minh-tri") return null;
+      const candidate = applyCapabilities({
+        ...structuredClone(input.config),
+        version: state.control.version + 1,
+        approvalId: input.approvalId,
+        updatedBy: input.approvedBy,
+        updatedAtUtc: new Date().toISOString(),
+      }, input.facts);
+      const check = validateControlConfig(candidate);
+      if (!check.ok) return null;
+      state.controlHistory.push(structuredClone(state.control));
+      if (state.controlHistory.length > 20) state.controlHistory.shift();
+      state.control = candidate;
+      return structuredClone(candidate);
+    });
+  }
+
+  rollbackControl(input: {
+    expectedVersion: number;
+    approvalId: string;
+    approvedBy: string;
+    facts: CapabilityFacts;
+  }) {
+    return this.run((state) => {
+      if (input.expectedVersion !== state.control.version) return null;
+      if (input.approvedBy !== "minh-tri") return null;
+      const previous = state.controlHistory[state.controlHistory.length - 1];
+      if (!previous) return null;
+      const candidate = applyCapabilities({
+        ...structuredClone(previous),
+        version: state.control.version + 1,
+        approvalId: input.approvalId,
+        updatedBy: input.approvedBy,
+        updatedAtUtc: new Date().toISOString(),
+      }, input.facts);
+      const check = validateControlConfig(candidate);
+      if (!check.ok) return null;
+      state.controlHistory.pop();
+      state.controlHistory.push(structuredClone(state.control));
+      state.control = candidate;
+      return structuredClone(candidate);
+    });
+  }
+
   snapshot() {
     return this.run((state) => JSON.parse(JSON.stringify(state)) as DurableState);
   }
 }
 
-// Durable Object wrapper. Binding is intentionally NOT provisioned in
-// Layer 2A. When Tri approves infrastructure, bind one namespace and
-// route all budget/audit/idempotency/emergency mutations through it.
+// Durable Object wrapper + client. Binding is intentionally NOT
+// provisioned in Layer 2A Integration (no paid resource). When Tri
+// approves infrastructure, bind one namespace and route every budget,
+// audit, idempotency, emergency and concurrency mutation through it.
+// Internal routes require a server-only token; missing token fails
+// closed for every mutation and snapshot.
+
+export interface DurableAuthority {
+  reserve(id: string, userId: string, estimateUsd: number, nowMs?: number): Promise<unknown>;
+  settle(id: string, actualUsd: number): Promise<unknown>;
+  release(id: string): Promise<boolean>;
+  markUncertain(id: string): Promise<boolean>;
+  reconcile(id: string, actualUsd: number): Promise<unknown>;
+  appendAudit(input: {
+    requestId: string; userId: string; action: string; model: string;
+    decision: string; reason: string;
+  }): Promise<unknown>;
+  auditCheckpoint(secret: string): Promise<{
+    seq: number; lastHash: string; instructionsVersion: string; signature: string;
+  }>;
+  verifyAudit(
+    checkpoint?: { seq: number; lastHash: string; instructionsVersion: string; signature: string },
+    secret?: string,
+  ): Promise<boolean>;
+  claimIdempotency(
+    userId: string, key: string, digest: string, requestId: string,
+    ttlMs: number, nowMs?: number,
+  ): Promise<{ ok: boolean; replay: boolean; requestId: string; state: string }>;
+  setIdempotencyState(
+    userId: string, key: string,
+    next: "executing" | "pending-reconciliation" | "completed",
+  ): Promise<boolean>;
+  setEmergencyStop(stopped: boolean, reason?: string): Promise<{ stopped: boolean; reason: string }>;
+  emergency(): Promise<{ stopped: boolean; reason: string }>;
+  claimExecution(requestId: string): Promise<boolean>;
+  releaseExecution(requestId: string): Promise<boolean>;
+  updateBudget(input: {
+    dailyCapUsd: number; monthlyCapUsd: number; version: number;
+    approvalId: string; approvedBy: string;
+  }): Promise<unknown>;
+  getControl(facts: CapabilityFacts): Promise<BrainControlConfig>;
+  updateControl(input: {
+    expectedVersion: number; approvalId: string; approvedBy: string;
+    config: BrainControlConfig; facts: CapabilityFacts;
+  }): Promise<BrainControlConfig | null>;
+  rollbackControl(input: {
+    expectedVersion: number; approvalId: string; approvedBy: string;
+    facts: CapabilityFacts;
+  }): Promise<BrainControlConfig | null>;
+  snapshot(): Promise<DurableState>;
+}
+
 export class TriBrainStateDurableObject {
   private core: TriBrainDurableStateCore;
-  constructor(state: { storage: DurableStorage }, env: Record<string, string | undefined> = {}) {
+  constructor(
+    state: { storage: DurableStorage },
+    private env: Record<string, string | undefined> = {},
+  ) {
     this.core = new TriBrainDurableStateCore(state.storage, {
       dailyCapUsd: Number(env.TRI_DAILY_BUDGET_USD ?? 0) || 0,
       monthlyCapUsd: Number(env.TRI_MONTHLY_BUDGET_USD ?? 0) || 0,
     });
   }
   async fetch(request: Request): Promise<Response> {
+    const token = this.env.TRI_BRAIN_INTERNAL_TOKEN;
+    if (!token || request.headers.get("x-tri-internal-token") !== token) {
+      return Response.json({ ok: false, reason: "internal-auth-denied" }, { status: 403 });
+    }
     const path = new URL(request.url).pathname;
     const body = request.method === "POST"
-      ? await request.json().catch(() => ({})) as Record<string, unknown>
+      ? await request.json().catch(() => ({})) as Record<string, any>
       : {};
-    if (path === "/snapshot") return Response.json(await this.core.snapshot());
-    if (path === "/emergency-stop") {
-      return Response.json(await this.core.setEmergencyStop(
-        body.stopped === true,
-        String(body.reason ?? "operator-stop"),
-      ));
+    const json = (value: unknown) => Response.json({ ok: true, value });
+    switch (path) {
+      case "/snapshot": return json(await this.core.snapshot());
+      case "/emergency": return json(await this.core.emergency());
+      case "/emergency-stop":
+        return json(await this.core.setEmergencyStop(body.stopped === true, String(body.reason ?? "operator-stop")));
+      case "/reserve":
+        return json(await this.core.reserve(String(body.id), String(body.userId), Number(body.estimateUsd), body.nowMs));
+      case "/settle": return json(await this.core.settle(String(body.id), Number(body.actualUsd)));
+      case "/release": return json(await this.core.release(String(body.id)));
+      case "/mark-uncertain": return json(await this.core.markUncertain(String(body.id)));
+      case "/reconcile": return json(await this.core.reconcile(String(body.id), Number(body.actualUsd)));
+      case "/audit": return json(await this.core.appendAudit(body as Parameters<TriBrainDurableStateCore["appendAudit"]>[0]));
+      case "/audit-checkpoint": return json(await this.core.auditCheckpoint(String(body.secret ?? "")));
+      case "/audit-verify": return json(await this.core.verifyAudit(body.checkpoint, body.secret));
+      case "/idempotency-claim":
+        return json(await this.core.claimIdempotency(
+          String(body.userId), String(body.key), String(body.digest),
+          String(body.requestId), Number(body.ttlMs), body.nowMs,
+        ));
+      case "/idempotency-state":
+        return json(await this.core.setIdempotencyState(String(body.userId), String(body.key), body.next));
+      case "/execution-claim": return json(await this.core.claimExecution(String(body.requestId)));
+      case "/execution-release": return json(await this.core.releaseExecution(String(body.requestId)));
+      case "/budget-update": return json(await this.core.updateBudget(body as Parameters<TriBrainDurableStateCore["updateBudget"]>[0]));
+      case "/control-get": return json(await this.core.getControl(body.facts));
+      case "/control-update": return json(await this.core.updateControl(body as Parameters<TriBrainDurableStateCore["updateControl"]>[0]));
+      case "/control-rollback": return json(await this.core.rollbackControl(body as Parameters<TriBrainDurableStateCore["rollbackControl"]>[0]));
+      default:
+        return Response.json({ ok: false, reason: "unknown-durable-route" }, { status: 404 });
     }
-    return Response.json({ ok: false, reason: "unknown-durable-route" }, { status: 404 });
   }
+}
+
+export interface DurableObjectStub {
+  fetch(request: Request): Promise<Response>;
+}
+
+export class DurableStateClient implements DurableAuthority {
+  constructor(
+    private stub: DurableObjectStub,
+    private internalToken: string,
+  ) {}
+  private async call<T>(path: string, body: Record<string, unknown> = {}): Promise<T> {
+    if (!this.internalToken) throw new Error("durable-internal-token-required");
+    const response = await this.stub.fetch(new Request(`https://tri-brain-state${path}`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-tri-internal-token": this.internalToken,
+      },
+      body: JSON.stringify(body),
+    }));
+    const parsed = await response.json().catch(() => null) as
+      { ok?: boolean; value?: T } | null;
+    if (!response.ok || !parsed?.ok) throw new Error(`durable-state-call-failed:${path}`);
+    return parsed.value as T;
+  }
+  reserve(id: string, userId: string, estimateUsd: number, nowMs?: number) {
+    return this.call("/reserve", { id, userId, estimateUsd, nowMs });
+  }
+  settle(id: string, actualUsd: number) { return this.call("/settle", { id, actualUsd }); }
+  release(id: string) { return this.call<boolean>("/release", { id }); }
+  markUncertain(id: string) { return this.call<boolean>("/mark-uncertain", { id }); }
+  reconcile(id: string, actualUsd: number) {
+    return this.call("/reconcile", { id, actualUsd });
+  }
+  appendAudit(input: Parameters<DurableAuthority["appendAudit"]>[0]) {
+    return this.call("/audit", { ...input });
+  }
+  auditCheckpoint(secret: string) {
+    return this.call<Awaited<ReturnType<DurableAuthority["auditCheckpoint"]>>>(
+      "/audit-checkpoint", { secret },
+    );
+  }
+  verifyAudit(
+    checkpoint?: Parameters<DurableAuthority["verifyAudit"]>[0],
+    secret?: string,
+  ) {
+    return this.call<boolean>("/audit-verify", { checkpoint, secret });
+  }
+  claimIdempotency(
+    userId: string, key: string, digest: string, requestId: string,
+    ttlMs: number, nowMs?: number,
+  ) {
+    return this.call<Awaited<ReturnType<DurableAuthority["claimIdempotency"]>>>(
+      "/idempotency-claim", { userId, key, digest, requestId, ttlMs, nowMs },
+    );
+  }
+  setIdempotencyState(
+    userId: string, key: string,
+    next: "executing" | "pending-reconciliation" | "completed",
+  ) {
+    return this.call<boolean>("/idempotency-state", { userId, key, next });
+  }
+  setEmergencyStop(stopped: boolean, reason = "operator-stop") {
+    return this.call<{ stopped: boolean; reason: string }>(
+      "/emergency-stop", { stopped, reason },
+    );
+  }
+  emergency() {
+    return this.call<{ stopped: boolean; reason: string }>("/emergency");
+  }
+  claimExecution(requestId: string) {
+    return this.call<boolean>("/execution-claim", { requestId });
+  }
+  releaseExecution(requestId: string) {
+    return this.call<boolean>("/execution-release", { requestId });
+  }
+  updateBudget(input: Parameters<DurableAuthority["updateBudget"]>[0]) {
+    return this.call("/budget-update", { ...input });
+  }
+  getControl(facts: CapabilityFacts) {
+    return this.call<BrainControlConfig>("/control-get", { facts });
+  }
+  updateControl(input: Parameters<DurableAuthority["updateControl"]>[0]) {
+    return this.call<BrainControlConfig | null>("/control-update", { ...input });
+  }
+  rollbackControl(input: Parameters<DurableAuthority["rollbackControl"]>[0]) {
+    return this.call<BrainControlConfig | null>("/control-rollback", { ...input });
+  }
+  snapshot() { return this.call<DurableState>("/snapshot"); }
 }
 
 // ---------- Cloudflare AI Gateway configuration verification ----------
@@ -478,18 +889,26 @@ export const LAYER2A_CF_AI_GATEWAY_CONFIG: CloudflareAiGatewayConfig = {
 };
 
 // ---------- Muse Spark Provider Adapter, one model, no fallback ----------
-// The exact API model identifier must come from verified account access
-// at Layer 2B approval; it is required configuration, never invented.
-// Disabled by default: no key, no approval, or budget 0 means no call.
+// Layer 2A Integration: System Instructions v4 are loaded server-side
+// into every provider request, input limits include instructions and
+// context, usage is collected for settlement, and the API key is sent
+// only to an exact allowlisted endpoint origin. Disabled by default:
+// no approval, no key, or budget 0 means no call. The exact API model
+// identifier must come from verified account access at Layer 2B.
 
 export interface MuseSparkAdapterConfig {
   enabled: boolean;
   providerApproved: boolean;
   budgetApproved: boolean;
+  systemInstructionsApproved: boolean;
   apiKey?: string;
   modelId?: string;
   endpoint?: string;
   gatewayUrl?: string;
+  gatewayAuthToken?: string;
+  providerAllowlist: readonly string[];
+  modelAllowlist: readonly string[];
+  endpointOriginAllowlist: readonly string[];
   maxInputTokens: number;
   maxOutputTokens: number;
 }
@@ -498,81 +917,230 @@ export function verifyMuseSparkAdapterConfig(
   config: MuseSparkAdapterConfig,
 ): { ok: boolean; errors: string[] } {
   const errors: string[] = [];
-  if (config.maxInputTokens > 8000) errors.push("input-limit-exceeds-pilot");
-  if (config.maxOutputTokens > 2000) errors.push("output-limit-exceeds-pilot");
+  if (!validTokenLimit(config.maxInputTokens, PILOT_MAX_INPUT_TOKENS)) {
+    errors.push("input-limit-invalid-or-exceeds-pilot");
+  }
+  if (!validTokenLimit(config.maxOutputTokens, PILOT_MAX_OUTPUT_TOKENS)) {
+    errors.push("output-limit-invalid-or-exceeds-pilot");
+  }
+  if (!config.providerAllowlist.includes("meta-model-api")) {
+    errors.push("provider-not-in-allowlist");
+  }
   if (config.enabled) {
     if (!config.providerApproved) errors.push("provider-not-approved");
     if (!config.budgetApproved) errors.push("budget-not-approved");
+    if (!config.systemInstructionsApproved) {
+      errors.push("system-instructions-not-approved");
+    }
     if (!config.apiKey) errors.push("api-key-not-configured");
     if (!config.modelId) errors.push("verified-model-id-required");
-    if (!config.endpoint && !config.gatewayUrl) errors.push("endpoint-required");
+    if (config.modelId && !config.modelAllowlist.includes(config.modelId)) {
+      errors.push("model-not-in-allowlist");
+    }
     const url = config.gatewayUrl ?? config.endpoint ?? "";
-    if (url && !url.startsWith("https://")) errors.push("https-endpoint-required");
+    if (!url) errors.push("endpoint-required");
+    else {
+      let parsed: URL | null = null;
+      try { parsed = new URL(url); } catch { /* handled below */ }
+      if (!parsed || parsed.protocol !== "https:") {
+        errors.push("https-endpoint-required");
+      } else if (!config.endpointOriginAllowlist.includes(parsed.origin)) {
+        errors.push("endpoint-origin-not-in-allowlist");
+      }
+      if (config.gatewayUrl && !config.gatewayAuthToken) {
+        errors.push("gateway-authentication-token-required");
+      }
+    }
   }
   return { ok: errors.length === 0, errors };
+}
+
+export interface MuseSparkIntegratedAdapter extends IntegratedProviderAdapter {
+  stream(message: string, signal?: AbortSignal): AsyncGenerator<string>;
 }
 
 export function createMuseSparkAdapter(
   config: MuseSparkAdapterConfig,
   fetchImpl: typeof fetch = fetch,
-): ProviderAdapter {
+): MuseSparkIntegratedAdapter {
+  async function* streamEvents(
+    request: ProviderRequest,
+  ): AsyncGenerator<ProviderEvent> {
+    const check = verifyMuseSparkAdapterConfig(config);
+    if (!config.enabled || !check.ok) {
+      throw new Error(`muse-spark-adapter-locked:${check.errors.join(",") || "disabled"}`);
+    }
+    if (request.provider !== "meta-model-api" || request.model !== "muse-spark-1.3") {
+      throw new Error("muse-spark-route-not-approved");
+    }
+    if (request.systemInstructionsVersion !== SYSTEM_INSTRUCTIONS_VERSION ||
+        request.systemInstructionsSha256 !== SYSTEM_INSTRUCTIONS_SHA256 ||
+        request.systemInstructions !== canonicalInstructions()) {
+      throw new Error("system-instructions-version-mismatch");
+    }
+    if (!validTokenLimit(request.maxInputTokens, PILOT_MAX_INPUT_TOKENS) ||
+        !validTokenLimit(request.maxOutputTokens, PILOT_MAX_OUTPUT_TOKENS) ||
+        request.maxInputTokens > config.maxInputTokens ||
+        request.maxOutputTokens > config.maxOutputTokens) {
+      throw new Error("token-limit-invalid");
+    }
+    const estimatedInput = estimateProviderInputTokens(request);
+    if (estimatedInput > request.maxInputTokens) {
+      throw new Error("input-token-limit-exceeded");
+    }
+    const url = config.gatewayUrl ?? config.endpoint!;
+    const response = await fetchImpl(url, {
+      method: "POST",
+      signal: request.signal,
+      redirect: "manual", // never follow redirects with the API key
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${config.apiKey}`,
+        ...(config.gatewayUrl
+          ? { "cf-aig-authorization": `Bearer ${config.gatewayAuthToken}` }
+          : {}),
+        ...CF_AI_GATEWAY_HEADERS,
+      },
+      body: JSON.stringify({
+        model: config.modelId,
+        stream: true,
+        max_tokens: request.maxOutputTokens,
+        messages: [
+          { role: "system", content: request.systemInstructions },
+          ...(request.context
+            ? [{ role: "user", content: `[Ngữ cảnh được phép]\n${request.context}` }]
+            : []),
+          { role: "user", content: request.userMessage },
+        ],
+      }),
+    });
+    if (response.status >= 300 && response.status < 400) {
+      throw new Error("muse-spark-redirect-blocked");
+    }
+    if (!response.ok || !response.body) {
+      throw new Error(`muse-spark-upstream-${response.status}`);
+    }
+    const providerRequestId =
+      response.headers.get("x-request-id") ??
+      response.headers.get("cf-ray") ??
+      "";
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let usage: ProviderUsage | undefined;
+    let finishReason = "";
+    let outputText = "";
+    const parseLine = (line: string): string => {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith("data:")) return "";
+      const data = trimmed.slice(5).trim();
+      if (!data || data === "[DONE]") return "";
+      try {
+        const parsed = JSON.parse(data) as Record<string, any>;
+        const choice = parsed.choices?.[0];
+        if (typeof choice?.finish_reason === "string") {
+          finishReason = choice.finish_reason;
+        }
+        const rawUsage = parsed.usage;
+        if (rawUsage && typeof rawUsage === "object") {
+          const inputTokens = Number(rawUsage.prompt_tokens ?? rawUsage.input_tokens);
+          const outputTokens = Number(
+            rawUsage.completion_tokens ?? rawUsage.output_tokens,
+          );
+          const total = Number(rawUsage.total_tokens);
+          const candidate: ProviderUsage = {
+            inputTokens,
+            outputTokens,
+            billableTokens: Number.isFinite(total)
+              ? total
+              : inputTokens + outputTokens,
+            providerRequestId:
+              String(parsed.id ?? providerRequestId ?? ""),
+            finishReason: finishReason || "stop",
+            settlement: "SETTLED",
+          };
+          if (validUsage(candidate)) usage = candidate;
+        }
+        const text =
+          choice?.delta?.content ?? parsed.delta?.text ?? parsed.output_text ?? "";
+        return typeof text === "string" ? text : "";
+      } catch {
+        return ""; // never emit raw upstream data
+      }
+    };
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+        for (const line of lines) {
+          const text = parseLine(line);
+          if (text) {
+            outputText += text;
+            yield { type: "delta", text };
+          }
+        }
+      }
+      if (buffer.trim()) {
+        const text = parseLine(buffer);
+        if (text) {
+          outputText += text;
+          yield { type: "delta", text };
+        }
+      }
+    } finally {
+      try { await reader.cancel(); } catch { /* upstream already closed */ }
+    }
+    // Missing or invalid usage is never settled as 0: the gateway
+    // keeps the reservation in PENDING_RECONCILIATION.
+    yield {
+      type: "usage",
+      usage: usage ?? {
+        inputTokens: estimatedInput,
+        outputTokens: 0,
+        billableTokens: estimatedInput,
+        providerRequestId: providerRequestId || `unverified-${request.requestId}`,
+        finishReason: finishReason || "usage-missing",
+        settlement: "PENDING_RECONCILIATION",
+      },
+    };
+    void outputText;
+  }
+
   return {
     name: "meta-model-api",
     model: "muse-spark-1.3",
+    streamEvents,
     async *stream(message: string, signal?: AbortSignal) {
-      const check = verifyMuseSparkAdapterConfig(config);
-      if (!config.enabled || !check.ok) {
-        throw new Error(`muse-spark-adapter-locked:${check.errors.join(",") || "disabled"}`);
-      }
-      const response = await fetchImpl(config.gatewayUrl ?? config.endpoint!, {
-        method: "POST",
+      // Legacy module-test surface: still routes through the same
+      // System Instructions, limits and usage contract.
+      for await (const event of streamEvents({
+        requestId: "legacy-adapter-check",
+        provider: "meta-model-api",
+        model: "muse-spark-1.3",
+        systemInstructions: canonicalInstructions(),
+        systemInstructionsVersion: SYSTEM_INSTRUCTIONS_VERSION,
+        systemInstructionsSha256: SYSTEM_INSTRUCTIONS_SHA256,
+        userMessage: message,
+        context: "",
+        maxInputTokens: config.maxInputTokens,
+        maxOutputTokens: config.maxOutputTokens,
         signal,
-        headers: {
-          "content-type": "application/json",
-          authorization: `Bearer ${config.apiKey}`,
-          ...CF_AI_GATEWAY_HEADERS,
-        },
-        body: JSON.stringify({
-          model: config.modelId,
-          stream: true,
-          max_tokens: config.maxOutputTokens,
-          messages: [{ role: "user", content: message }],
-        }),
-      });
-      if (!response.ok || !response.body) {
-        throw new Error(`muse-spark-upstream-${response.status}`);
-      }
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      try {
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split("\n");
-          buffer = lines.pop() ?? "";
-          for (const line of lines) {
-            const trimmed = line.trim();
-            if (!trimmed.startsWith("data:")) continue;
-            const data = trimmed.slice(5).trim();
-            if (!data || data === "[DONE]") continue;
-            try {
-              const parsed = JSON.parse(data) as Record<string, any>;
-              const text =
-                parsed.choices?.[0]?.delta?.content ??
-                parsed.delta?.text ??
-                parsed.output_text ??
-                "";
-              if (typeof text === "string" && text) yield text;
-            } catch {
-              // Ignore non-JSON keepalive lines; never emit raw upstream data.
-            }
-          }
-        }
-      } finally {
-        try { await reader.cancel(); } catch { /* upstream already closed */ }
+      })) {
+        if (event.type === "delta") yield event.text;
       }
     },
   };
+}
+
+// Maximum reservable cost for one approved pilot call, from the
+// verified price table. Unknown model prices fail closed (Infinity).
+export function maxCallCostUsd(
+  model: string,
+  inputTokens: number,
+  maxOutputTokens: number,
+): number {
+  return estimateCostUsd(model, inputTokens, maxOutputTokens);
 }

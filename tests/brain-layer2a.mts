@@ -259,6 +259,9 @@ const key = () => `idem-layer2a-${++seq}-abcdefgh`;
 {
   const disabled = createMuseSparkAdapter({
     enabled: false, providerApproved: false, budgetApproved: false,
+    systemInstructionsApproved: false,
+    providerAllowlist: ["meta-model-api"], modelAllowlist: [],
+    endpointOriginAllowlist: [],
     maxInputTokens: 8000, maxOutputTokens: 2000,
   });
   await assert.rejects(async () => {
@@ -266,6 +269,9 @@ const key = () => `idem-layer2a-${++seq}-abcdefgh`;
   }, /muse-spark-adapter-locked/);
   assert.equal(verifyMuseSparkAdapterConfig({
     enabled: true, providerApproved: true, budgetApproved: true,
+    systemInstructionsApproved: true,
+    providerAllowlist: ["meta-model-api"], modelAllowlist: [],
+    endpointOriginAllowlist: [],
     maxInputTokens: 8000, maxOutputTokens: 2000,
   }).ok, false); // key + verified model ID + endpoint required
 
@@ -283,8 +289,13 @@ const key = () => `idem-layer2a-${++seq}-abcdefgh`;
   };
   const adapter = createMuseSparkAdapter({
     enabled: true, providerApproved: true, budgetApproved: true,
+    systemInstructionsApproved: true,
     apiKey: "test-only-not-real", modelId: "verified-model-id-from-account",
     gatewayUrl: "https://gateway.example.invalid/v1/chat",
+    gatewayAuthToken: "test-gateway-token",
+    providerAllowlist: ["meta-model-api"],
+    modelAllowlist: ["verified-model-id-from-account"],
+    endpointOriginAllowlist: ["https://gateway.example.invalid"],
     maxInputTokens: 8000, maxOutputTokens: 2000,
   }, fakeFetch as typeof fetch);
   let out = "";

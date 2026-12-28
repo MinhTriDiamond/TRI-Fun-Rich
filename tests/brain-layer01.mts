@@ -30,7 +30,9 @@ import {
   SYSTEM_INSTRUCTIONS_STATUS,
   SYSTEM_INSTRUCTIONS_VERSION,
 } from "../src/brain/gateway.ts";
-import { handleChat, createChatHandler } from "../functions/api/chat.ts";
+import { handleChat, createIntegratedChatHandler } from "../functions/api/chat.ts";
+import { TriBrainDurableStateCore } from "../src/brain/layer2a.ts";
+import { createFakeProvider } from "../src/brain/provider.ts";
 import { handleAgentRun } from "../functions/api/agent/run.ts";
 import { handleMcpHttp } from "../functions/api/mcp.ts";
 
@@ -188,22 +190,18 @@ assert.equal(canAccessMemory("test-a", { userId: "test-b", role: "tri-tester", s
     method: "POST",
     headers: { "content-type": "application/json", authorization: auth().get("authorization")!, "idempotency-key": key() },
     body: JSON.stringify({ message: "hello" }),
-  }), { TRI_BRAIN_ENVIRONMENT: "preview", TRI_BRAIN_DEPLOYMENT: "tri-fun-rich-preview", TRI_PREVIEW_TEST_AUTH_SECRET: SECRET });
+  }), { TRI_BRAIN_ENVIRONMENT: "preview", TRI_BRAIN_DEPLOYMENT: "tri-fun-rich-preview" });
   assert.equal(prod.status, 503);
 
   const prev = await handleChat(new Request(`https://${PREVIEW}/api/chat`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: auth().get("authorization")!, "idempotency-key": key() },
     body: JSON.stringify({ message: "hello" }),
-  }), { TRI_BRAIN_ENVIRONMENT: "preview", TRI_BRAIN_DEPLOYMENT: "tri-fun-rich-preview", TRI_PREVIEW_TEST_AUTH_SECRET: SECRET });
-  assert.equal(prev.status, 200);
-  assert.match(prev.headers.get("content-type") ?? "", /text\/event-stream/);
-  const sse = await prev.text();
-  assert.match(sse, /event: meta/);
-  assert.match(sse, /MOCK/);
-  assert.match(sse, /event: done/);
-  assert.match(sse, /event: settlement/);
-  assert.match(sse, /"settlement":"SETTLED"/);
+  }), { TRI_BRAIN_ENVIRONMENT: "preview", TRI_BRAIN_DEPLOYMENT: "tri-fun-rich-preview" });
+  // Layer 2A Integration: unified endpoint fails closed until Access,
+  // Durable Object and internal-token bindings are provisioned.
+  assert.equal(prev.status, 503);
+  assert.match(await prev.text(), /integrated-gateway-not-configured/);
 }
 
 
@@ -425,18 +423,36 @@ assert.equal(authorizeResourceAccess({ userId: "test-a", role: "tri-tester", syn
 // FIND-006 SSE sync: cancelled/error never emit done; settlement always;
 // timeout and disconnect free the concurrency slot
 {
-  const env = { TRI_BRAIN_ENVIRONMENT: "preview", TRI_BRAIN_DEPLOYMENT: "tri-fun-rich-preview", TRI_PREVIEW_TEST_AUTH_SECRET: SECRET };
-  const slow = {
-    name: "mock", model: "mock",
-    async *stream(_m: string, signal?: AbortSignal) {
-      yield "chunk-1 ";
-      await new Promise((res) => setTimeout(res, 200));
-      if (!signal?.aborted) yield "chunk-2 ";
-    },
+  const env = { TRI_BRAIN_ENVIRONMENT: "preview", TRI_BRAIN_DEPLOYMENT: "tri-fun-rich-preview" };
+  const principal = {
+    userId: "access-tri-1", email: "tri@example.com",
+    role: "tri-operator" as const, synthetic: false as const,
+    authMethod: "cloudflare-access-jwt" as const,
+  };
+  const integratedHandler = (timeoutMs: number) => {
+    const storage = new Map<string, unknown>();
+    const authority = new TriBrainDurableStateCore({
+      async get<T>(k: string) {
+        const v = storage.get(k);
+        return v === undefined ? undefined : structuredClone(v) as T;
+      },
+      async put<T>(k: string, v: T) { storage.set(k, structuredClone(v)); },
+    }, { dailyCapUsd: 0, monthlyCapUsd: 0 });
+    return {
+      authority,
+      handler: createIntegratedChatHandler({
+        authority,
+        provider: createFakeProvider({
+          chunks: ["chunk-1 ", "chunk-2 "], delayMs: 200,
+        }),
+        route: { provider: "fake", model: "fake", priceModel: "mock" },
+        authenticateOverride: async () => principal,
+        timeoutMs,
+      }, env),
+    };
   };
   // timeout -> error + settlement, no done
-  const gwT = newGw(slow);
-  const handlerT = createChatHandler(gwT, { ...env, TRI_BRAIN_CHAT_TIMEOUT_MS: "30" });
+  const { handler: handlerT, authority: authorityT } = integratedHandler(30);
   const resT = await handlerT(new Request(`https://${PREVIEW}/api/chat`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: auth().get("authorization")!, "idempotency-key": key() },
@@ -446,11 +462,10 @@ assert.equal(authorizeResourceAccess({ userId: "test-a", role: "tri-tester", syn
   assert.match(sseT, /event: error/);
   assert.match(sseT, /event: settlement/);
   assert.ok(!sseT.includes("event: done"));
-  assert.equal(gwT.activeCount, 0);
+  assert.equal((await authorityT.snapshot()).activeRequestId, null);
 
   // client abort mid-stream -> cancelled + settlement, no done
-  const gwC = newGw(slow);
-  const handlerC = createChatHandler(gwC, env);
+  const { handler: handlerC, authority: authorityC } = integratedHandler(5000);
   const ac = new AbortController();
   const resC = await handlerC(new Request(`https://${PREVIEW}/api/chat`, {
     method: "POST",
@@ -461,18 +476,20 @@ assert.equal(authorizeResourceAccess({ userId: "test-a", role: "tri-tester", syn
   const reader = resC.body!.getReader();
   const dec = new TextDecoder();
   let sseC = "";
-  const first = await reader.read();
-  sseC += dec.decode(first.value);
+  while (!sseC.includes("event: delta")) {
+    const part = await reader.read();
+    if (part.done) break;
+    sseC += dec.decode(part.value);
+  }
   ac.abort();
   for (;;) { const n = await reader.read(); if (n.done) break; sseC += dec.decode(n.value); }
   assert.match(sseC, /event: cancelled/);
   assert.match(sseC, /PENDING_RECONCILIATION/);
   assert.ok(!sseC.includes("event: done"));
-  assert.equal(gwC.activeCount, 0);
+  assert.equal((await authorityC.snapshot()).activeRequestId, null);
 
   // disconnect via reader.cancel frees slot for the next request
-  const gwD = newGw(slow);
-  const handlerD = createChatHandler(gwD, env);
+  const { handler: handlerD, authority: authorityD } = integratedHandler(5000);
   const resD = await handlerD(new Request(`https://${PREVIEW}/api/chat`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: auth().get("authorization")!, "idempotency-key": key() },
@@ -482,7 +499,7 @@ assert.equal(authorizeResourceAccess({ userId: "test-a", role: "tri-tester", syn
   await readerD.read();
   await readerD.cancel();
   await new Promise((res) => setTimeout(res, 20));
-  assert.equal(gwD.activeCount, 0);
+  assert.equal((await authorityD.snapshot()).activeRequestId, null);
 }
 
 // FIND-007 System Instructions: Vietnamese diacritics, 12 rooms,

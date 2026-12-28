@@ -1,0 +1,638 @@
+// TRI Brain Layer 2A Integration - unified execution path (28/12/2026)
+// One POST /api/chat path: Real Auth JWT -> Policy -> Durable
+// Idempotency -> Model Router -> Durable Cost Governor reserve ->
+// Emergency Stop recheck -> Provider Adapter (System Instructions v4
+// server-side) -> SSE -> Usage Settlement -> Durable Audit + external
+// checkpoint. Mock/fake provider, model budget 0 USD, Preview only.
+// No real key, paid resource, real data, or production chat.
+
+import {
+  SYSTEM_INSTRUCTIONS_SHA256,
+  SYSTEM_INSTRUCTIONS_VERSION,
+  canonicalInstructions,
+  environmentGuard,
+  evaluatePolicy,
+  sha256Hex,
+  type GatewayContext,
+  type RequestStatus,
+} from "./gateway";
+import {
+  verifyAccessWithJwks,
+  type AccessPrincipal,
+  type CloudflareAccessConfig,
+  type DurableAuthority,
+  type JwksCache,
+} from "./layer2a";
+import {
+  PILOT_MAX_INPUT_TOKENS,
+  PILOT_MAX_OUTPUT_TOKENS,
+  estimateProviderInputTokens,
+  validTokenLimit,
+  validUsage,
+  type IntegratedProviderAdapter,
+  type ProviderUsage,
+} from "./provider";
+import { maxCallCostUsd } from "./layer2a";
+import {
+  selectFallback,
+  selectRoute,
+  type CapabilityFacts,
+} from "./admin-control";
+
+export const INTEGRATION_LAYER = "layer-2a-integration-fake-provider";
+
+export interface IntegratedRoute {
+  provider: string;
+  model: string;
+  priceModel: string;
+}
+
+// Model Router: free rules only in pilot. Exactly one approved route
+// per deployment configuration; no automatic fallback, Wonder locked.
+export function routeIntegratedModel(
+  requested: string,
+  approved: IntegratedRoute,
+): IntegratedRoute | null {
+  if (/wonder/i.test(requested)) return null;
+  if (requested !== approved.model && requested !== "auto") return null;
+  return approved;
+}
+
+export interface CheckpointStore {
+  get(): Promise<{
+    seq: number; lastHash: string;
+    instructionsVersion: string; signature: string;
+  } | null>;
+  put(checkpoint: {
+    seq: number; lastHash: string;
+    instructionsVersion: string; signature: string;
+  }): Promise<void>;
+}
+
+export interface IntegratedGatewayDeps {
+  authority: DurableAuthority;
+  provider: IntegratedProviderAdapter;
+  providers?: Record<string, IntegratedProviderAdapter>;
+  controlFacts?: CapabilityFacts;
+  route: IntegratedRoute;
+  accessConfig?: CloudflareAccessConfig;
+  jwksCache?: { current: JwksCache | null };
+  jwksFetch?: typeof fetch;
+  // Test-only identity injection is explicit and never derived from
+  // request headers. Production/Preview wiring uses Access JWT.
+  authenticateOverride?: (
+    headers: Headers,
+  ) => Promise<AccessPrincipal | null>;
+  checkpointSecret?: string;
+  checkpointStore?: CheckpointStore;
+  maxInputTokens?: number;
+  maxOutputTokens?: number;
+  timeoutMs?: number;
+  cleanupTimeoutMs?: number;
+  idempotencyTtlMs?: number;
+  onStep?: (step: string) => void;
+}
+
+export interface IntegratedChatRequest {
+  message: string;
+  context?: string;
+  action?: string;
+  model?: string;
+  idempotencyKey: string;
+  // Deliberately ignored if present: users never choose provider URL,
+  // provider, system instructions, or budget.
+  endpoint?: unknown;
+  systemInstructions?: unknown;
+}
+
+export interface IntegratedResult {
+  status: number;
+  requestId: string;
+  body?: Record<string, unknown>;
+  stream?: AsyncGenerator<string>;
+  getState?: () => RequestStatus | undefined;
+  getUsage?: () => ProviderUsage | undefined;
+  cancel?: () => void;
+}
+
+export class IntegratedTriGateway {
+  private states = new Map<string, RequestStatus>();
+  private usages = new Map<string, ProviderUsage>();
+  providerCalls = 0;
+
+  constructor(private deps: IntegratedGatewayDeps) {}
+
+  private step(name: string) {
+    this.deps.onStep?.(name);
+  }
+
+  async handleChat(
+    hostname: string,
+    headers: Headers,
+    req: IntegratedChatRequest,
+    signal?: AbortSignal,
+    context: GatewayContext = {},
+  ): Promise<IntegratedResult> {
+    const requestId = crypto.randomUUID();
+    const action = req.action ?? "chat";
+    const requestedModel = req.model ?? this.deps.route.model;
+    const authority = this.deps.authority;
+    let principal: AccessPrincipal | null = null;
+    let auditModel = this.deps.route.model;
+
+    const audit = async (
+      decision: string,
+      reason: string,
+      userId = principal?.userId ?? "anonymous",
+    ) => {
+      await authority.appendAudit({
+        requestId, userId, action, model: auditModel, decision, reason,
+      });
+      await this.writeCheckpoint();
+    };
+    const deny = async (
+      status: number,
+      reason: string,
+    ): Promise<IntegratedResult> => {
+      this.step("audit");
+      await audit("deny", "integrated-chat-denied").catch(() => undefined);
+      return {
+        status, requestId,
+        body: { ok: false, status: "DENIED", reason, requestId },
+      };
+    };
+
+    // Environment boundary first: production stays UI ONLY.
+    const guard = environmentGuard(hostname, context);
+    if (!guard.ok) return deny(503, guard.reason);
+
+    // 1. Real Authentication: Cloudflare Access JWT only.
+    this.step("auth");
+    try {
+      principal = this.deps.authenticateOverride
+        ? await this.deps.authenticateOverride(headers)
+        : await verifyAccessWithJwks(
+            headers,
+            this.deps.accessConfig,
+            this.deps.jwksCache ?? { current: null },
+            this.deps.jwksFetch,
+          );
+    } catch {
+      principal = null;
+    }
+    if (!principal) return deny(401, "unauthenticated");
+
+    if (!req.message || req.message.length > 4000) {
+      return deny(400, "message-empty-or-too-long");
+    }
+    if ((req.context ?? "").length > 4000) {
+      return deny(400, "context-too-long");
+    }
+    if (!req.idempotencyKey || req.idempotencyKey.length < 8) {
+      return deny(400, "idempotency-key-required");
+    }
+
+    // 2. Policy Engine, independent of the LLM. The legacy policy
+    // allowlist is Mock-only, so evaluate action/injection here and
+    // route/provider allowlists below.
+    this.step("policy");
+    const policyProbe = evaluatePolicy({
+      action, message: req.message, model: "mock",
+    });
+    if (policyProbe.decision !== "ALLOW") {
+      return deny(403, policyProbe.reason);
+    }
+
+    // 3. Durable Idempotency before routing or spending.
+    this.step("idempotency");
+    const digest = sha256Hex(
+      `${principal.userId}\n${action}\n${requestedModel}\n${req.context ?? ""}\n${req.message}`,
+    );
+    let claim: Awaited<ReturnType<DurableAuthority["claimIdempotency"]>>;
+    try {
+      claim = await authority.claimIdempotency(
+        principal.userId,
+        req.idempotencyKey,
+        digest,
+        requestId,
+        this.deps.idempotencyTtlMs ?? 10 * 60_000,
+      );
+    } catch {
+      return deny(503, "fail-closed-durable-state-unreadable");
+    }
+    if (!claim.ok) return deny(409, "idempotency-key-conflict");
+    if (claim.replay) {
+      return {
+        status: 200,
+        requestId: claim.requestId,
+        body: {
+          ok: true, status: "IDEMPOTENT_REPLAY",
+          requestId: claim.requestId, state: claim.state,
+        },
+        getState: () => this.states.get(claim.requestId),
+      };
+    }
+
+    const failAfterClaim = async (
+      status: number,
+      reason: string,
+    ): Promise<IntegratedResult> => {
+      await authority
+        .setIdempotencyState(principal!.userId, req.idempotencyKey, "completed")
+        .catch(() => undefined);
+      return deny(status, reason);
+    };
+
+    // 4. Model Router: one approved route, no fallback.
+    this.step("router");
+    let route: IntegratedRoute;
+    let providerAdapter = this.deps.provider;
+    let fallbackRoute: IntegratedRoute | null = null;
+    if (this.deps.controlFacts) {
+      let control;
+      try {
+        control = await authority.getControl(this.deps.controlFacts);
+      } catch {
+        return failAfterClaim(503, "fail-closed-control-unreadable");
+      }
+      const selected = selectRoute(control, requestedModel);
+      if (!selected) return failAfterClaim(403, "model-not-enabled-or-approved");
+      route = {
+        provider: selected.provider,
+        model: selected.model,
+        priceModel: selected.priceModel,
+      };
+      const fallback = selectFallback(control, selected);
+      if (fallback) {
+        fallbackRoute = {
+          provider: fallback.provider,
+          model: fallback.model,
+          priceModel: fallback.priceModel,
+        };
+      }
+      providerAdapter =
+        this.deps.providers?.[`${route.provider}/${route.model}`] ??
+        this.deps.provider;
+    } else {
+      const routed = routeIntegratedModel(requestedModel, this.deps.route);
+      if (!routed) return failAfterClaim(403, "model-not-in-allowlist");
+      route = routed;
+    }
+    auditModel = route.model;
+    if (providerAdapter.name !== route.provider ||
+        providerAdapter.model !== route.model) {
+      return failAfterClaim(503, "provider-route-mismatch");
+    }
+
+    const maxInputTokens = this.deps.maxInputTokens ?? PILOT_MAX_INPUT_TOKENS;
+    const maxOutputTokens = this.deps.maxOutputTokens ?? PILOT_MAX_OUTPUT_TOKENS;
+    if (!validTokenLimit(maxInputTokens, PILOT_MAX_INPUT_TOKENS) ||
+        !validTokenLimit(maxOutputTokens, PILOT_MAX_OUTPUT_TOKENS)) {
+      return failAfterClaim(503, "token-limit-invalid");
+    }
+    const systemInstructions = canonicalInstructions();
+    const estimatedInput = estimateProviderInputTokens({
+      systemInstructions,
+      context: req.context ?? "",
+      userMessage: req.message,
+    });
+    if (estimatedInput > maxInputTokens) {
+      return failAfterClaim(413, "input-token-limit-exceeded");
+    }
+    const estimateUsd = maxCallCostUsd(
+      route.priceModel, estimatedInput, maxOutputTokens,
+    );
+    if (!Number.isFinite(estimateUsd) || estimateUsd < 0) {
+      return failAfterClaim(503, "price-not-verified");
+    }
+
+    // Global concurrency + Emergency Stop authority before reserve.
+    let executionClaimed = false;
+    try {
+      const emergency = await authority.emergency();
+      if (emergency.stopped) {
+        return failAfterClaim(503, "emergency-stop");
+      }
+      executionClaimed = await authority.claimExecution(requestId);
+    } catch {
+      return failAfterClaim(503, "fail-closed-durable-state-unreadable");
+    }
+    if (!executionClaimed) {
+      return failAfterClaim(429, "concurrency-limit-1");
+    }
+
+    // 5. Durable Cost Governor reserve (atomic authority).
+    this.step("reserve");
+    let reservation: unknown = null;
+    try {
+      reservation = await authority.reserve(
+        requestId, principal.userId, estimateUsd,
+      );
+    } catch {
+      await authority.releaseExecution(requestId).catch(() => undefined);
+      return failAfterClaim(503, "fail-closed-durable-state-unreadable");
+    }
+    if (!reservation) {
+      await authority.releaseExecution(requestId).catch(() => undefined);
+      return failAfterClaim(402, "budget-exceeded");
+    }
+    this.states.set(requestId, {
+      request: "RESERVED", settlement: "PENDING_RECONCILIATION",
+    });
+
+    const userId = principal.userId;
+    const timeoutMs = Math.min(
+      Math.max(this.deps.timeoutMs ?? 30_000, 1), 120_000,
+    );
+    const cleanupTimeoutMs = Math.min(
+      Math.max(this.deps.cleanupTimeoutMs ?? 5_000, 1), 30_000,
+    );
+    const internal = new AbortController();
+    if (signal) {
+      if (signal.aborted) internal.abort();
+      else signal.addEventListener("abort", () => internal.abort(), { once: true });
+    }
+    let started = false;
+    let slotHeld = true;
+    let cleanupPending = false;
+    const releaseSlot = () => {
+      if (slotHeld && !cleanupPending) {
+        slotHeld = false;
+        void authority.releaseExecution(requestId).catch(() => undefined);
+      }
+    };
+    const setState = async (
+      request: RequestStatus["request"],
+      settlement: RequestStatus["settlement"],
+    ) => {
+      this.states.set(requestId, { request, settlement });
+      await authority.setIdempotencyState(
+        userId,
+        req.idempotencyKey,
+        settlement === "PENDING_RECONCILIATION"
+          ? "pending-reconciliation"
+          : "completed",
+      ).catch(() => undefined);
+    };
+    const finishAudit = async (decision: string, reason: string) => {
+      this.step("audit");
+      await authority.appendAudit({
+        requestId, userId, action, model: route.model, decision, reason,
+      }).catch(() => undefined);
+      await this.writeCheckpoint();
+    };
+
+    const cancel = () => {
+      internal.abort();
+      if (!started) {
+        void (async () => {
+          await authority.release(requestId).catch(() => undefined);
+          await setState("CANCELLED", "SETTLED");
+          await finishAudit("cancelled", "integrated-chat-cancelled");
+          releaseSlot();
+        })();
+      }
+    };
+
+    const deps = this.deps;
+    const self = this;
+    async function* run(): AsyncGenerator<string> {
+      started = true;
+      let usage: ProviderUsage | undefined;
+      try {
+        // 6. Emergency Stop + auth scope recheck at provider point.
+        self.step("emergency-recheck");
+        const emergency = await authority.emergency();
+        if (emergency.stopped) {
+          await authority.release(requestId);
+          await setState("FAILED", "SETTLED");
+          await finishAudit("deny", "integrated-chat-denied");
+          throw new Error("emergency-stop-before-provider");
+        }
+        if (internal.signal.aborted) {
+          await authority.release(requestId);
+          await setState("CANCELLED", "SETTLED");
+          await finishAudit("cancelled", "integrated-chat-cancelled");
+          return;
+        }
+        await setState("RUNNING", "PENDING_RECONCILIATION");
+
+        // 7. Provider Adapter with server-side System Instructions.
+        self.step("provider");
+        const primaryAdapter = providerAdapter;
+        const fallbackAdapter = fallbackRoute
+          ? deps.providers?.[`${fallbackRoute.provider}/${fallbackRoute.model}`]
+          : undefined;
+        const routingAdapter: IntegratedProviderAdapter = {
+          name: route.provider,
+          model: route.model,
+          async *streamEvents(request) {
+            let emitted = false;
+            try {
+              for await (const event of primaryAdapter.streamEvents(request)) {
+                if (event.type === "delta") emitted = true;
+                yield event;
+              }
+            } catch (err) {
+              if (emitted || !fallbackRoute || !fallbackAdapter ||
+                  request.signal?.aborted) throw err;
+              // Fallback only when admin enabled it, before any delta,
+              // never on auth/budget/policy denial (those never reach
+              // the provider). One fallback attempt maximum.
+              yield* fallbackAdapter.streamEvents({
+                ...request,
+                provider: fallbackRoute.provider,
+                model: fallbackRoute.model,
+              });
+            }
+          },
+        };
+        const iterator = routingAdapter.streamEvents({
+          requestId,
+          provider: route.provider,
+          model: route.model,
+          systemInstructions,
+          systemInstructionsVersion: SYSTEM_INSTRUCTIONS_VERSION,
+          systemInstructionsSha256: SYSTEM_INSTRUCTIONS_SHA256,
+          userMessage: req.message,
+          context: req.context ?? "",
+          maxInputTokens,
+          maxOutputTokens,
+          signal: internal.signal,
+        })[Symbol.asyncIterator]();
+        self.providerCalls += 1;
+
+        const cleanupIterator = async () => {
+          internal.abort();
+          const returning = iterator.return?.(undefined as never);
+          if (!returning) return;
+          let timedOut = false;
+          await Promise.race([
+            returning,
+            new Promise<void>((resolve) =>
+              setTimeout(() => { timedOut = true; resolve(); }, cleanupTimeoutMs),
+            ),
+          ]).catch(() => undefined);
+          if (timedOut) {
+            cleanupPending = true;
+            void returning.catch(() => undefined).finally(() => {
+              cleanupPending = false;
+              releaseSlot();
+            });
+          }
+        };
+
+        const deadline = Date.now() + timeoutMs;
+        for (;;) {
+          const stop = await authority.emergency().catch(() => null);
+          if (!stop || stop.stopped || internal.signal.aborted) {
+            await cleanupIterator();
+            await authority.markUncertain(requestId).catch(() => undefined);
+            await setState("CANCELLED", "PENDING_RECONCILIATION");
+            await finishAudit("cancelled", "integrated-chat-cancelled");
+            return;
+          }
+          const remaining = deadline - Date.now();
+          if (remaining <= 0) {
+            await cleanupIterator();
+            await authority.markUncertain(requestId).catch(() => undefined);
+            await setState("FAILED", "PENDING_RECONCILIATION");
+            await finishAudit("error", "integrated-chat-failed");
+            throw new Error("provider-timeout");
+          }
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const next = await Promise.race([
+            iterator.next(),
+            new Promise<never>((_, reject) => {
+              timer = setTimeout(
+                () => reject(new Error("provider-timeout")), remaining,
+              );
+            }),
+            new Promise<never>((_, reject) => {
+              internal.signal.addEventListener(
+                "abort", () => reject(new Error("aborted")), { once: true },
+              );
+            }),
+          ]).finally(() => clearTimeout(timer)).catch(async (err: Error) => {
+            await cleanupIterator();
+            await authority.markUncertain(requestId).catch(() => undefined);
+            if (err.message === "aborted") {
+              await setState("CANCELLED", "PENDING_RECONCILIATION");
+              await finishAudit("cancelled", "integrated-chat-cancelled");
+              return null;
+            }
+            await setState("FAILED", "PENDING_RECONCILIATION");
+            await finishAudit("error", "integrated-chat-failed");
+            throw err;
+          });
+          if (next === null) return;
+          if (next.done) break;
+          const event = next.value;
+          if (event.type === "usage") {
+            usage = event.usage;
+            continue;
+          }
+          // Recheck stop after chunk, before emitting it.
+          const stopAfter = await authority.emergency().catch(() => null);
+          if (!stopAfter || stopAfter.stopped || internal.signal.aborted) {
+            await cleanupIterator();
+            await authority.markUncertain(requestId).catch(() => undefined);
+            await setState("CANCELLED", "PENDING_RECONCILIATION");
+            await finishAudit("cancelled", "integrated-chat-cancelled");
+            return;
+          }
+          self.step("sse-delta");
+          yield event.text;
+        }
+
+        if (internal.signal.aborted) {
+          await authority.markUncertain(requestId).catch(() => undefined);
+          await setState("CANCELLED", "PENDING_RECONCILIATION");
+          await finishAudit("cancelled", "integrated-chat-cancelled");
+          return;
+        }
+
+        // 8. Usage Settlement. Missing/invalid usage never settles 0.
+        self.step("settlement");
+        if (!validUsage(usage) || usage.settlement !== "SETTLED") {
+          if (usage) self.usages.set(requestId, usage);
+          await authority.markUncertain(requestId).catch(() => undefined);
+          await setState("COMPLETED", "PENDING_RECONCILIATION");
+          await finishAudit("allow", "integrated-chat-completed");
+          return;
+        }
+        self.usages.set(requestId, usage);
+        const actualUsd = maxCallCostUsd(
+          route.priceModel, usage.inputTokens, usage.outputTokens,
+        );
+        if (!Number.isFinite(actualUsd) || actualUsd < 0) {
+          await authority.markUncertain(requestId).catch(() => undefined);
+          await setState("COMPLETED", "PENDING_RECONCILIATION");
+          await finishAudit("allow", "integrated-chat-completed");
+          return;
+        }
+        const settled = await authority.settle(requestId, actualUsd);
+        if (!settled) {
+          await authority.markUncertain(requestId).catch(() => undefined);
+          await setState("COMPLETED", "PENDING_RECONCILIATION");
+          await finishAudit("allow", "integrated-chat-completed");
+          return;
+        }
+        await setState("COMPLETED", "SETTLED");
+        await finishAudit("allow", "integrated-chat-completed");
+      } catch (err) {
+        if (self.states.get(requestId)?.request === "RUNNING") {
+          await authority.markUncertain(requestId).catch(() => undefined);
+          await setState("FAILED", "PENDING_RECONCILIATION");
+          await finishAudit("error", "integrated-chat-failed");
+        }
+        throw err;
+      } finally {
+        releaseSlot();
+      }
+    }
+
+    return {
+      status: 200,
+      requestId,
+      stream: run(),
+      getState: () => this.states.get(requestId),
+      getUsage: () => this.usages.get(requestId),
+      cancel,
+    };
+  }
+
+  private async writeCheckpoint() {
+    const secret = this.deps.checkpointSecret;
+    const store = this.deps.checkpointStore;
+    if (!secret || !store) return;
+    try {
+      const checkpoint = await this.deps.authority.auditCheckpoint(secret);
+      await store.put(checkpoint);
+    } catch {
+      // Checkpoint failure must not leak content; audit chain remains.
+    }
+  }
+
+  // Admin Emergency Stop: operator principal required, durable state.
+  async adminEmergencyStop(
+    principal: AccessPrincipal | null,
+    stopped: boolean,
+    reason = "operator-stop",
+  ): Promise<{ ok: boolean; reason: string }> {
+    if (!principal || principal.role !== "tri-operator") {
+      return { ok: false, reason: "admin-auth-denied" };
+    }
+    await this.deps.authority.setEmergencyStop(stopped, reason);
+    await this.deps.authority.appendAudit({
+      requestId: crypto.randomUUID(),
+      userId: principal.userId,
+      action: "emergency-stop",
+      model: this.deps.route.model,
+      decision: stopped ? "deny" : "allow",
+      reason: "emergency-stop",
+    });
+    await this.writeCheckpoint();
+    return { ok: true, reason: stopped ? "stopped" : "resumed" };
+  }
+}

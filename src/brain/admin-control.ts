@@ -1,0 +1,169 @@
+// TRI Admin Control - flexible hybrid routing (Tri approved 28/12/2026).
+// Admin toggles never grant a key, budget, or real-call permission by
+// themselves: enabling a real provider/model also requires server-side
+// configured + approved capability facts, a versioned approval record,
+// audit, and rollback history. Default: only fake enabled, budget 0.
+
+export type RouteRole = "primary" | "fallback" | "specialist" | "off";
+
+export interface ModelControl {
+  provider: string;
+  model: string;
+  labelVi: string;
+  labelEn: string;
+  enabled: boolean;
+  role: RouteRole;
+  priceModel: string;
+  configured: boolean;
+  approved: boolean;
+}
+
+export interface ProviderControl {
+  provider: string;
+  labelVi: string;
+  labelEn: string;
+  enabled: boolean;
+  configured: boolean;
+  approved: boolean;
+}
+
+export interface BrainControlConfig {
+  version: number;
+  approvalId: string;
+  updatedBy: string;
+  updatedAtUtc: string;
+  fallbackEnabled: boolean;
+  providers: ProviderControl[];
+  models: ModelControl[];
+}
+
+export const DEFAULT_BRAIN_CONTROL: BrainControlConfig = {
+  version: 1,
+  approvalId: "layer-2a-integration-fake-only",
+  updatedBy: "system-default",
+  updatedAtUtc: "2026-12-28T00:00:00.000Z",
+  fallbackEnabled: false,
+  providers: [
+    { provider: "fake", labelVi: "Nhà cung cấp giả lập", labelEn: "Fake Provider", enabled: true, configured: true, approved: true },
+    { provider: "meta-model-api", labelVi: "Meta Model API - Muse", labelEn: "Meta Model API - Muse", enabled: false, configured: false, approved: false },
+    { provider: "google-gemini", labelVi: "Google Gemini", labelEn: "Google Gemini", enabled: false, configured: false, approved: false },
+    { provider: "openai", labelVi: "OpenAI", labelEn: "OpenAI", enabled: false, configured: false, approved: false },
+  ],
+  models: [
+    { provider: "fake", model: "fake", labelVi: "Fake - Kiểm thử tích hợp", labelEn: "Fake - Integration Test", enabled: true, role: "primary", priceModel: "mock", configured: true, approved: true },
+    { provider: "meta-model-api", model: "muse-ember-1.1", labelVi: "Muse Ember 1.1 - Việc nhẹ, định tuyến", labelEn: "Muse Ember 1.1 - Light tasks, routing", enabled: false, role: "specialist", priceModel: "muse-ember-1.1", configured: false, approved: false },
+    { provider: "meta-model-api", model: "muse-spark-1.3", labelVi: "Muse Spark 1.3 - Chính hằng ngày", labelEn: "Muse Spark 1.3 - Daily primary", enabled: false, role: "primary", priceModel: "muse-spark-1.3", configured: false, approved: false },
+    { provider: "meta-model-api", model: "muse-wonder-1.0", labelVi: "Muse Wonder 1.0 - Việc khó, đang khóa", labelEn: "Muse Wonder 1.0 - Hard tasks, locked", enabled: false, role: "specialist", priceModel: "muse-wonder-1.0", configured: false, approved: false },
+    { provider: "google-gemini", model: "gemini-specialist", labelVi: "Gemini - Đa phương thức chuyên biệt", labelEn: "Gemini - Multimodal specialist", enabled: false, role: "specialist", priceModel: "gemini-specialist", configured: false, approved: false },
+    { provider: "openai", model: "openai-specialist", labelVi: "OpenAI - Giọng nói và công cụ chuyên biệt", labelEn: "OpenAI - Voice and tools specialist", enabled: false, role: "specialist", priceModel: "openai-specialist", configured: false, approved: false },
+  ],
+};
+
+const CODE = /^[a-z0-9][a-z0-9:._-]{1,95}$/;
+
+export interface CapabilityFacts {
+  // Server-side facts only (env/secret presence + approvals). The admin
+  // UI can never set these.
+  providers: Record<string, { configured: boolean; approved: boolean }>;
+  models: Record<string, { configured: boolean; approved: boolean }>;
+}
+
+export const FAKE_ONLY_CAPABILITIES: CapabilityFacts = {
+  providers: { fake: { configured: true, approved: true } },
+  models: { "fake/fake": { configured: true, approved: true } },
+};
+
+export function applyCapabilities(
+  config: BrainControlConfig,
+  facts: CapabilityFacts,
+): BrainControlConfig {
+  return {
+    ...structuredClone(config),
+    providers: config.providers.map((p) => ({
+      ...p,
+      configured: facts.providers[p.provider]?.configured ?? false,
+      approved: facts.providers[p.provider]?.approved ?? false,
+    })),
+    models: config.models.map((m) => ({
+      ...m,
+      configured: facts.models[`${m.provider}/${m.model}`]?.configured ?? false,
+      approved: facts.models[`${m.provider}/${m.model}`]?.approved ?? false,
+    })),
+  };
+}
+
+export function validateControlConfig(
+  config: BrainControlConfig,
+): { ok: boolean; errors: string[] } {
+  const errors: string[] = [];
+  if (!Number.isInteger(config.version) || config.version < 1) {
+    errors.push("version-invalid");
+  }
+  if (!CODE.test(config.approvalId)) errors.push("approval-id-invalid");
+  const providerKeys = new Set<string>();
+  for (const p of config.providers) {
+    if (!CODE.test(p.provider) || providerKeys.has(p.provider)) {
+      errors.push(`provider-invalid:${p.provider}`);
+    }
+    providerKeys.add(p.provider);
+    if (p.enabled && (!p.configured || !p.approved)) {
+      errors.push(`provider-not-configured-or-approved:${p.provider}`);
+    }
+  }
+  const modelKeys = new Set<string>();
+  let primaries = 0;
+  for (const m of config.models) {
+    const key = `${m.provider}/${m.model}`;
+    if (!CODE.test(m.provider) || !CODE.test(m.model) || modelKeys.has(key)) {
+      errors.push(`model-invalid:${key}`);
+    }
+    modelKeys.add(key);
+    if (!providerKeys.has(m.provider)) errors.push(`model-provider-unknown:${key}`);
+    const provider = config.providers.find((p) => p.provider === m.provider);
+    if (m.enabled && (!m.configured || !m.approved)) {
+      errors.push(`model-not-configured-or-approved:${key}`);
+    }
+    if (m.enabled && provider && !provider.enabled) {
+      errors.push(`model-provider-disabled:${key}`);
+    }
+    if (m.enabled && m.role === "primary") primaries += 1;
+    if (m.model === "muse-wonder-1.0" && m.enabled && !m.approved) {
+      errors.push("wonder-locked");
+    }
+  }
+  if (primaries !== 1) errors.push("exactly-one-enabled-primary-required");
+  if (config.fallbackEnabled &&
+      !config.models.some((m) => m.enabled && m.role === "fallback")) {
+    errors.push("fallback-enabled-without-fallback-model");
+  }
+  return { ok: errors.length === 0, errors };
+}
+
+export function selectRoute(
+  config: BrainControlConfig,
+  requestedModel: string,
+): ModelControl | null {
+  const enabled = config.models.filter((m) => {
+    const provider = config.providers.find((p) => p.provider === m.provider);
+    return m.enabled && provider?.enabled && m.configured && m.approved &&
+      provider.configured && provider.approved;
+  });
+  if (requestedModel && requestedModel !== "auto") {
+    return enabled.find((m) => m.model === requestedModel) ?? null;
+  }
+  return enabled.find((m) => m.role === "primary") ?? null;
+}
+
+export function selectFallback(
+  config: BrainControlConfig,
+  failed: ModelControl,
+): ModelControl | null {
+  if (!config.fallbackEnabled) return null;
+  return config.models.find((m) => {
+    const provider = config.providers.find((p) => p.provider === m.provider);
+    return m.enabled && m.role === "fallback" &&
+      !(m.provider === failed.provider && m.model === failed.model) &&
+      provider?.enabled && m.configured && m.approved &&
+      provider.configured && provider.approved;
+  }) ?? null;
+}

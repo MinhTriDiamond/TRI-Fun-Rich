@@ -138,3 +138,84 @@ export function createSimulationProvider(options: {
 
 // Legacy import alias; canonical display and IDs are Simulation.
 export const createFakeProvider = createSimulationProvider;
+
+// ANGEL AI provider for TRI Private Preview. The endpoint is fixed in
+// code, the key comes only from a server secret, and TRI USD budget
+// stays 0 because ANGEL AI quota is accounted separately by its key.
+export const ANGEL_AI_CHAT_ENDPOINT =
+  "https://ssjoetiitctqzapymtzl.supabase.co/functions/v1/angel-chat";
+
+function angelAiText(payload: unknown): string {
+  if (!payload || typeof payload !== "object") return "";
+  const p = payload as Record<string, any>;
+  const candidates = [
+    p.content,
+    p.message,
+    p.text,
+    p.response,
+    p.answer,
+    p.choices?.[0]?.message?.content,
+    p.choices?.[0]?.text,
+    p.data?.content,
+    p.data?.message,
+    p.data?.text,
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate === "string" && candidate.trim()) return candidate;
+  }
+  return "";
+}
+
+export function createAngelAiProvider(options: {
+  apiKey?: string;
+  fetchImpl?: typeof fetch;
+} = {}): IntegratedProviderAdapter {
+  return {
+    name: "angel-ai",
+    model: "angel-ai",
+    async *streamEvents(request: ProviderRequest) {
+      if (!options.apiKey) throw new Error("angel-ai-key-missing");
+      const messages = [
+        { role: "system", content: request.systemInstructions },
+        ...(request.context.trim()
+          ? [{ role: "user", content: `Ngữ cảnh được phép:\n${request.context}` }]
+          : []),
+        { role: "user", content: request.userMessage },
+      ];
+      let response: Response;
+      try {
+        response = await (options.fetchImpl ?? fetch)(ANGEL_AI_CHAT_ENDPOINT, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-api-key": options.apiKey,
+          },
+          body: JSON.stringify({ messages, useKnowledge: true, stream: false }),
+          signal: request.signal,
+        });
+      } catch {
+        throw new Error("angel-ai-request-failed");
+      }
+      if (!response.ok) {
+        throw new Error(`angel-ai-http-${response.status}`);
+      }
+      const payload = await response.json().catch(() => null);
+      const text = angelAiText(payload);
+      if (!text) throw new Error("angel-ai-empty-response");
+      yield { type: "delta", text };
+      const inputTokens = estimateProviderInputTokens(request);
+      const outputTokens = estimateTokensConservative(text);
+      yield {
+        type: "usage",
+        usage: {
+          inputTokens,
+          outputTokens,
+          billableTokens: inputTokens + outputTokens,
+          providerRequestId: `angel-${request.requestId}`,
+          finishReason: "stop",
+          settlement: "SETTLED",
+        },
+      };
+    },
+  };
+}

@@ -22,7 +22,7 @@ import {
   type DurableObjectStub,
   type SystemInstructionsApproval,
 } from "../../src/brain/layer2a";
-import { createSimulationProvider } from "../../src/brain/provider";
+import { createAngelAiProvider, createSimulationProvider } from "../../src/brain/provider";
 import {
   LAYER2B_PACKAGE,
   SIMULATION_ONLY_CAPABILITIES,
@@ -54,6 +54,7 @@ export interface ChatEnv {
     get(id: unknown): DurableObjectStub;
   };
   TRI_ANGEL_AI_KNOWLEDGE_ENABLED?: string;
+  TRI_ANGEL_AI_API_KEY?: string;
   TRI_DAILY_BUDGET_USD?: string;
   TRI_MONTHLY_BUDGET_USD?: string;
   TRI_MODEL_API_KEY?: string;
@@ -231,6 +232,17 @@ async function gatewayFromEnv(env: ChatEnv): Promise<IntegratedTriGateway | null
       provider: createSimulationProvider(),
       providers: { "simulation/simulation": createSimulationProvider() },
       route: { provider: "simulation", model: "simulation", priceModel: "mock" },
+    });
+  }
+  if (providerName === "angel-ai") {
+    if (env.TRI_BRAIN_ENVIRONMENT !== "preview" || !env.TRI_ANGEL_AI_API_KEY) return null;
+    const adapter = createAngelAiProvider({ apiKey: env.TRI_ANGEL_AI_API_KEY });
+    const { controlFacts: _controlFacts, ...angelCommon } = common;
+    return new IntegratedTriGateway({
+      ...angelCommon,
+      provider: adapter,
+      providers: { "angel-ai/angel-ai": adapter },
+      route: { provider: "angel-ai", model: "angel-ai", priceModel: "mock" },
     });
   }
   if (providerName === "meta-model-api") {

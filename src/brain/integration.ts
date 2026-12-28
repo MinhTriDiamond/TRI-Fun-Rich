@@ -400,7 +400,7 @@ export class IntegratedTriGateway {
         providerAdapter.model !== route.model) {
       return failAfterClaim(503, "provider-route-mismatch");
     }
-    if (route.provider !== "simulation") {
+    if (route.provider !== "simulation" && route.provider !== "angel-ai") {
       // Durable State is the spending authority. Environment budget
       // values are only deployment declarations; a real route needs
       // approval bound to the exact Durable caps, budget version and

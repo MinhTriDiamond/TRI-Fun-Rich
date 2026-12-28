@@ -318,7 +318,7 @@ const periodKeys = (nowMs: number) => {
   return { dayKey: iso.slice(0, 10), monthKey: iso.slice(0, 7) };
 };
 const AUDIT_ACTIONS = new Set(["chat", "emergency-stop", "budget-update", "admin-control", "unknown"]);
-const AUDIT_MODELS = new Set(["mock", "simulation", "fake", "muse-ember-1.1", "muse-spark-1.3", "muse-wonder-1.0", "gemini-specialist", "openai-specialist", "unknown"]);
+const AUDIT_MODELS = new Set(["mock", "simulation", "fake", "muse-ember-1.1", "muse-spark-1.3", "muse-wonder-1.0", "gemini-specialist", "openai-specialist", "angel-ai", "unknown"]);
 const AUDIT_DECISIONS = new Set(["allow", "deny", "cancelled", "error"]);
 const AUDIT_REASONS = new Set([
   "integrated-chat-completed", "integrated-chat-cancelled",

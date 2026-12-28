@@ -23,6 +23,7 @@ import {
   type CheckpointStore,
 } from "../src/brain/integration.ts";
 import {
+  createAngelAiProvider,
   createSimulationProvider,
   estimateProviderInputTokens,
   estimateTokensConservative,
@@ -414,7 +415,9 @@ async function drain(stream?: AsyncGenerator<string>) {
     userMessage: "Xin chào TRI", context: "",
     maxInputTokens: 8000, maxOutputTokens: 2000,
   })) events.push(event);
-  assert.equal(payload.messages[0].role, "system");
+  assert.equal(payload.messages[0].role, "developer");
+  assert.deepEqual(payload.stream_options, { include_usage: true });
+  assert.equal(payload.max_completion_tokens, 2000);
   assert.equal(payload.messages[0].content, canonicalInstructions());
   assert.equal(payload.messages[1].content, "Xin chào TRI");
   assert.equal(redirectMode, "manual");
@@ -637,4 +640,55 @@ console.log("brain-integration: unified POST /api/chat path, Real Auth JWT, Dura
   assert.ok(chatJs.includes('reason === "emergency-stop"'));
   assert.ok(chatJs.includes("Emergency Stop đang bật"));
   assert.ok(chatJs.includes('reason === "integrated-gateway-not-configured"'));
+}
+
+
+// ANGEL AI Preview adapter: fixed endpoint, server key header,
+// TRI instructions first, knowledge on, non-stream, sanitized errors.
+{
+  let seenUrl = "";
+  let seenInit: any = null;
+  const provider = createAngelAiProvider({
+    apiKey: "test-angel-key",
+    fetchImpl: (async (url: any, init: any) => {
+      seenUrl = String(url); seenInit = init;
+      return Response.json({ choices: [{ message: { content: "Xin chào Tri" } }] });
+    }) as typeof fetch,
+  });
+  const events: any[] = [];
+  for await (const event of provider.streamEvents({
+    requestId: "req-angel-1", provider: "angel-ai", model: "angel-ai",
+    systemInstructions: "TRI instructions", systemInstructionsVersion: "v4",
+    systemInstructionsSha256: "abc", userMessage: "Chào TRI", context: "Ngữ cảnh",
+    maxInputTokens: 8000, maxOutputTokens: 2000,
+  })) events.push(event);
+  assert.equal(seenUrl, "https://ssjoetiitctqzapymtzl.supabase.co/functions/v1/angel-chat");
+  assert.equal(seenInit.headers["x-api-key"], "test-angel-key");
+  const body = JSON.parse(seenInit.body);
+  assert.equal(body.useKnowledge, true);
+  assert.equal(body.stream, false);
+  assert.equal(body.messages[0].content, "TRI instructions");
+  assert.equal(body.messages.at(-1).content, "Chào TRI");
+  assert.equal(events[0].text, "Xin chào Tri");
+  assert.equal(events[1].usage.providerRequestId, "angel-req-angel-1");
+  assert.equal(events[1].usage.settlement, "SETTLED");
+
+  const failing = createAngelAiProvider({
+    apiKey: "secret-must-not-leak",
+    fetchImpl: (async () => new Response("secret-must-not-leak", { status: 401 })) as typeof fetch,
+  });
+  await assert.rejects(async () => {
+    for await (const _event of failing.streamEvents({
+      requestId: "req-angel-2", provider: "angel-ai", model: "angel-ai",
+      systemInstructions: "TRI", systemInstructionsVersion: "v4",
+      systemInstructionsSha256: "abc", userMessage: "hi", context: "",
+      maxInputTokens: 8000, maxOutputTokens: 2000,
+    })) { /* consume */ }
+  }, (error: any) => error.message === "angel-ai-http-401" &&
+    !String(error.message).includes("secret-must-not-leak"));
+
+  const chatTs = readFileSync(new URL("../functions/api/chat.ts", import.meta.url), "utf8");
+  assert.ok(chatTs.includes('providerName === "angel-ai"'));
+  assert.ok(chatTs.includes('env.TRI_BRAIN_ENVIRONMENT !== "preview"'));
+  assert.ok(chatTs.includes('route: { provider: "angel-ai", model: "angel-ai", priceModel: "mock" }'));
 }

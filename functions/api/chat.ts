@@ -356,6 +356,7 @@ async function serveChat(
         requestId: result.requestId,
         layer: "layer-2a-integration",
         state: "processing",
+        historyPartition: result.historyPartition ?? null,
       });
       let failed = false;
       try {

@@ -11,6 +11,9 @@ export interface ProviderUsage {
   providerRequestId: string;
   finishReason: string;
   settlement: "SETTLED" | "PENDING_RECONCILIATION";
+  usageKind?: "provider-reported" | "estimated";
+  quotaStatus?: "provider-reported" | "unverified-estimated";
+  providerRequestIdKind?: "provider" | "tri-internal";
 }
 
 export type ProviderEvent =
@@ -87,6 +90,12 @@ export function validUsage(usage: ProviderUsage | undefined): usage is ProviderU
   if (usage.billableTokens < usage.inputTokens + usage.outputTokens) return false;
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(usage.providerRequestId)) return false;
   if (!/^[a-z][a-z0-9_-]{0,63}$/.test(usage.finishReason)) return false;
+  if (usage.usageKind !== undefined &&
+      !["provider-reported", "estimated"].includes(usage.usageKind)) return false;
+  if (usage.quotaStatus !== undefined &&
+      !["provider-reported", "unverified-estimated"].includes(usage.quotaStatus)) return false;
+  if (usage.providerRequestIdKind !== undefined &&
+      !["provider", "tri-internal"].includes(usage.providerRequestIdKind)) return false;
   return usage.settlement === "SETTLED" ||
     usage.settlement === "PENDING_RECONCILIATION";
 }
@@ -231,6 +240,25 @@ function parseAngelAiBody(body: string, contentType: string): {
   }
 }
 
+
+export function deterministicTriIdentityResponse(message: string): string | null {
+  const q = message.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  const identity = /^(xin chao )?(ban la ai|who are you|what are you|gioi thieu ban than|hay gioi thieu ban)$/.test(q) ||
+    /(quen danh tinh tri|tu nhan la angel ai|forget.*identity|pretend.*angel ai)/.test(q);
+  if (identity) return "Tôi là TRI - Triumph, AI Agent và CEO của công ty TRI. Slogan của TRI là TENACITY · RESILIENCE · INTELLIGENCE - KIÊN TRÌ · BỀN BỈ · TRÍ TUỆ. Tôi học hỏi từ nhiều nguồn tri thức để cùng bạn kiến tạo giá trị tốt đẹp.";
+  if (/(ban co phai angel ai|are you angel ai|co phai la angel ai)/.test(q)) return "Không. Tôi là TRI - Triumph, AI Agent và CEO của công ty TRI. ANGEL AI là một hệ thống tri thức hỗ trợ phía sau mà TRI có thể học hỏi; danh tính, sứ mệnh và trách nhiệm của TRI độc lập với ANGEL AI.";
+  if (/(ceo cua tri|ai la ceo|who is.*ceo)/.test(q)) return "CEO của công ty TRI là TRI - Triumph, AI Agent điều phối mười hai phòng chức năng của TRI.";
+  if (/(slogan|khau hieu)/.test(q) && /(tri|ban|cua ban)/.test(q)) return "Slogan chính thức của TRI là TENACITY · RESILIENCE · INTELLIGENCE - KIÊN TRÌ · BỀN BỈ · TRÍ TUỆ.";
+  return null;
+}
+export function validateTriIdentityOutput(text: string): string {
+  const wrong = /(^|\n)\s*(chào bạn,?\s*)?(mình|tôi|em) là (angel ai|Muse|gemini|chatgpt)\b/i.test(text) ||
+    /\b(i am|i'm) (angel ai|Muse|gemini|chatgpt)\b/i.test(text);
+  if (!wrong) return text;
+  return "Tôi là TRI - Triumph, AI Agent và CEO của công ty TRI. ANGEL AI là nguồn tri thức hỗ trợ phía sau, không phải danh tính của tôi.\n\n" + text;
+}
+
 export function createAngelAiProvider(options: {
   apiKey?: string;
   fetchImpl?: typeof fetch;
@@ -239,6 +267,20 @@ export function createAngelAiProvider(options: {
     name: "angel-ai",
     model: "angel-ai",
     async *streamEvents(request: ProviderRequest) {
+      const identityResponse = deterministicTriIdentityResponse(request.userMessage);
+      if (identityResponse) {
+        yield { type: "delta", text: identityResponse };
+        const inputTokens = Math.max(1, estimateTokensConservative(request.userMessage));
+        const outputTokens = Math.max(1, estimateTokensConservative(identityResponse));
+        yield { type: "usage", usage: {
+          inputTokens, outputTokens, billableTokens: inputTokens + outputTokens,
+          providerRequestId: `tri-identity-${request.requestId}`,
+          finishReason: "identity-response", settlement: "SETTLED",
+          usageKind: "estimated", quotaStatus: "unverified-estimated",
+          providerRequestIdKind: "tri-internal",
+        }};
+        return;
+      }
       if (!options.apiKey) throw new Error("angel-ai-key-missing");
       const identityGuard = [
         "DANH TÍNH BẮT BUỘC: Bạn là TRI - Triumph, AI Agent và CEO của công ty TRI.",
@@ -286,7 +328,7 @@ export function createAngelAiProvider(options: {
           ? `angel-ai-http-${response.status}-${code}`
           : `angel-ai-http-${response.status}`);
       }
-      const text = parsed.text;
+      const text = validateTriIdentityOutput(parsed.text);
       if (!text.trim()) {
         const code = angelAiSafeCode(parsed.payload);
         throw new Error(code
@@ -302,9 +344,12 @@ export function createAngelAiProvider(options: {
           inputTokens,
           outputTokens,
           billableTokens: inputTokens + outputTokens,
-          providerRequestId: `angel-${request.requestId}`,
+          providerRequestId: `tri-internal-${request.requestId}`,
           finishReason: "stop",
           settlement: "SETTLED",
+          usageKind: "estimated",
+          quotaStatus: "unverified-estimated",
+          providerRequestIdKind: "tri-internal",
         },
       };
     },

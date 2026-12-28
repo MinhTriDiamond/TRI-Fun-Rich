@@ -673,7 +673,7 @@ console.log("brain-integration: unified POST /api/chat path, Real Auth JWT, Dura
   assert.ok(body.messages[0].content.includes("Không tự giới thiệu là Angel AI"));
   assert.equal(body.messages.at(-1).content, "Chào TRI");
   assert.equal(events[0].text, "Xin chào Tri");
-  assert.equal(events[1].usage.providerRequestId, "angel-req-angel-1");
+  assert.equal(events[1].usage.providerRequestId, "tri-internal-req-angel-1");
   assert.equal(events[1].usage.settlement, "SETTLED");
 
   const failing = createAngelAiProvider({
@@ -724,7 +724,7 @@ console.log("brain-integration: unified POST /api/chat path, Real Auth JWT, Dura
     for await (const event of shapeProvider.streamEvents({
       requestId: `req-angel-${name}`, provider: "angel-ai", model: "angel-ai",
       systemInstructions: "TRI", systemInstructionsVersion: "v4",
-      systemInstructionsSha256: "abc", userMessage: "Xin chào, bạn là ai?", context: "",
+      systemInstructionsSha256: "abc", userMessage: "FUN Ecosystem là gì?", context: "",
       maxInputTokens: 8000, maxOutputTokens: 2000,
     })) shapeEvents.push(event);
     assert.equal(shapeEvents[0].text, expected, name);

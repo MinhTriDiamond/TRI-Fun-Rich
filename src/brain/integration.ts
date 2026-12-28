@@ -122,6 +122,7 @@ export interface IntegratedResult {
   getUsage?: () => ProviderUsage | undefined;
   getFailureReason?: () => string | undefined;
   cancel?: () => void;
+  historyPartition?: string;
 }
 
 type AuditCheckpoint = Awaited<ReturnType<CheckpointStore["get"]>>;
@@ -753,6 +754,7 @@ export class IntegratedTriGateway {
     return {
       status: 200,
       requestId,
+      historyPartition: sha256Hex(`tri-history-v2\n${principal.userId}`).slice(0, 32),
       stream: run(),
       getState: () => this.states.get(requestId),
       getUsage: () => this.usages.get(requestId),

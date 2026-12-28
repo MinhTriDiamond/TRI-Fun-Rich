@@ -69,7 +69,7 @@ export interface CheckpointStore {
   put(checkpoint: {
     seq: number; lastHash: string;
     instructionsVersion: string; signature: string;
-  }): Promise<void>;
+  }, options?: { rotateSignature?: boolean }): Promise<void>;
 }
 
 export interface IntegratedGatewayDeps {
@@ -88,6 +88,9 @@ export interface IntegratedGatewayDeps {
   ) => Promise<AccessPrincipal | null>;
   checkpointSecret?: string;
   checkpointStore?: CheckpointStore;
+  // One-time server-side approval to re-sign an existing checkpoint
+  // after secret rotation. Never set from a user request.
+  checkpointSecretRotationApproved?: boolean;
   environment?: string;
   systemInstructionsApproval?: SystemInstructionsApproval;
   maxInputTokens?: number;
@@ -151,16 +154,17 @@ export async function writeAuditCheckpoint(
   authority: DurableAuthority,
   store: CheckpointStore,
   secret: string,
+  options: { rotateSignature?: boolean } = {},
 ): Promise<void> {
   if (!secret) throw new Error("audit-checkpoint-required");
   const desired = await authority.auditCheckpoint(secret);
   try {
-    await store.put(desired);
+    await store.put(desired, options);
   } catch {
     if (await storedCheckpointIsAcceptable(authority, store, secret, desired)) {
       return;
     }
-    await store.put(desired);
+    await store.put(desired, options);
   }
   if (!(await storedCheckpointIsAcceptable(authority, store, secret, desired))) {
     throw new Error("audit-checkpoint-verify-failed");
@@ -176,6 +180,7 @@ export async function recoverAuditCheckpoint(
   authority: DurableAuthority,
   store: CheckpointStore,
   secret: string,
+  options: { allowSecretRotation?: boolean } = {},
 ): Promise<void> {
   if (!secret) throw new Error("audit-checkpoint-required");
   const [existing, current] = await Promise.all([
@@ -187,13 +192,26 @@ export async function recoverAuditCheckpoint(
     await writeAuditCheckpoint(authority, store, secret);
     return;
   }
-  if (existing.seq > current.seq ||
-      !(await authority.verifyAuditPrefix(existing, secret))) {
+  if (existing.seq > current.seq) {
     throw new Error("audit-checkpoint-invalid");
   }
-  if (existing.seq < current.seq) {
-    await writeAuditCheckpoint(authority, store, secret);
+  if (await authority.verifyAuditPrefix(existing, secret)) {
+    if (existing.seq < current.seq) {
+      await writeAuditCheckpoint(authority, store, secret);
+    }
+    return;
   }
+  // Approved secret rotation: the old HMAC cannot verify, but the
+  // stored seq/lastHash/instructionsVersion must still match the
+  // verified audit hash-chain prefix before re-signing. A hash
+  // mismatch remains fail closed even during rotation.
+  if (!options.allowSecretRotation ||
+      !(await authority.verifyAuditPrefixHash(existing))) {
+    throw new Error("audit-checkpoint-invalid");
+  }
+  await writeAuditCheckpoint(authority, store, secret, {
+    rotateSignature: existing.seq === current.seq,
+  });
 }
 
 export class IntegratedTriGateway {
@@ -242,6 +260,7 @@ export class IntegratedTriGateway {
         authority,
         this.deps.checkpointStore,
         this.deps.checkpointSecret,
+        { allowSecretRotation: this.deps.checkpointSecretRotationApproved === true },
       );
     } catch (err) {
       const reason = err instanceof Error &&
@@ -795,6 +814,7 @@ export class IntegratedTriGateway {
         this.deps.authority,
         this.deps.checkpointStore,
         this.deps.checkpointSecret,
+        { allowSecretRotation: this.deps.checkpointSecretRotationApproved === true },
       );
     } catch {
       return { ok: false, reason: "audit-checkpoint-unavailable" };

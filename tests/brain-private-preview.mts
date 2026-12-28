@@ -300,6 +300,67 @@ assert.equal(verifySystemInstructionsApproval(approval, {
   assert.equal(box.value.seq, 2);
 }
 
+// Approved checkpoint-secret rotation re-signs only an exact verified
+// hash-chain prefix. Without server-side approval, or with a hash
+// mismatch, recovery remains fail closed.
+{
+  const authority = new TriBrainDurableStateCore(new SimulationStorage());
+  await authority.appendAudit({
+    requestId: "rotation-1", userId: principal.userId, action: "chat",
+    model: "simulation", decision: "allow", reason: "integrated-chat-started",
+  });
+  const checkpointObject = new TriBrainCheckpointDurableObject(
+    { storage: new SimulationStorage() }, { TRI_BRAIN_INTERNAL_TOKEN: "internal" },
+  );
+  const store = {
+    async get() {
+      const response = await checkpointObject.fetch(new Request(
+        "https://checkpoint/checkpoint-get",
+        { headers: { "x-tri-internal-token": "internal" } },
+      ));
+      return (await response.json() as any).value;
+    },
+    async put(cp: any, options?: { rotateSignature?: boolean }) {
+      const response = await checkpointObject.fetch(new Request(
+        "https://checkpoint/checkpoint-put",
+        { method: "POST", headers: { "x-tri-internal-token": "internal",
+            "content-type": "application/json" },
+          body: JSON.stringify({
+            ...cp, rotateSignature: options?.rotateSignature === true,
+          }) },
+      ));
+      if (!response.ok) throw new Error("checkpoint-conflict");
+    },
+  };
+  await store.put(await authority.auditCheckpoint("old-checkpoint-secret"));
+  await assert.rejects(
+    () => recoverAuditCheckpoint(authority, store, "new-checkpoint-secret"),
+    /audit-checkpoint-invalid/,
+    "rotation is never implicit",
+  );
+  await recoverAuditCheckpoint(authority, store, "new-checkpoint-secret", {
+    allowSecretRotation: true,
+  });
+  const rotated = await store.get();
+  assert.equal(rotated.seq, 1);
+  assert.equal(
+    await authority.verifyAuditPrefix(rotated, "new-checkpoint-secret"),
+    true,
+    "approved rotation re-signs exact checkpoint",
+  );
+
+  const tampered = checkpointBox();
+  tampered.store.put({ ...rotated, lastHash: "tampered-hash" });
+  await assert.rejects(
+    () => recoverAuditCheckpoint(
+      authority, tampered.store, "another-secret",
+      { allowSecretRotation: true },
+    ),
+    /audit-checkpoint-invalid/,
+    "rotation cannot bless a hash mismatch",
+  );
+}
+
 // STOP always locks despite checkpoint failure; RESUME fail closed, RESUMING lock
 // and does not consume approval until checkpoint recovery succeeds.
 {

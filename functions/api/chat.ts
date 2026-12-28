@@ -35,6 +35,7 @@ export interface ChatEnv {
   TRI_ACCESS_ALLOWED_EMAILS?: string;
   TRI_BRAIN_INTERNAL_TOKEN?: string;
   TRI_AUDIT_CHECKPOINT_SECRET?: string;
+  TRI_AUDIT_CHECKPOINT_ROTATION_APPROVED?: string;
   TRI_BRAIN_PROVIDER?: string;
   TRI_BRAIN_MODEL?: string;
   TRI_BRAIN_PRICE_MODEL?: string;
@@ -131,7 +132,12 @@ function gatewayFromEnv(env: ChatEnv): IntegratedTriGateway | null {
   };
   const checkpointStore = {
     async get() { return checkpointCall("/checkpoint-get"); },
-    async put(checkpoint: unknown) { await checkpointCall("/checkpoint-put", checkpoint); },
+    async put(checkpoint: unknown, options?: { rotateSignature?: boolean }) {
+      await checkpointCall("/checkpoint-put", {
+        ...(checkpoint as Record<string, unknown>),
+        rotateSignature: options?.rotateSignature === true,
+      });
+    },
   };
 
   const common = {
@@ -146,6 +152,8 @@ function gatewayFromEnv(env: ChatEnv): IntegratedTriGateway | null {
     jwksCache: { current: null },
     checkpointSecret: env.TRI_AUDIT_CHECKPOINT_SECRET,
     checkpointStore,
+    checkpointSecretRotationApproved:
+      env.TRI_AUDIT_CHECKPOINT_ROTATION_APPROVED === "true",
     environment: env.TRI_BRAIN_ENVIRONMENT,
     systemInstructionsApproval: approvalFromEnv(env),
     timeoutMs: Number(env.TRI_BRAIN_CHAT_TIMEOUT_MS) || undefined,

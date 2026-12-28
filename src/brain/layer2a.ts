@@ -567,23 +567,42 @@ export class TriBrainDurableStateCore {
   // Recovery verification: a signed checkpoint may lag audit entries
   // appended before a checkpoint write failed. It is safe to advance
   // only when it exactly matches a verified prefix of the full chain.
+  // Hash-chain prefix verification without the checkpoint HMAC. This
+  // is used only for an explicitly approved checkpoint-secret rotation:
+  // the stored seq/lastHash must still match the verified audit chain
+  // before the checkpoint is re-signed with the new secret.
+  private verifyAuditPrefixHashState(
+    state: DurableState,
+    checkpoint: { seq: number; lastHash: string; instructionsVersion: string },
+  ): boolean {
+    if (!Number.isInteger(checkpoint.seq) || checkpoint.seq < 0 ||
+        checkpoint.seq > state.audit.length ||
+        checkpoint.instructionsVersion !== SYSTEM_INSTRUCTIONS_VERSION) return false;
+    let prev = "genesis";
+    for (let i = 0; i < state.audit.length; i++) {
+      const e = state.audit[i];
+      if (e.seq !== i + 1 || e.prevHash !== prev) return false;
+      const { hash, ...base } = e;
+      if (sha256Hex(e.prevHash + "\n" + JSON.stringify(base)) !== hash) return false;
+      prev = e.hash;
+      if (e.seq === checkpoint.seq && prev !== checkpoint.lastHash) return false;
+    }
+    if (checkpoint.seq === 0 && checkpoint.lastHash !== "genesis") return false;
+    return true;
+  }
+
+  verifyAuditPrefixHash(
+    checkpoint: { seq: number; lastHash: string; instructionsVersion: string },
+  ) {
+    return this.run((state) => this.verifyAuditPrefixHashState(state, checkpoint));
+  }
+
   verifyAuditPrefix(
     checkpoint: { seq: number; lastHash: string; instructionsVersion: string; signature: string },
     secret: string,
   ) {
     return this.run((state) => {
-      if (!secret || !Number.isInteger(checkpoint.seq) || checkpoint.seq < 0 ||
-          checkpoint.seq > state.audit.length) return false;
-      let prev = "genesis";
-      for (let i = 0; i < state.audit.length; i++) {
-        const e = state.audit[i];
-        if (e.seq !== i + 1 || e.prevHash !== prev) return false;
-        const { hash, ...base } = e;
-        if (sha256Hex(e.prevHash + "\n" + JSON.stringify(base)) !== hash) return false;
-        prev = e.hash;
-        if (e.seq === checkpoint.seq && prev !== checkpoint.lastHash) return false;
-      }
-      if (checkpoint.seq === 0 && checkpoint.lastHash !== "genesis") return false;
+      if (!secret || !this.verifyAuditPrefixHashState(state, checkpoint)) return false;
       const expected = hmacSha256Hex(
         secret,
         `${checkpoint.seq}\n${checkpoint.lastHash}\n${checkpoint.instructionsVersion}`,
@@ -906,6 +925,9 @@ export interface DurableAuthority {
     checkpoint: { seq: number; lastHash: string; instructionsVersion: string; signature: string },
     secret: string,
   ): Promise<boolean>;
+  verifyAuditPrefixHash(
+    checkpoint: { seq: number; lastHash: string; instructionsVersion: string },
+  ): Promise<boolean>;
   claimIdempotency(
     userId: string, key: string, digest: string, requestId: string,
     ttlMs: number, nowMs?: number,
@@ -992,6 +1014,8 @@ export class TriBrainStateDurableObject {
       case "/audit-verify": return json(await this.core.verifyAudit(body.checkpoint, body.secret));
       case "/audit-verify-prefix":
         return json(await this.core.verifyAuditPrefix(body.checkpoint, String(body.secret ?? "")));
+      case "/audit-verify-prefix-hash":
+        return json(await this.core.verifyAuditPrefixHash(body.checkpoint));
       case "/idempotency-claim":
         return json(await this.core.claimIdempotency(
           String(body.userId), String(body.key), String(body.digest),
@@ -1079,12 +1103,21 @@ export class TriBrainCheckpointDurableObject {
                 incoming.lastHash === existing.lastHash &&
                 incoming.instructionsVersion === existing.instructionsVersion &&
                 incoming.signature === existing.signature;
-              return identical
-                ? Response.json({ ok: true, value: true })
-                : Response.json(
-                    { ok: false, reason: "checkpoint-conflict" },
-                    { status: 409 },
-                  );
+              if (identical) return Response.json({ ok: true, value: true });
+              // Explicit secret rotation may re-sign the exact same
+              // seq/lastHash/instructionsVersion. The gateway only sets
+              // this after verifying the hash-chain prefix and only
+              // when rotation is approved server-side. Any hash change
+              // at the same seq remains a conflict.
+              const rotateSignature = body.rotateSignature === true &&
+                incoming.lastHash === existing.lastHash &&
+                incoming.instructionsVersion === existing.instructionsVersion;
+              if (!rotateSignature) {
+                return Response.json(
+                  { ok: false, reason: "checkpoint-conflict" },
+                  { status: 409 },
+                );
+              }
             }
           }
           await this.state.storage.put("audit-checkpoint", incoming);
@@ -1153,6 +1186,11 @@ export class DurableStateClient implements DurableAuthority {
     secret: string,
   ) {
     return this.call<boolean>("/audit-verify-prefix", { checkpoint, secret });
+  }
+  verifyAuditPrefixHash(
+    checkpoint: Parameters<DurableAuthority["verifyAuditPrefixHash"]>[0],
+  ) {
+    return this.call<boolean>("/audit-verify-prefix-hash", { checkpoint });
   }
   claimIdempotency(
     userId: string, key: string, digest: string, requestId: string,

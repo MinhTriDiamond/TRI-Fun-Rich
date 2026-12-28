@@ -75,7 +75,7 @@ export async function onRequest(context: {
         }
         return parsed.value;
       },
-      async put(checkpoint) {
+      async put(checkpoint, options) {
         const cpStub = env.TRI_BRAIN_CHECKPOINT!.get(
           env.TRI_BRAIN_CHECKPOINT!.idFromName("tri-brain-audit-checkpoint"),
         );
@@ -83,7 +83,10 @@ export async function onRequest(context: {
           "https://tri-brain-checkpoint/checkpoint-put",
           { method: "POST", headers: { "content-type": "application/json",
               "x-tri-internal-token": env.TRI_BRAIN_INTERNAL_TOKEN! },
-            body: JSON.stringify(checkpoint) },
+            body: JSON.stringify({
+              ...checkpoint,
+              rotateSignature: options?.rotateSignature === true,
+            }) },
         ));
         if (!response.ok) throw new Error("checkpoint-store-unavailable");
       },
@@ -93,6 +96,8 @@ export async function onRequest(context: {
     try {
       await recoverAuditCheckpoint(
         authority, checkpointStore, env.TRI_AUDIT_CHECKPOINT_SECRET,
+        { allowSecretRotation:
+            env.TRI_AUDIT_CHECKPOINT_ROTATION_APPROVED === "true" },
       );
       return true;
     } catch {
@@ -148,6 +153,8 @@ export async function onRequest(context: {
       route: { provider: "simulation", model: "simulation", priceModel: "mock" },
       checkpointSecret: env.TRI_AUDIT_CHECKPOINT_SECRET,
       checkpointStore,
+      checkpointSecretRotationApproved:
+        env.TRI_AUDIT_CHECKPOINT_ROTATION_APPROVED === "true",
     });
     const result = await gateway.adminEmergencyStop(
       principal,

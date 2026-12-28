@@ -86,3 +86,9 @@ Cập nhật thuật ngữ 11:53 ngày 28/12/2026 theo chỉ đạo Tri: provide
 - Chỉ transaction và generation khớp chính xác mới chuyển RESUMING sang RUNNING; abort khớp mới chuyển về STOPPED và tăng generation.
 - Regression test bao phủ STOP chen RESUME, stale complete, stale abort và complete transaction mới.
 - Simulation - Mô phỏng, Test - Kiểm thử, ngân sách mô hình 0 USD, production UI ONLY.
+
+## Sự cố cổng tích hợp sau đồng bộ env Simulation - 28/12/2026
+
+Tri báo lúc 13:46 ngày 28/12/2026 chat Private Preview trả trạng thái cổng tích hợp chưa cấu hình sau SHA e8d66d3 và đồng bộ `TRI_BRAIN_PROVIDER=simulation`. Kiểm tra Cloudflare cho thấy Preview vẫn đủ env Access, audience khớp Access application TRI, provider Simulation, ngân sách 0 USD và hai Durable Object bindings State/Checkpoint; production không env hoặc binding bộ não. Hai secret Pages chỉ hiển thị dạng `secret_text` với giá trị rỗng qua API đọc, nên không thể phân biệt secret còn nguyên với secret đã bị ghi rỗng trong lần PATCH đồng bộ env. Đường mã trả `integrated-gateway-not-configured` khi thiếu một trong hai secret hoặc binding.
+
+Khắc phục an toàn: xoay cả internal token và checkpoint secret phía máy chủ, đồng bộ internal token giữa Worker `tri-brain-state-preview` và Pages Preview, bật cờ một lần `TRI_AUDIT_CHECKPOINT_ROTATION_APPROVED=true` chỉ ở Preview để ký lại checkpoint khi seq, lastHash và instructionsVersion khớp chuỗi hash audit đã xác minh. Không có cờ, hoặc hash không khớp, recovery vẫn fail closed. Sau khi Tri nghiệm thu Simulation thành công, tắt cờ xoay secret và redeploy Preview. Không sửa tài nguyên Angel AI, không khóa mô hình, không chi AI, production UI ONLY.

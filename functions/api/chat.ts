@@ -158,8 +158,12 @@ export function capabilityFactsFromEnv(
   const metaApproved = layer2bApprovalValid(env, status);
   const angelConfigured = env.TRI_BRAIN_ENVIRONMENT === "preview" &&
     Boolean(env.TRI_ANGEL_AI_API_KEY);
-  const angelApproved = angelConfigured &&
-    env.TRI_BRAIN_PROVIDER === "angel-ai" && angelQuotaCapsFromEnv(env).valid;
+  // Tri approved the Private Preview ANGEL route 28-29/12/2026 with
+  // quota 50/day and 1000/month. Approval facts are Preview + server
+  // key present + valid quota caps; a legacy TRI_BRAIN_PROVIDER value
+  // (simulation/fake/unset) must not silently block activation.
+  // Production never approves: angelConfigured requires preview.
+  const angelApproved = angelConfigured && angelQuotaCapsFromEnv(env).valid;
   return {
     providers: {
       ...SIMULATION_ONLY_CAPABILITIES.providers,
@@ -246,7 +250,14 @@ async function gatewayFromEnv(env: ChatEnv): Promise<IntegratedTriGateway | null
     angelQuota: angelQuotaCapsFromEnv(env),
   };
 
-  if (providerName === "simulation") {
+  // Effective Preview route: with the Tri-approved ANGEL key present
+  // and valid quota, ANGEL is primary even if the legacy provider env
+  // still says simulation. Meta stays explicit-only (Layer 2B parked).
+  const effectiveProvider =
+    env.TRI_BRAIN_ENVIRONMENT === "preview" && env.TRI_ANGEL_AI_API_KEY &&
+    angelQuotaCapsFromEnv(env).valid && providerName !== "meta-model-api"
+      ? "angel-ai" : providerName;
+  if (effectiveProvider === "simulation") {
     return new IntegratedTriGateway({
       ...common,
       provider: createSimulationProvider(),
@@ -254,7 +265,7 @@ async function gatewayFromEnv(env: ChatEnv): Promise<IntegratedTriGateway | null
       route: { provider: "simulation", model: "simulation", priceModel: "mock" },
     });
   }
-  if (providerName === "angel-ai") {
+  if (effectiveProvider === "angel-ai") {
     if (env.TRI_BRAIN_ENVIRONMENT !== "preview" || !env.TRI_ANGEL_AI_API_KEY) return null;
     if (!angelQuotaCapsFromEnv(env).valid) return null;
     const adapter = createAngelAiProvider({ apiKey: env.TRI_ANGEL_AI_API_KEY });
@@ -268,7 +279,7 @@ async function gatewayFromEnv(env: ChatEnv): Promise<IntegratedTriGateway | null
       route: { provider: "angel-ai", model: "angel-ai", priceModel: "mock" },
     });
   }
-  if (providerName === "meta-model-api") {
+  if (effectiveProvider === "meta-model-api") {
     const adapter = createMuseSparkAdapter({
       enabled: true,
       providerApproved: approved,

@@ -59,3 +59,32 @@ is authorized by this patch.
 - Angel GPT re-audit of the final SHA and Tri GATE approval for that
   exact SHA, provider, quota and user scope.
 - Private pilot before broad publication.
+
+## Owner acceptance fix and UI simplification - 29/12/2026
+
+Root cause of the 01:20 and 01:28 owner screenshots: the ANGEL migration
+and quota endpoints live in the Durable state core, but the Durable
+Worker `tri-brain-state-preview` is deployed separately from Pages.
+Pushing the Pages branch alone did not update that Worker, so the
+stored legacy Simulation-only control never migrated and
+`selectRoute(..., "angel-ai")` returned null
+(`model-not-enabled-or-approved`). A legacy `TRI_BRAIN_PROVIDER`
+value could also make ANGEL approval facts false.
+
+Fix, Private Preview only, production locked:
+- Pages applies the same Tri-approved migration in view before route
+  selection; explicit Admin disable (admin-control-vN approval) is
+  never overridden.
+- Approval facts are Preview + server key present + valid quota caps
+  (Tri-approved 50/day, 1000/month); legacy provider env no longer
+  blocks, Meta remains explicit-only, production never approves.
+- If the Durable Worker predates ANGEL quota endpoints, a compatibility
+  quota authority counts durable idempotency slot records under the
+  already-claimed execution concurrency of 1, then claims day/month
+  slots. Released-before-upstream excludes; consumed/uncertain count.
+- Authenticated session bootstrap returns a safe diagnostic (booleans,
+  caps, control version/approval id, migration flag), no secrets.
+- UI: greeting only on empty chat; explanatory text removed; icon
+  actions; + menu for new/delete/no-save and honestly disabled modes,
+  file and image; error shown once; faint scrollbar on scroll/hover;
+  TRI figure smaller flush right; collapsible left sidebar.

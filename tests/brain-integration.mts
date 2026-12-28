@@ -691,7 +691,7 @@ console.log("brain-integration: unified POST /api/chat path, Real Auth JWT, Dura
     !String(error.message).includes("secret-must-not-leak"));
 
   const chatTs = readFileSync(new URL("../functions/api/chat.ts", import.meta.url), "utf8");
-  assert.ok(chatTs.includes('providerName === "angel-ai"'));
+  assert.ok(chatTs.includes('effectiveProvider === "angel-ai"'));
   assert.ok(chatTs.includes('env.TRI_BRAIN_ENVIRONMENT !== "preview"'));
   assert.ok(chatTs.includes('route: { provider: "angel-ai", model: "angel-ai", priceModel: "mock" }'));
   assert.ok(chatTs.includes("result.getFailureReason?.()"));

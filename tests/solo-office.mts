@@ -96,7 +96,7 @@ const sidebar=index.slice(index.indexOf('tri-sidebar'),index.indexOf('tri-chat-m
 for(const item of ['Trò chuyện mới','Nhiệm vụ','Thư viện mẫu','Không gian làm việc','Sáu sứ mệnh','Văn phòng TRI','12 phòng','Dịch vụ','FUN Connector','Đối tác','Khu vực riêng tư']) assert.ok(sidebar.includes(item),'sidebar '+item);
 for(const key of ['chat','tasks','templates','workspace','missions','office','rooms','services','connector','partners','private']) assert.ok(sidebar.includes('data-tri-panel="'+key+'"'),'sidebar panel '+key);
 assert.ok(!sidebar.includes('href='),'sidebar opens panels without leaving chat');
-for(const text of ['Xin chào! Tôi là TRI - Triumph.','Hôm nay, bạn muốn TRI cùng kiến tạo điều gì?','Hỏi hoặc giao việc cho TRI...']) assert.ok(index.includes(text),'chat hero '+text);
+for(const text of ['Xin chào! Tôi là TRI - Triumph.','Hỏi TRI...','id="triChatPlus"','id="triSidebarToggle"']) assert.ok(index.includes(text),'chat hero '+text);
 for(const chip of ['Trò chuyện','Nghiên cứu','Sáng tạo','Giao nhiệm vụ','Tệp','Hình ảnh']) assert.ok(index.includes(chip),'chat chip '+chip);
 assert.ok(index.includes('<textarea id="triChatInput" rows="1" disabled'),'chat composer locked in production markup');
 assert.ok(index.includes('class="tri-chat-send" type="submit" disabled'),'chat send locked');
@@ -121,7 +121,7 @@ assert.equal((index.match(/type="submit" disabled/g)||[]).length,4,'chat send pl
 for(const metric of ['Total Invited','Total Registered','Total Connections','Total Gifts','Total Gift Value','Active Connections','Learning Participation','Community Growth']) assert.ok(index.includes(metric),'connector metric '+metric);
 assert.ok(index.includes('/connect-admin.html#hang-doi'),'connector queue link is real');
 for(const page of [index,connect,connectAdmin,admin,agentAdmin]){
-  assert.ok(/tri-ui-final\.css\?v=20261228-(sidebar2|chat-uiux1)/.test(page),'final CSS cache bust on every page');
+  assert.ok(/tri-ui-final\.css\?v=20261229-simple1/.test(page),'final CSS cache bust on every page');
   assert.ok(page.includes('href="/assets/tri-logo-64.png"'),'TRI favicon on every page');
   assert.ok(!page.includes('<style>')&&!/\sstyle="/.test(page),'no CSP-blocked inline style');
 }
@@ -304,9 +304,9 @@ console.log('TRI sidebar-only content regression checks passed');
 
 
 // Mobile chat TRI upper-right refinement - Tri 03:04, 28/12/2026.
-assert.ok(index.includes('placeholder="Hỏi hoặc giao việc cho TRI... Enter để gửi, Shift + Enter xuống dòng"'),'composer placeholder explains Enter and Shift Enter');
+assert.ok(index.includes('placeholder="Hỏi TRI..."'),'composer placeholder is compact');
 assert.ok(triFinalCss.includes('.tri-chat-art{inset:0 0 auto auto;width:64%;height:min(46svh,390px)'),'TRI art anchored upper right on mobile');
-assert.ok(triFinalCss.lastIndexOf('inset:0 0 auto auto')>triFinalCss.lastIndexOf('object-position:right bottom'),'final mobile override anchors TRI upper right, no large block below chips');
+assert.ok(triFinalCss.includes('.tri-chat-art{width:34%;height:min(44svh,360px);inset:auto 0 0 auto'),'final mobile TRI small flush right');
 assert.ok(triFinalCss.includes('.tri-chat-main h1{width:49%;max-width:230px}'),'mobile greeting compact at left of TRI');
 assert.ok(triFinalCss.includes('margin-top:clamp(132px,21svh,190px)'),'input below greeting and TRI');
 assert.ok(triFinalCss.includes('@media(max-width:820px) and (min-width:600px)'),'tablet chat refinement present');

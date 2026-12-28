@@ -31,6 +31,35 @@
     var scrollButton = document.getElementById("triChatScrollBottom");
     var noSave = document.getElementById("triChatNoSave");
     var main = document.querySelector(".tri-chat-main");
+    var plusButton = document.getElementById("triChatPlus");
+    var chatMenu = document.getElementById("triChatMenu");
+    var sidebarToggle = document.getElementById("triSidebarToggle");
+    function closeMenu() {
+      if (chatMenu) chatMenu.hidden = true;
+      if (plusButton) plusButton.setAttribute("aria-expanded", "false");
+    }
+    if (plusButton && chatMenu) plusButton.addEventListener("click", function (event) {
+      event.stopPropagation();
+      chatMenu.hidden = !chatMenu.hidden;
+      plusButton.setAttribute("aria-expanded", String(!chatMenu.hidden));
+    });
+    document.addEventListener("click", function (event) {
+      if (chatMenu && !chatMenu.hidden && !chatMenu.contains(event.target)) closeMenu();
+    });
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape") closeMenu();
+    });
+    if (sidebarToggle) {
+      var applySidebar = function (hidden) {
+        document.body.classList.toggle("tri-sidebar-hidden", hidden);
+        sidebarToggle.setAttribute("aria-expanded", String(!hidden));
+        try { localStorage.setItem("tri-sidebar-hidden", hidden ? "1" : "0"); } catch (e) {}
+      };
+      try { applySidebar(localStorage.getItem("tri-sidebar-hidden") === "1"); } catch (e) {}
+      sidebarToggle.addEventListener("click", function () {
+        applySidebar(!document.body.classList.contains("tri-sidebar-hidden"));
+      });
+    }
     if (!form || !input || !send || !status || !thread) return;
 
     var messages = [];
@@ -40,7 +69,7 @@
     var saveTimer = null;
     var reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    status.textContent = "Đang xác thực phiên riêng tư trước khi tải lịch sử...";
+    status.textContent = "";
     render(true);
     updateComposer();
     bootstrapSession();
@@ -122,11 +151,10 @@
           messages = loadMessages();
           setComposerEnabled(true);
           render(true);
-          status.textContent = noSave && noSave.checked
-            ? "Đã xác thực. Chế độ không lưu lịch sử đang bật trên thiết bị này."
-            : "Đã xác thực. Lịch sử riêng của Tri chỉ lưu trên trình duyệt này tối đa 7 ngày.";
+          status.classList.remove("is-alert"); status.textContent = "";
         }).catch(function () {
           bootstrapped = false; messages = []; render(true);
+          status.classList.add("is-alert");
           status.textContent = "Chưa xác thực được phiên riêng tư. Hãy tải lại trang và đăng nhập Cloudflare Access.";
         });
     }
@@ -175,7 +203,11 @@
       thread.scrollTo({ top: thread.scrollHeight, behavior: smooth && !reducedMotion ? "smooth" : "auto" });
       if (scrollButton) scrollButton.hidden = true;
     }
+    var scrollTimer = null;
     thread.addEventListener("scroll", function () {
+      thread.classList.add("is-scrolling");
+      if (scrollTimer) clearTimeout(scrollTimer);
+      scrollTimer = setTimeout(function () { thread.classList.remove("is-scrolling"); }, 700);
       if (scrollButton) scrollButton.hidden = nearBottom();
     });
     if (scrollButton) scrollButton.addEventListener("click", function () { scrollToBottom(true); });
@@ -218,7 +250,7 @@
           var wrap = document.createElement("div"); wrap.className = "tri-code-block";
           var pre = document.createElement("pre"); var code = document.createElement("code");
           code.textContent = codeLines.join("\n"); pre.appendChild(code); wrap.appendChild(pre);
-          var copy = document.createElement("button"); copy.type = "button"; copy.textContent = "Sao chép code";
+          var copy = document.createElement("button"); copy.type = "button"; copy.textContent = "❐"; copy.title = "Sao chép code"; copy.setAttribute("aria-label", "Sao chép code");
           copy.dataset.copyCode = codeLines.join("\n"); wrap.appendChild(copy); container.appendChild(wrap); continue;
         }
         if (/^\s*\|.*\|\s*$/.test(line) && i + 1 < lines.length && /^\s*\|?[\s:|-]+\|?\s*$/.test(lines[i + 1])) {
@@ -249,9 +281,11 @@
       try { return new Date(ts).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }); }
       catch (e) { return ""; }
     }
+    var ACTION_ICONS = { copy: "❐", edit: "✎", regenerate: "↻", retry: "↻", "save-edit": "✓", "cancel-edit": "×" };
     function actionButton(label, action, id) {
       var button = document.createElement("button");
-      button.type = "button"; button.textContent = label;
+      button.type = "button"; button.textContent = ACTION_ICONS[action] || label;
+      button.title = label; button.setAttribute("aria-label", label);
       button.dataset.action = action; button.dataset.id = id;
       button.disabled = loading;
       return button;
@@ -260,25 +294,15 @@
       var wasNearBottom = nearBottom();
       thread.textContent = "";
       if (main) main.classList.toggle("has-conversation", messages.length > 0);
-      if (!messages.length) {
-        var empty = document.createElement("div");
-        empty.className = "tri-chat-empty";
-        empty.textContent = "Cuộc trò chuyện sẽ hiện tại đây. Tri có thể cuộn lại, sửa câu hỏi, tạo lại câu trả lời và tiếp tục theo ngữ cảnh.";
-        thread.appendChild(empty);
-      }
+      // Empty new chat: greeting only, no explanatory block.
       messages.forEach(function (message, index) {
         var row = document.createElement("article");
         row.className = "tri-message tri-message-" + message.role;
         row.dataset.id = message.id;
         var meta = document.createElement("div");
         meta.className = "tri-message-meta";
-        meta.textContent = (message.role === "user" ? "Tri" : "TRI - Triumph") +
-          " · " + timeLabel(message.ts) +
-          (message.settlement ? " · " + message.settlement : "") +
-          (message.status === "failed" ? " · Chưa hoàn thành" : "") +
-          (message.status === "cancelled" ? " · Đã yêu cầu dừng" : "") +
-          (message.status === "interrupted" ? " · Bị gián đoạn" : "") +
-          (message.usageLabel ? " · " + message.usageLabel : "");
+        meta.textContent = timeLabel(message.ts);
+        meta.title = [message.settlement, message.usageLabel].filter(Boolean).join(" · ");
         row.appendChild(meta);
 
         if (editingId === message.id) {
@@ -336,12 +360,10 @@
         if (message.error) { var error = document.createElement("p"); error.className = "tri-message-error"; error.textContent = message.error; bubble.appendChild(error); }
       }
       var meta = row.querySelector(".tri-message-meta");
-      if (meta) meta.textContent = "TRI - Triumph · " + timeLabel(message.ts) +
-        (message.settlement ? " · " + message.settlement : "") +
-        (message.status === "failed" ? " · Chưa hoàn thành" : "") +
-        (message.status === "cancelled" ? " · Đã yêu cầu dừng" : "") +
-        (message.status === "interrupted" ? " · Bị gián đoạn" : "") +
-        (message.usageLabel ? " · " + message.usageLabel : "");
+      if (meta) {
+        meta.textContent = timeLabel(message.ts);
+        meta.title = [message.settlement, message.usageLabel].filter(Boolean).join(" · ");
+      }
       saveMessages();
       if (wasNearBottom) scrollToBottom(false); else if (scrollButton) scrollButton.hidden = false;
     }
@@ -360,14 +382,14 @@
       }
     });
     if (stop) stop.addEventListener("click", function () { status.textContent = "Đang yêu cầu dừng..."; if (controller) controller.abort(); });
-    if (newButton) newButton.addEventListener("click", function () {
+    if (newButton) newButton.addEventListener("click", function () { closeMenu();
       if (loading) return;
       if (messages.length && !window.confirm("Bắt đầu trò chuyện mới sẽ xóa lịch sử hiện tại trên thiết bị này. Tri có chắc không?")) return;
       messages = []; editingId = null; try { localStorage.removeItem(storageKey); } catch (e) {} render(true);
       status.textContent = "Đã bắt đầu cuộc trò chuyện mới.";
       input.focus();
     });
-    if (deleteButton) deleteButton.addEventListener("click", function () {
+    if (deleteButton) deleteButton.addEventListener("click", function () { closeMenu();
       if (loading || !messages.length) return;
       if (!window.confirm("Xóa toàn bộ cuộc trò chuyện lưu trên thiết bị này? Việc này không xóa dữ liệu ở nhà cung cấp hoặc nhật ký kiểm toán.")) return;
       messages = []; editingId = null;
@@ -417,7 +439,7 @@
         if (response.ok && contentType.indexOf("text/event-stream") < 0) {
           assistant.status = "failed";
           assistant.error = "Phiên đăng nhập có thể đã hết hạn hoặc cổng TRI trả về định dạng không hợp lệ. Hãy tải lại trang và đăng nhập lại.";
-          status.textContent = assistant.error; updateAssistantBubble(assistant); return;
+          updateAssistantBubble(assistant); return;
         }
         if (!response.ok || !response.body) {
           return response.text().then(function (text) {
@@ -430,7 +452,6 @@
               return;
             }
             assistant.status = "failed"; assistant.error = safeError(reason, response.status);
-            status.textContent = assistant.error;
           });
         }
         status.textContent = "Đã xác thực. TRI đang chờ phản hồi đầy đủ...";
@@ -473,11 +494,9 @@
             status.textContent = "Đã yêu cầu dừng. Nguồn tri thức có thể đã xử lý và tiêu hao hạn mức.";
           } else if (outcome.status === "failed") {
             assistant.error = safeError(outcome.reason, 0);
-            status.textContent = assistant.error;
           } else {
             assistant.settlement = ""; assistant.usageLabel = "";
             assistant.error = "Kết nối bị gián đoạn hoặc sự kiện kết thúc không hợp lệ (" + outcome.reason + ").";
-            status.textContent = assistant.error;
           }
           updateAssistantBubble(assistant);
         }
@@ -511,7 +530,6 @@
           assistant.status = activeSse ? "interrupted" : "failed";
           assistant.settlement = ""; assistant.usageLabel = "";
           assistant.error = "Không kết nối được cổng TRI trên Preview.";
-          status.textContent = assistant.error;
         }
       }).then(function () {
         loading = false; controller = null;

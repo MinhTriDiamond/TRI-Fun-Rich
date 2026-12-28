@@ -38,6 +38,7 @@ import {
 } from "./provider";
 import { maxCallCostUsd } from "./layer2a";
 import {
+  migrateAngelPreviewControl,
   selectFallback,
   selectRoute,
   type CapabilityFacts,
@@ -254,6 +255,35 @@ export class IntegratedTriGateway {
           );
     } catch { principal = null; }
     if (!principal) return { ok: false, status: 401, body: { ok: false, reason: "unauthenticated" } };
+    // Safe diagnostic for the authenticated owner only: booleans,
+    // caps and config version/approval id. Never secrets or email.
+    let diagnostic: Record<string, unknown> | null = null;
+    if (this.deps.controlFacts) {
+      try {
+        // Snapshot read only: getControl may migrate + append audit,
+        // which must not happen during session bootstrap.
+        const snapshot = await this.deps.authority.snapshot() as unknown as {
+          control: Parameters<typeof migrateAngelPreviewControl>[0];
+        };
+        const control = snapshot.control;
+        const migrated = this.deps.route.provider === "angel-ai"
+          ? migrateAngelPreviewControl(control, this.deps.controlFacts) : null;
+        const effective = migrated ?? control;
+        diagnostic = {
+          environment: context.environment ?? this.deps.environment ?? "preview",
+          routeProvider: this.deps.route.provider,
+          angelConfigured: this.deps.controlFacts.providers["angel-ai"]?.configured ?? false,
+          angelApproved: this.deps.controlFacts.providers["angel-ai"]?.approved ?? false,
+          quotaDailyCap: this.deps.angelQuota?.dailyCap ?? 50,
+          quotaMonthlyCap: this.deps.angelQuota?.monthlyCap ?? 1000,
+          controlVersion: control.version,
+          controlApprovalId: control.approvalId,
+          simulationPrimary: control.models.some((m) => m.provider === "simulation" && m.enabled && m.role === "primary"),
+          angelEnabled: effective.models.some((m) => m.provider === "angel-ai" && m.enabled && m.role === "primary"),
+          migrationAppliedInPages: migrated !== null,
+        };
+      } catch { diagnostic = null; }
+    }
     return {
       ok: true, status: 200,
       body: {
@@ -261,6 +291,7 @@ export class IntegratedTriGateway {
         historyPartition: sha256Hex(`tri-history-v2\n${principal.userId}`).slice(0, 32),
         provider: this.deps.route.provider,
         environment: context.environment ?? this.deps.environment ?? "preview",
+        diagnostic,
       },
     };
   }
@@ -426,7 +457,17 @@ export class IntegratedTriGateway {
       } catch {
         return failAfterClaim(503, "fail-closed-control-unreadable");
       }
-      const selected = selectRoute(control, requestedModel);
+      // The Durable state Worker is deployed separately from Pages and
+      // may predate the ANGEL migration in getControl. Apply the same
+      // Tri-approved migration here in Pages so a legacy Simulation-only
+      // stored control cannot block the approved Preview route. An
+      // explicit Admin disable is never overridden (see admin-control).
+      const effectiveControl =
+        this.deps.route.provider === "angel-ai" &&
+        (this.deps.environment ?? context.environment) === "preview"
+          ? migrateAngelPreviewControl(control, this.deps.controlFacts) ?? control
+          : control;
+      const selected = selectRoute(effectiveControl, requestedModel);
       if (!selected) return failAfterClaim(403, "model-not-enabled-or-approved");
       route = {
         provider: selected.provider,
@@ -535,9 +576,26 @@ export class IntegratedTriGateway {
     const deterministicIdentity = route.provider === "angel-ai" &&
       deterministicTriIdentityResponse(req.message) !== null;
     let angelQuotaReserved = false;
+    let angelQuotaCompatKeys: string[] | null = null;
+    const markQuota = async (
+      next: "upstream-started" | "consumed" | "uncertain" | "released-before-upstream",
+    ): Promise<boolean> => {
+      if (angelQuotaCompatKeys) {
+        if (next === "released-before-upstream") {
+          for (const key of angelQuotaCompatKeys) {
+            await authority.setIdempotencyState(
+              "tri-angel-quota", key, "completed",
+            ).catch(() => undefined);
+          }
+        }
+        return true;
+      }
+      return authority.markAngelQuota(requestId, next).catch(() => false);
+    };
     if (route.provider === "angel-ai" && !deterministicIdentity) {
       const caps = this.deps.angelQuota ?? { dailyCap: 50, monthlyCap: 1000 };
-      let quota = null;
+      let quota: unknown = null;
+      let quotaAuthorityMissing = false;
       try {
         quota = await authority.reserveAngelQuota({
           id: requestId, userId: principal.userId,
@@ -546,7 +604,42 @@ export class IntegratedTriGateway {
           environment: this.deps.environment ?? context.environment ?? "preview",
           scope: "chat",
         });
-      } catch { quota = null; }
+      } catch { quotaAuthorityMissing = true; }
+      if (!quota && quotaAuthorityMissing) {
+        // Compatibility authority for a Durable Worker deployed before
+        // the ANGEL quota endpoints existed. Execution concurrency is
+        // already claimed (1), so counting durable idempotency slot
+        // records in the snapshot then claiming this request's day and
+        // month slots cannot race another chat. Released-before-upstream
+        // marks slots completed (excluded); consumed/uncertain keep
+        // counting. Caps stay Tri-approved 50/day and 1000/month.
+        try {
+          const now = Date.now();
+          const iso = new Date(now).toISOString();
+          const dayPrefix = `tri-angel-quota:d:${iso.slice(0, 10)}:`;
+          const monthPrefix = `tri-angel-quota:m:${iso.slice(0, 7)}:`;
+          const snapshot = await authority.snapshot() as unknown as {
+            idempotency?: Record<string, { state: string; expiresAt: number }>;
+          };
+          const records = Object.entries(snapshot.idempotency ?? {});
+          const used = (prefix: string) => records.filter(([key, value]) =>
+            key.includes("\n" + prefix) && value.state !== "completed" &&
+            value.expiresAt > now).length;
+          if (used(dayPrefix) < caps.dailyCap &&
+              used(monthPrefix) < caps.monthlyCap) {
+            const keys = [dayPrefix + requestId, monthPrefix + requestId];
+            let claimed = true;
+            for (const [index, key] of keys.entries()) {
+              const claim = await authority.claimIdempotency(
+                "tri-angel-quota", key, sha256Hex(requestId), requestId,
+                (index === 0 ? 40 : 400) * 24 * 60 * 60_000,
+              );
+              if (!claim.ok || claim.replay) claimed = false;
+            }
+            if (claimed) { angelQuotaCompatKeys = keys; quota = { compat: true }; }
+          }
+        } catch { quota = null; }
+      }
       if (!quota) {
         await authority.release(requestId).catch(() => undefined);
         await authority.releaseExecution(requestId).catch(() => undefined);
@@ -601,7 +694,7 @@ export class IntegratedTriGateway {
       internal.abort();
       if (!started) {
         void (async () => {
-          if (angelQuotaReserved) await authority.markAngelQuota(requestId, "released-before-upstream").catch(() => undefined);
+          if (angelQuotaReserved) await markQuota("released-before-upstream");
           await authority.release(requestId).catch(() => undefined);
           await setState("CANCELLED", "SETTLED");
           await finishAudit("cancelled", "integrated-chat-cancelled");
@@ -621,14 +714,14 @@ export class IntegratedTriGateway {
         self.step("emergency-recheck");
         const emergency = await authority.emergency();
         if (emergency.stopped || emergency.state !== "RUNNING") {
-          if (angelQuotaReserved) await authority.markAngelQuota(requestId, "released-before-upstream").catch(() => undefined);
+          if (angelQuotaReserved) await markQuota("released-before-upstream");
           await authority.release(requestId);
           await setState("FAILED", "SETTLED");
           await finishAudit("deny", "integrated-chat-denied");
           throw new Error("emergency-stop-before-provider");
         }
         if (internal.signal.aborted) {
-          if (angelQuotaReserved) await authority.markAngelQuota(requestId, "released-before-upstream").catch(() => undefined);
+          if (angelQuotaReserved) await markQuota("released-before-upstream");
           await authority.release(requestId);
           await setState("CANCELLED", "SETTLED");
           await finishAudit("cancelled", "integrated-chat-cancelled");
@@ -669,9 +762,7 @@ export class IntegratedTriGateway {
           },
         };
         if (angelQuotaReserved) {
-          const startedUpstream = await authority
-            .markAngelQuota(requestId, "upstream-started")
-            .catch(() => false);
+          const startedUpstream = await markQuota("upstream-started");
           if (!startedUpstream) {
             await authority.markUncertain(requestId).catch(() => undefined);
             await setState("FAILED", "PENDING_RECONCILIATION");
@@ -825,9 +916,7 @@ export class IntegratedTriGateway {
         throw err;
       } finally {
         if (angelQuotaReserved) {
-          await authority.markAngelQuota(
-            requestId, quotaOutcome ?? "uncertain",
-          ).catch(() => undefined);
+          await markQuota(quotaOutcome ?? "uncertain");
         }
         releaseSlot();
       }

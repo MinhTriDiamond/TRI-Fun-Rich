@@ -16,7 +16,16 @@ assert.ok(index.includes('<textarea id="triChatInput"'));
 assert.ok(index.includes('id="triChatNew"'));
 assert.ok(index.includes('id="triChatDelete"'));
 assert.ok(index.includes('id="triChatScrollBottom"'));
-assert.ok(index.includes("Lịch sử chỉ lưu trên thiết bị này"));
+assert.ok(index.includes('id="triChatPlus"'));
+assert.ok(index.includes('id="triChatMenu"'));
+assert.ok(index.includes('id="triSidebarToggle"'));
+assert.ok(!index.includes("Lịch sử chỉ lưu trên thiết bị này"));
+assert.ok(!index.includes("tri-chat-toolbar"));
+assert.ok(!index.includes("tri-chat-chips"));
+assert.ok(css.includes(".tri-chat-main.has-conversation h1"));
+assert.ok(css.includes("body.tri-sidebar-hidden .tri-sidebar{display:none}"));
+assert.ok(css.includes(".tri-chat-thread.is-scrolling"));
+assert.ok(chat.includes("ACTION_ICONS"));
 assert.ok(css.includes(".tri-chat-thread{position:relative;flex:1"));
 assert.ok(css.includes("overflow-y:auto"));
 assert.ok(css.includes(".tri-chat-main .tri-chat-box{flex:none;position:sticky;bottom:0"));
@@ -30,7 +39,7 @@ assert.ok(chat.includes("input.scrollHeight"));
 assert.ok(chat.includes("send.disabled = loading || !input.value.trim()"));
 assert.ok(chat.includes("controller.abort()"));
 assert.ok(chat.includes("nearBottom()"));
-assert.ok(chat.includes("scrollButton.hidden = nearBottom()"));
+assert.ok(chat.includes("if (scrollButton) scrollButton.hidden = nearBottom()"));
 assert.ok(chat.includes('eventName === "delta"'));
 assert.ok(chat.includes("tri-typing"));
 
@@ -218,6 +227,9 @@ const { angelQuotaCapsFromEnv, capabilityFactsFromEnv } = await import("../funct
 assert.deepEqual(angelQuotaCapsFromEnv({}), { dailyCap: 50, monthlyCap: 1000, valid: true });
 assert.equal(capabilityFactsFromEnv({ TRI_BRAIN_ENVIRONMENT: "preview", TRI_BRAIN_PROVIDER: "angel-ai", TRI_ANGEL_AI_API_KEY: "x" }).providers["angel-ai"].approved, true);
 assert.equal(capabilityFactsFromEnv({ TRI_BRAIN_ENVIRONMENT: "production", TRI_BRAIN_PROVIDER: "angel-ai", TRI_ANGEL_AI_API_KEY: "x" }).providers["angel-ai"].configured, false);
+// Legacy provider env must not block Tri-approved Preview ANGEL route.
+assert.equal(capabilityFactsFromEnv({ TRI_BRAIN_ENVIRONMENT: "preview", TRI_BRAIN_PROVIDER: "simulation", TRI_ANGEL_AI_API_KEY: "x" }).providers["angel-ai"].approved, true);
+assert.equal(capabilityFactsFromEnv({ TRI_BRAIN_ENVIRONMENT: "preview", TRI_ANGEL_AI_API_KEY: "x" }).providers["angel-ai"].approved, true);
 
 // Authenticated session bootstrap + ANGEL quota through unified gateway.
 const { IntegratedTriGateway } = await import("../src/brain/integration.ts");
@@ -285,4 +297,60 @@ const quotaTurn = await gatewayTurn("Câu hỏi thứ hai", "final-quota-123456"
 assert.equal(quotaTurn.result.status, 429);
 assert.equal(quotaTurn.result.body?.reason, "angel-ai-quota-exceeded");
 assert.equal(angelFetches, 1);
+// Regression 29/12/2026 real Preview: legacy Simulation-only stored
+// control + Durable Worker predating migration/quota endpoints.
+// Pages-side migration + compat quota must activate ANGEL, cap 1/day here.
+const compatStorage = { data: new Map(), async get(k: string) { return this.data.get(k); }, async put(k: string, v: any) { this.data.set(k, structuredClone(v)); } };
+const compatCore = new TriBrainDurableStateCore(compatStorage as any);
+const compatSeed: any = await compatCore.snapshot();
+compatSeed.control = structuredClone(DEFAULT_BRAIN_CONTROL);
+compatSeed.control.providers = compatSeed.control.providers.filter((x: any) => x.provider !== "angel-ai");
+compatSeed.control.models = compatSeed.control.models.filter((x: any) => x.provider !== "angel-ai");
+compatStorage.data.set("tri-brain-layer2a-state-v1", compatSeed);
+const oldWorkerAuthority: any = Object.create(compatCore);
+oldWorkerAuthority.getControl = async (facts: any) => applyCapabilities((await compatCore.snapshot()).control, facts);
+oldWorkerAuthority.reserveAngelQuota = async () => { throw new Error("unknown-durable-route"); };
+oldWorkerAuthority.markAngelQuota = async () => { throw new Error("unknown-durable-route"); };
+let compatCheckpoint: any = null;
+const compatGateway = new IntegratedTriGateway({
+  authority: oldWorkerAuthority,
+  provider: angelProvider,
+  providers: { "angel-ai/angel-ai": angelProvider },
+  controlFacts: angelFacts,
+  route: { provider: "angel-ai", model: "angel-ai", priceModel: "mock" },
+  angelQuota: { dailyCap: 1, monthlyCap: 1000 },
+  authenticateOverride: async () => ({ userId: "tri-user", email: "tri@example.com", role: "tri-operator" as const, synthetic: false, authMethod: "cloudflare-access-jwt" as const }),
+  checkpointSecret: "test-secret",
+  checkpointStore: { async get() { return compatCheckpoint; }, async put(cp: any) { compatCheckpoint = cp; } },
+  environment: "preview",
+});
+const compatSession = await compatGateway.authenticateSession(
+  "feature-tri-brain-layer01.tri-fun-rich.pages.dev", new Headers(),
+  { environment: "preview", deployment: "tri-fun-rich-preview" },
+);
+assert.equal((compatSession.body.diagnostic as any).migrationAppliedInPages, true);
+assert.equal((compatSession.body.diagnostic as any).angelEnabled, true);
+assert.equal((compatSession.body.diagnostic as any).quotaDailyCap, 1);
+async function compatTurn(message: string, idem: string) {
+  const result = await compatGateway.handleChat(
+    "feature-tri-brain-layer01.tri-fun-rich.pages.dev", new Headers(),
+    { message, idempotencyKey: idem, historyPartition: compatSession.body.historyPartition }, undefined,
+    { environment: "preview", deployment: "tri-fun-rich-preview" },
+  );
+  let text = "";
+  if (result.stream) for await (const chunk of result.stream) text += chunk;
+  return { result, text };
+}
+const compatAngel = await compatTurn("Xin chào TRI - Triumph, FUN Ecosystem là gì?", "compat-angel-123456");
+assert.match(compatAngel.text, /Nội dung hữu ích/);
+assert.equal(angelFetches, 2);
+const compatQuota = await compatTurn("Câu hỏi vượt trần", "compat-quota-123456");
+assert.equal(compatQuota.result.status, 429);
+assert.equal(angelFetches, 2);
+// Explicit Admin disable (admin-control-vN approval) is never overridden.
+const { migrateAngelPreviewControl } = await import("../src/brain/admin-control.ts");
+const explicitDisable = structuredClone(DEFAULT_BRAIN_CONTROL);
+explicitDisable.version = 9;
+explicitDisable.approvalId = "admin-control-v9-test123";
+assert.equal(migrateAngelPreviewControl(explicitDisable, angelFacts), null);
 console.log("tri-chat-uiux: ok");

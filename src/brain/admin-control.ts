@@ -144,7 +144,16 @@ export function migrateAngelPreviewControl(
   const realPrimary = config.models.some((m) =>
     m.provider !== "simulation" && m.provider !== "angel-ai" &&
     m.enabled && m.role === "primary");
-  if (!angelFact?.configured || !angelFact.approved ||
+  // A config written by an explicit Admin update/rollback (approvalId
+  // admin-control-vN-... / admin-rollback-vN-...) or by this migration
+  // itself is an operator decision: never re-enable ANGEL over it.
+  // Legacy pre-ANGEL configs (default or Simulation-only admin saves)
+  // carry no such marker and migrate once Tri approved the Preview route.
+  const explicitOperatorDecision =
+    /^admin-(control|rollback)-v\d+-/.test(config.approvalId) ||
+    config.approvalId === "tri-angel-preview-approved-2026-12-29";
+  if (explicitOperatorDecision ||
+      !angelFact?.configured || !angelFact.approved ||
       !angelModelFact?.configured || !angelModelFact.approved ||
       !simulationPrimary || realPrimary || !angelStored || angelStored.enabled) {
     return null;

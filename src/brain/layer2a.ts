@@ -274,6 +274,12 @@ export interface ApprovalRecord {
   expiresAtUtc: string;
   consumedAtUtc?: string;
 }
+export type EmergencyState = "RUNNING" | "STOPPED" | "RESUMING";
+export interface EmergencyStatus {
+  stopped: boolean;
+  reason: string;
+  state: EmergencyState;
+}
 interface DurableState {
   dailyCapUsd: number;
   monthlyCapUsd: number;
@@ -285,7 +291,7 @@ interface DurableState {
   reservations: Record<string, DurableReservation>;
   audit: DurableAuditEntry[];
   idempotency: Record<string, DurableIdempotency>;
-  emergency: { stopped: boolean; reason: string };
+  emergency: EmergencyStatus;
   control: BrainControlConfig;
   controlHistory: BrainControlConfig[];
   approvals: Record<string, ApprovalRecord>;
@@ -336,6 +342,11 @@ export class TriBrainDurableStateCore {
       existing.budgetApprovalId ??= "layer-2a-budget-zero";
       existing.activeRequestId ??= null;
       existing.approvals ??= {};
+      existing.emergency ??= { stopped: false, reason: "", state: "RUNNING" };
+      existing.emergency.state ??= existing.emergency.stopped ? "STOPPED" : "RUNNING";
+      // RESUMING is an execution lock, never an open state. Normalize
+      // legacy/inconsistent records fail closed.
+      existing.emergency.stopped = existing.emergency.state !== "RUNNING";
       return existing;
     }
     return {
@@ -349,7 +360,7 @@ export class TriBrainDurableStateCore {
       reservations: {},
       audit: [],
       idempotency: {},
-      emergency: { stopped: false, reason: "" },
+      emergency: { stopped: false, reason: "", state: "RUNNING" },
       control: structuredClone(DEFAULT_BRAIN_CONTROL),
       controlHistory: [],
       approvals: {},
@@ -426,7 +437,7 @@ export class TriBrainDurableStateCore {
 
   reserve(id: string, userId: string, estimateUsd: number, nowMs = Date.now()) {
     return this.run((state) => {
-      if (state.capBreached || state.emergency.stopped) return null;
+      if (state.capBreached || state.emergency.stopped || state.emergency.state !== "RUNNING") return null;
       if (!id || !validAmount(estimateUsd) || state.reservations[id]) return null;
       const { dayKey, monthKey } = periodKeys(nowMs);
       const day = this.period(state, `d:${dayKey}`);
@@ -617,13 +628,63 @@ export class TriBrainDurableStateCore {
 
   setEmergencyStop(stopped: boolean, reason = "") {
     return this.run((state) => {
-      state.emergency = { stopped, reason: safeCode(reason || "operator-stop") };
+      // Direct open is intentionally impossible: RESUME must pass
+      // through RESUMING via begin/complete below. A legacy direct
+      // false request therefore remains locked in STOPPED.
+      state.emergency = stopped
+        ? { stopped: true, reason: safeCode(reason || "operator-stop"), state: "STOPPED" }
+        : state.emergency.state === "RUNNING" || state.emergency.state === "RESUMING"
+          ? { ...state.emergency }
+          : { stopped: true, reason: state.emergency.reason || "operator-stop", state: "STOPPED" };
       return { ...state.emergency };
     });
   }
 
   emergency() {
     return this.run((state) => ({ ...state.emergency }));
+  }
+
+  // Atomically consume the one-time resume approval and enter
+  // RESUMING. stopped stays true throughout RESUMING, so reserve,
+  // execution claim and every provider recheck remain locked until
+  // audit + checkpoint complete and completeEmergencyResume runs.
+  beginEmergencyResume(input: {
+    approvalId: string; subject: string; email: string; environment: string;
+    reason?: string;
+  }) {
+    return this.run((state) => {
+      if (state.emergency.state !== "STOPPED" || !state.emergency.stopped) return null;
+      if (!this.consumeApproval(state, {
+        approvalId: input.approvalId, scope: "emergency-resume",
+        subject: input.subject, email: input.email,
+        environment: input.environment,
+      })) return null;
+      state.emergency = {
+        stopped: true,
+        reason: safeCode(input.reason || "operator-stop"),
+        state: "RESUMING",
+      };
+      return { ...state.emergency };
+    });
+  }
+
+  completeEmergencyResume() {
+    return this.run((state) => {
+      if (state.emergency.state !== "RESUMING" || !state.emergency.stopped) return null;
+      state.emergency = { stopped: false, reason: "", state: "RUNNING" };
+      return { ...state.emergency };
+    });
+  }
+
+  abortEmergencyResume(reason = "operator-stop") {
+    return this.run((state) => {
+      if (state.emergency.state === "RESUMING") {
+        state.emergency = {
+          stopped: true, reason: safeCode(reason), state: "STOPPED",
+        };
+      }
+      return { ...state.emergency };
+    });
   }
 
   markUncertain(id: string) {
@@ -660,7 +721,7 @@ export class TriBrainDurableStateCore {
   // consistent across isolates and restart because it lives in state.
   claimExecution(requestId: string) {
     return this.run((state) => {
-      if (state.emergency.stopped) return false;
+      if (state.emergency.stopped || state.emergency.state !== "RUNNING") return false;
       if (state.activeRequestId && state.activeRequestId !== requestId) return false;
       state.activeRequestId = requestId;
       return true;
@@ -820,8 +881,14 @@ export interface DurableAuthority {
     userId: string, key: string,
     next: "executing" | "pending-reconciliation" | "completed",
   ): Promise<boolean>;
-  setEmergencyStop(stopped: boolean, reason?: string): Promise<{ stopped: boolean; reason: string }>;
-  emergency(): Promise<{ stopped: boolean; reason: string }>;
+  setEmergencyStop(stopped: boolean, reason?: string): Promise<EmergencyStatus>;
+  emergency(): Promise<EmergencyStatus>;
+  beginEmergencyResume(input: {
+    approvalId: string; subject: string; email: string; environment: string;
+    reason?: string;
+  }): Promise<EmergencyStatus | null>;
+  completeEmergencyResume(): Promise<EmergencyStatus | null>;
+  abortEmergencyResume(reason?: string): Promise<EmergencyStatus>;
   claimExecution(requestId: string): Promise<boolean>;
   releaseExecution(requestId: string): Promise<boolean>;
   createApproval(input: Omit<ApprovalRecord, "createdAtUtc" | "consumedAtUtc">): Promise<ApprovalRecord | null>;
@@ -878,6 +945,9 @@ export class TriBrainStateDurableObject {
         return json(await this.core.setEmergencyStop(body.stopped, String(body.reason ?? "operator-stop")));
       case "/approval-create": return json(await this.core.createApproval(body as Parameters<TriBrainDurableStateCore["createApproval"]>[0]));
       case "/approval-emergency-resume": return json(await this.core.consumeEmergencyResumeApproval(body as Parameters<TriBrainDurableStateCore["consumeEmergencyResumeApproval"]>[0]));
+      case "/emergency-resume-begin": return json(await this.core.beginEmergencyResume(body as Parameters<TriBrainDurableStateCore["beginEmergencyResume"]>[0]));
+      case "/emergency-resume-complete": return json(await this.core.completeEmergencyResume());
+      case "/emergency-resume-abort": return json(await this.core.abortEmergencyResume(String(body.reason ?? "operator-stop")));
       case "/reserve":
         return json(await this.core.reserve(String(body.id), String(body.userId), Number(body.estimateUsd), body.nowMs));
       case "/settle": return json(await this.core.settle(String(body.id), Number(body.actualUsd)));
@@ -1066,12 +1136,19 @@ export class DurableStateClient implements DurableAuthority {
     return this.call<boolean>("/idempotency-state", { userId, key, next });
   }
   setEmergencyStop(stopped: boolean, reason = "operator-stop") {
-    return this.call<{ stopped: boolean; reason: string }>(
-      "/emergency-stop", { stopped, reason },
-    );
+    return this.call<EmergencyStatus>("/emergency-stop", { stopped, reason });
   }
   emergency() {
-    return this.call<{ stopped: boolean; reason: string }>("/emergency");
+    return this.call<EmergencyStatus>("/emergency");
+  }
+  beginEmergencyResume(input: Parameters<DurableAuthority["beginEmergencyResume"]>[0]) {
+    return this.call<EmergencyStatus | null>("/emergency-resume-begin", { ...input });
+  }
+  completeEmergencyResume() {
+    return this.call<EmergencyStatus | null>("/emergency-resume-complete");
+  }
+  abortEmergencyResume(reason = "operator-stop") {
+    return this.call<EmergencyStatus>("/emergency-resume-abort", { reason });
   }
   claimExecution(requestId: string) {
     return this.call<boolean>("/execution-claim", { requestId });

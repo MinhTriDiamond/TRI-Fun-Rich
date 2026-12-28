@@ -22,6 +22,7 @@ import {
   type AccessPrincipal,
   type CloudflareAccessConfig,
   type DurableAuthority,
+  type EmergencyStatus,
   type JwksCache,
   type SystemInstructionsApproval,
 } from "./layer2a";
@@ -434,7 +435,7 @@ export class IntegratedTriGateway {
     let executionClaimed = false;
     try {
       const emergency = await authority.emergency();
-      if (emergency.stopped) {
+      if (emergency.stopped || emergency.state !== "RUNNING") {
         return failAfterClaim(503, "emergency-stop");
       }
       executionClaimed = await authority.claimExecution(requestId);
@@ -527,7 +528,7 @@ export class IntegratedTriGateway {
         // 6. Emergency Stop + auth scope recheck at provider point.
         self.step("emergency-recheck");
         const emergency = await authority.emergency();
-        if (emergency.stopped) {
+        if (emergency.stopped || emergency.state !== "RUNNING") {
           await authority.release(requestId);
           await setState("FAILED", "SETTLED");
           await finishAudit("deny", "integrated-chat-denied");
@@ -611,7 +612,7 @@ export class IntegratedTriGateway {
         const deadline = Date.now() + timeoutMs;
         for (;;) {
           const stop = await authority.emergency().catch(() => null);
-          if (!stop || stop.stopped || internal.signal.aborted) {
+          if (!stop || stop.stopped || stop.state !== "RUNNING" || internal.signal.aborted) {
             await cleanupIterator();
             await authority.markUncertain(requestId).catch(() => undefined);
             await setState("CANCELLED", "PENDING_RECONCILIATION");
@@ -660,7 +661,7 @@ export class IntegratedTriGateway {
           }
           // Recheck stop after chunk, before emitting it.
           const stopAfter = await authority.emergency().catch(() => null);
-          if (!stopAfter || stopAfter.stopped || internal.signal.aborted) {
+          if (!stopAfter || stopAfter.stopped || stopAfter.state !== "RUNNING" || internal.signal.aborted) {
             await cleanupIterator();
             await authority.markUncertain(requestId).catch(() => undefined);
             await setState("CANCELLED", "PENDING_RECONCILIATION");
@@ -748,7 +749,7 @@ export class IntegratedTriGateway {
     resumeApproval?: { approvalId: string; environment: string; confirmResume: boolean },
   ): Promise<{
     ok: boolean; reason: string;
-    emergency?: { stopped: boolean; reason: string };
+    emergency?: EmergencyStatus;
     auditCheckpoint?: "recorded" | "pending-recovery";
   }> {
     if (!principal || principal.role !== "tri-operator") {
@@ -798,20 +799,29 @@ export class IntegratedTriGateway {
     } catch {
       return { ok: false, reason: "audit-checkpoint-unavailable" };
     }
-    const consumed = await this.deps.authority.consumeEmergencyResumeApproval({
+    // Atomically consume approval and enter RESUMING. stopped remains
+    // true in RESUMING, so no provider call can slip in while audit
+    // append + checkpoint write are still in flight.
+    const resuming = await this.deps.authority.beginEmergencyResume({
       approvalId: resumeApproval.approvalId, subject: principal.userId,
       email: principal.email, environment: resumeApproval.environment,
-    }).catch(() => false);
-    if (!consumed) return { ok: false, reason: "resume-approval-invalid" };
+      reason,
+    }).catch(() => null);
+    if (!resuming || resuming.state !== "RESUMING" || !resuming.stopped) {
+      return { ok: false, reason: "resume-approval-invalid" };
+    }
     try {
-      const emergency = await this.deps.authority.setEmergencyStop(false, reason);
       await record();
+      const emergency = await this.deps.authority.completeEmergencyResume();
+      if (!emergency || emergency.state !== "RUNNING" || emergency.stopped) {
+        throw new Error("resume-complete-failed");
+      }
       return { ok: true, reason: "resumed", emergency, auditCheckpoint: "recorded" };
     } catch {
-      // Fail closed: a resume whose audit/checkpoint cannot be proven
-      // is immediately returned to stopped, best effort.
+      // Fail closed from RESUMING back to STOPPED; execution was
+      // locked for the entire audit/checkpoint window.
       const emergency = await this.deps.authority
-        .setEmergencyStop(true, "operator-stop")
+        .abortEmergencyResume("operator-stop")
         .catch(() => undefined);
       return {
         ok: false, reason: "resume-audit-checkpoint-failed",

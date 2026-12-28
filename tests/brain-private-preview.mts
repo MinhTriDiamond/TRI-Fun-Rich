@@ -300,7 +300,7 @@ assert.equal(verifySystemInstructionsApproval(approval, {
   assert.equal(box.value.seq, 2);
 }
 
-// STOP always locks despite checkpoint failure; RESUME fail closed
+// STOP always locks despite checkpoint failure; RESUME fail closed, RESUMING lock
 // and does not consume approval until checkpoint recovery succeeds.
 {
   const authority = new TriBrainDurableStateCore(new FakeStorage());
@@ -386,6 +386,59 @@ assert.equal(verifySystemInstructionsApproval(approval, {
   assert.equal(failedResume.ok, false);
   assert.equal((await authority.emergency()).stopped, true,
     "resume audit/checkpoint failure re-stops");
+}
+
+
+// RESUMING is a durable execution lock: while audit/checkpoint write
+// is in flight, emergency remains stopped, execution claim and reserve
+// are denied, and a legacy direct setEmergencyStop(false) cannot open.
+{
+  const authority = new TriBrainDurableStateCore(new FakeStorage());
+  await authority.setEmergencyStop(true, "operator-stop");
+  assert.equal((await authority.setEmergencyStop(false, "operator-stop")).state, "STOPPED");
+  await authority.appendAudit({
+    requestId: "resuming-seed", userId: principal.userId,
+    action: "emergency-stop", model: "fake", decision: "deny",
+    reason: "emergency-stop",
+  });
+  const box = checkpointBox();
+  box.store.put(await authority.auditCheckpoint("checkpoint-secret"));
+  await authority.createApproval({
+    id: "resume-lock-window", scope: "emergency-resume",
+    approvedBySubject: principal.userId, approvedByEmail: principal.email,
+    environment: "preview",
+    expiresAtUtc: new Date(Date.now() + 600_000).toISOString(),
+  });
+  let observed: any = null;
+  const gateway = new IntegratedTriGateway({
+    authority, provider: createFakeProvider(),
+    route: { provider: "fake", model: "fake", priceModel: "mock" },
+    checkpointSecret: "checkpoint-secret",
+    checkpointStore: {
+      async get() { return box.value; },
+      async put(cp: any) {
+        observed = {
+          emergency: await authority.emergency(),
+          claim: await authority.claimExecution("provider-during-resuming"),
+          reserve: await authority.reserve("provider-during-resuming", principal.userId, 0),
+          directOpen: await authority.setEmergencyStop(false, "operator-stop"),
+        };
+        box.store.put(cp);
+      },
+    },
+  });
+  const resumed = await gateway.adminEmergencyStop(
+    principal, false, "operator-stop",
+    { approvalId: "resume-lock-window", environment: "preview", confirmResume: true },
+  );
+  assert.equal(resumed.ok, true);
+  assert.equal(observed.emergency.state, "RESUMING");
+  assert.equal(observed.emergency.stopped, true);
+  assert.equal(observed.claim, false, "provider execution locked during RESUMING");
+  assert.equal(observed.reserve, null, "reserve locked during RESUMING");
+  assert.equal(observed.directOpen.state, "RESUMING");
+  assert.deepEqual(await authority.emergency(),
+    { stopped: false, reason: "", state: "RUNNING" });
 }
 
 console.log("brain-private-preview: fallback lock, bound approvals, mandatory checkpoint, max reserve, restart/disconnect/concurrency/settlement tests passed");

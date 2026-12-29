@@ -30,34 +30,39 @@
       return url;
     } catch (e) { return null; }
   }
-  function cleanupHistoryStorage(storage, prefix, ttlMs, now) {
-    var cutoff = now - ttlMs, removed = 0;
-    var keys = [];
+  function cleanupLegacyHistoryStorage(storage, prefix) {
+    // Retention policy approved 2026-12-29: conversations stay until the
+    // user deletes them. Cleanup only removes the unsafe pre-auth
+    // pending-identity bucket; it never expires partitioned history.
+    var removed = 0, keys = [];
     for (var i = 0; i < storage.length; i++) keys.push(storage.key(i));
     keys.forEach(function (key) {
-      if (!key || key.indexOf(prefix) !== 0) return;
-      if (key === prefix + "pending-identity") { storage.removeItem(key); removed++; return; }
-      try {
-        var parsed = JSON.parse(storage.getItem(key) || "[]");
-        if (parsed && !Array.isArray(parsed) && Array.isArray(parsed.conversations)) {
-          var keptConversations = parsed.conversations.map(function (c) {
-            if (!c || typeof c !== "object") return null;
-            var all = Array.isArray(c.messages) ? c.messages : [];
-            var anyFresh = all.some(function (m) { return m && Number(m.ts) >= cutoff; });
-            if (!anyFresh && Number(c.updatedAt) < cutoff) return null;
-            return c;
-          }).filter(Boolean);
-          if (!keptConversations.length) { storage.removeItem(key); removed++; }
-          else storage.setItem(key, JSON.stringify(Object.assign({}, parsed, { conversations: keptConversations })));
-          return;
-        }
-        if (!Array.isArray(parsed)) { storage.removeItem(key); removed++; return; }
-        var kept = parsed.filter(function (m) { return m && Number(m.ts) >= cutoff; });
-        if (!kept.length) { storage.removeItem(key); removed++; }
-        else if (kept.length !== parsed.length) storage.setItem(key, JSON.stringify(kept));
-      } catch (e) { storage.removeItem(key); removed++; }
+      if (key === prefix + "pending-identity") { storage.removeItem(key); removed++; }
     });
     return removed;
+  }
+  function estimateStorageBytes(value) {
+    var text = typeof value === "string" ? value : JSON.stringify(value || null);
+    // Browsers commonly account localStorage in UTF-16 code units.
+    return text.length * 2;
+  }
+  function storageWarningLevel(bytes) {
+    if (bytes >= 4500000) return "critical";
+    if (bytes >= 3500000) return "warning";
+    return "ok";
+  }
+  function historyExportPayload(conversations, exportedAt) {
+    return {
+      product: "TRI - Triumph",
+      schemaVersion: 4,
+      exportedAt: new Date(exportedAt || Date.now()).toISOString(),
+      retention: "Kept on this device until the user deletes it. Archive only hides a conversation.",
+      conversations: (conversations || []).map(function (c) {
+        var copy = Object.assign({}, c);
+        delete copy.ownerPartition;
+        return copy;
+      }),
+    };
   }
 
   function normalizeTreeMessage(message, conversationId, parentMessageId) {
@@ -76,30 +81,20 @@
       requestId: message.requestId || "", feedback: message.feedback === "up" || message.feedback === "down" ? message.feedback : "",
     };
   }
-  function migrateConversation(raw, ownerPartition, now, ttlMs, makeId) {
+  function migrateConversation(raw, ownerPartition, now, makeId) {
     if (!raw || typeof raw !== "object") return null;
     var id = String(raw.id || makeId());
     var source = Array.isArray(raw.messages) ? raw.messages : [];
-    var cutoff = now - ttlMs, messages = [], seen = {}, parent = null;
+    var messages = [], seen = {}, parent = null;
     source.forEach(function (item) {
       var message = normalizeTreeMessage(item, id, parent);
       if (!message || !message.id || seen[message.id]) return;
-      // A branch node is retained while any descendant is within TTL. For
-      // linear legacy data this is equivalent to pruning the expired prefix.
+      // Keep every valid branch node until the user deletes the
+      // conversation; age alone never prunes history.
       seen[message.id] = true; messages.push(message); parent = message.id;
     });
     var byId = {}; messages.forEach(function (m) { byId[m.id] = m; });
-    var fresh = {};
-    messages.forEach(function (m) {
-      if (m.ts < cutoff) return;
-      var cursor = m;
-      while (cursor && !fresh[cursor.id]) { fresh[cursor.id] = true; cursor = byId[cursor.parentMessageId]; }
-    });
-    messages = messages.filter(function (m) { return fresh[m.id]; });
-    byId = {}; messages.forEach(function (m) { byId[m.id] = m; });
-    messages.forEach(function (m) { if (m.parentMessageId && !byId[m.parentMessageId]) m.parentMessageId = null; });
     var updatedAt = Number(raw.updatedAt) || (messages.length ? Math.max.apply(null, messages.map(function(m){return m.ts;})) : now);
-    if (!messages.length && updatedAt < cutoff) return null;
     var activeLeafId = raw.activeLeafId && byId[raw.activeLeafId] ? raw.activeLeafId :
       (messages.length ? messages[messages.length - 1].id : null);
     var selectedChildByParent = {};
@@ -253,7 +248,7 @@
     });
     var conversations = Object.keys(byId).map(function(id){return byId[id];}).filter(function(c){
       return !tombstones[c.id];
-    }).sort(function(a,b){return b.updatedAt-a.updatedAt;}).slice(0,100);
+    }).sort(function(a,b){return b.updatedAt-a.updatedAt;});
     var activeId = conversations.some(function(c){return c.id===local.activeId;}) ? local.activeId :
       (conversations.some(function(c){return c.id===remote.activeId;}) ? remote.activeId :
       (conversations[0] && conversations[0].id) || null);
@@ -327,7 +322,10 @@
   return {
     buildContext: buildContext,
     validExternalUrl: validExternalUrl,
-    cleanupHistoryStorage: cleanupHistoryStorage,
+    cleanupLegacyHistoryStorage: cleanupLegacyHistoryStorage,
+    estimateStorageBytes: estimateStorageBytes,
+    storageWarningLevel: storageWarningLevel,
+    historyExportPayload: historyExportPayload,
     migrateConversation: migrateConversation,
     activePath: activePath,
     siblingsOf: siblingsOf,

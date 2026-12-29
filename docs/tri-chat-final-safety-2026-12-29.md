@@ -199,7 +199,9 @@ No Worker deployment in the code round; separate Tri approval.
 - Multiple saved conversations in sidebar with search, create,
   switch, rename, delete; title from first user message; partitioned
   by authenticated identity; v2 single history migrates to v3;
-  no-save deletes v2/v3 and keeps current in memory; 7-day TTL;
-  multi-tab storage sync.
+  no-save deletes v2/v3 and keeps current in memory; history is kept
+  until the user deletes it with no seven-day expiry; archive is separate;
+  export/delete-all and local-storage warnings are available; multi-tab
+  storage sync is preserved.
 - New/Rename/Delete/No-save moved to chat header ... menu; composer
   + contains only honestly disabled attachments/modes/tools.

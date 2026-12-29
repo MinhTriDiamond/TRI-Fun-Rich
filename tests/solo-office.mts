@@ -121,7 +121,7 @@ assert.equal((index.match(/type="submit" disabled/g)||[]).length,4,'chat send pl
 for(const metric of ['Total Invited','Total Registered','Total Connections','Total Gifts','Total Gift Value','Active Connections','Learning Participation','Community Growth']) assert.ok(index.includes(metric),'connector metric '+metric);
 assert.ok(index.includes('/connect-admin.html#hang-doi'),'connector queue link is real');
 for(const page of [index,connect,connectAdmin,admin,agentAdmin]){
-  assert.ok(/tri-ui-final\.css\?v=20261229-master1/.test(page),'final CSS cache bust on every page');
+  assert.ok(/tri-ui-final\.css\?v=20261229-retention1/.test(page),'final CSS cache bust on every page');
   assert.ok(page.includes('href="/assets/tri-logo-64.png"'),'TRI favicon on every page');
   assert.ok(!page.includes('<style>')&&!/\sstyle="/.test(page),'no CSP-blocked inline style');
 }
@@ -155,7 +155,7 @@ for(const [name,text] of [['index',index],['connect',connect],['app',app],['samp
 assert.ok(app.includes('Mỗi nhiệm vụ được TRI lắng nghe, phân loại và chăm sóc tận tâm'),'12 room cards use positive companionship copy');
 assert.ok(index.includes('Cảm ơn bạn đã quan tâm và đồng hành cùng TRI.')&&app.includes('Cảm ơn bạn đã quan tâm và đồng hành cùng TRI.'),'warm public form copy, no coming-soon label per Tri 01:23');
 assert.ok(connect.includes('Cảm ơn bạn đã quan tâm và đồng hành cùng TRI.')&&sampleActions.includes('Cảm ơn bạn đã quan tâm và đồng hành cùng TRI.'),'warm connect copy, no coming-soon label');
-assert.equal((index.match(/<input disabled|<select disabled|<textarea disabled|<button[^>]*disabled/g)||[]).length,42,'homepage fields, submits and chat history controls remain disabled in production markup');
+assert.equal((index.match(/<input disabled|<select disabled|<textarea disabled|<button[^>]*disabled/g)||[]).length,44,'homepage fields, submits and chat history controls remain disabled in production markup');
 assert.equal((connect.match(/<input disabled|<select disabled|<textarea disabled|<button[^>]*disabled/g)||[]).length,5,'connect form fields and submit remain disabled');
 assert.ok(previewGuard.includes('isAdminPage&&!document.querySelector("[data-preview-banner]")'),'status banner remains admin-only');
 assert.ok(previewGuard.includes('if(s&&isAdminPage)'),'locked-form warning text remains admin-only');

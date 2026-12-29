@@ -12,7 +12,6 @@
   var STORAGE_PREFIX = "tri-chat-conversation-v2-";
   var CONVERSATIONS_V3_PREFIX = "tri-chat-conversations-v3-";
   var CONVERSATIONS_PREFIX = "tri-chat-conversations-v4-";
-  var HISTORY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
   var PREF_PREFIX = "tri-chat-preferences-v2-";
   var MIGRATION_MARKER_PREFIX = "tri-chat-history-migration-v4-";
   var MAX_CONTEXT_CHARS = 3500;
@@ -54,6 +53,9 @@
     var accountButton = document.getElementById("triAccountButton");
     var accountMenu = document.getElementById("triAccountMenu");
     var privacyInfo = document.getElementById("triPrivacyInfo");
+    var exportHistoryButton = document.getElementById("triExportHistory");
+    var deleteAllHistoryButton = document.getElementById("triDeleteAllHistory");
+    var storageInfo = document.getElementById("triStorageInfo");
     if (!form || !input || !send || !status || !thread) return;
 
     var conversations = [], messages = [], activeConversationId = null;
@@ -79,7 +81,7 @@
       return title.length > 48 ? title.slice(0, 48) + "…" : title;
     }
     function normalizeConversation(raw) {
-      var migrated = core().migrateConversation(raw, historyPartition, Date.now(), HISTORY_TTL_MS, uid);
+      var migrated = core().migrateConversation(raw, historyPartition, Date.now(), uid);
       if (!migrated) return null;
       if (!migrated.customTitle) migrated.title = titleFromMessages(migrated.messages);
       return migrated;
@@ -168,7 +170,7 @@
       }
       if (parsed && Array.isArray(parsed.conversations)) {
         conversations = parsed.conversations.map(normalizeConversation).filter(Boolean)
-          .sort(function (a, b) { return b.updatedAt - a.updatedAt; }).slice(0, 100);
+          .sort(function (a, b) { return b.updatedAt - a.updatedAt; });
         activeConversationId = parsed.activeId;
         storeRevision = Number(parsed.revision) || 0;
         deletedConversations = parsed.deletedConversations || {};
@@ -192,10 +194,33 @@
       refreshMessages();
       input.value = active.draft || "";
     }
+    function serializedStore() {
+      return JSON.stringify({
+        version: 4, schemaVersion: 4, revision: storeRevision, writerId: writerId,
+        activeId: activeConversationId, conversations: conversations,
+        deletedConversations: deletedConversations,
+      });
+    }
+    function updateStorageInfo(serialized) {
+      var bytes = core().estimateStorageBytes(serialized || serializedStore());
+      var mb = (bytes / 1000000).toFixed(bytes >= 1000000 ? 1 : 2);
+      if (storageInfo) storageInfo.textContent = "Lịch sử trên thiết bị: khoảng " + mb + " MB";
+      return bytes;
+    }
+    function warnIfStorageNearLimit(serialized) {
+      var bytes = updateStorageInfo(serialized);
+      var level = core().storageWarningLevel(bytes);
+      if (level === "critical") {
+        setStatus("Bộ nhớ lịch sử trên trình duyệt gần đầy. Hãy xuất lịch sử hoặc xóa cuộc trò chuyện không cần nữa; TRI không tự xóa lịch sử của bạn.", true);
+      } else if (level === "warning") {
+        setStatus("Bộ nhớ lịch sử trên trình duyệt đang lớn. Bạn có thể xuất lịch sử để lưu dự phòng; TRI không tự xóa lịch sử của bạn.", true);
+      }
+      return level;
+    }
     function saveMessagesNow() {
       if (!bootstrapped || !storageKey) return;
       syncActiveConversation();
-      if (noSave && noSave.checked) { removeStoredHistory(); renderConversationList(); return; }
+      if (noSave && noSave.checked) { removeStoredHistory(); updateStorageInfo(""); renderConversationList(); return; }
       try {
         // Revision merge: re-read before writing so another tab's new
         // conversation/message is merged, never overwritten by this tab.
@@ -203,13 +228,16 @@
         var merged = remote ? core().mergeConversationStores(localStoreSnapshot(), remote) : localStoreSnapshot();
         applyMergedStore(merged, true);
         storeRevision = Math.max(storeRevision, Number(remote && remote.revision) || 0) + 1;
-        localStorage.setItem(CONVERSATIONS_PREFIX + historyPartition, JSON.stringify({
-          version: 4, schemaVersion: 4, revision: storeRevision, writerId: writerId,
-          activeId: activeConversationId, conversations: conversations.slice(0, 100),
-          deletedConversations: deletedConversations,
-        }));
+        var serialized = serializedStore();
+        localStorage.setItem(CONVERSATIONS_PREFIX + historyPartition, serialized);
         writeMigrationMarker("v4-saved");
-      } catch (e) { setStatus("Không lưu được lịch sử trên thiết bị này.", true); }
+        warnIfStorageNearLimit(serialized);
+      } catch (e) {
+        var quota = e && (e.name === "QuotaExceededError" || e.name === "NS_ERROR_DOM_QUOTA_REACHED" || e.code === 22 || e.code === 1014);
+        setStatus(quota
+          ? "Trình duyệt đã hết chỗ lưu lịch sử, nên thay đổi mới chưa được lưu. Hãy xuất lịch sử rồi xóa bớt cuộc trò chuyện; TRI không tự xóa lịch sử của bạn."
+          : "Không lưu được lịch sử trên thiết bị này. Hãy xuất lịch sử để giữ bản dự phòng.", true);
+      }
       renderConversationList();
     }
     function saveMessages() {
@@ -253,7 +281,7 @@
     });
     if (privacyInfo) privacyInfo.addEventListener("click", function () {
       closeMenus();
-      setStatus("Lịch sử chat chỉ lưu trên thiết bị này tối đa 7 ngày theo phân vùng danh tính. Không lưu lịch sử sẽ xóa bản lưu trên thiết bị; dữ liệu xử lý tại nhà cung cấp và nhật ký kiểm toán tuân theo chính sách riêng.", true);
+      setStatus("Lịch sử chat lưu trên thiết bị này theo phân vùng danh tính và được giữ tới khi bạn xóa. Lưu trữ chỉ ẩn cuộc trò chuyện và có thể khôi phục. Không lưu lịch sử là chế độ tạm thời, xóa bản lưu trên thiết bị; dữ liệu xử lý tại nhà cung cấp và nhật ký kiểm toán tuân theo chính sách riêng. Xóa dữ liệu trình duyệt cũng có thể xóa lịch sử cục bộ.", true);
     });
 
     function applySidebarState() {
@@ -306,15 +334,15 @@
     }
     function cleanupHistory() {
       try {
-        core().cleanupHistoryStorage(localStorage, STORAGE_PREFIX, HISTORY_TTL_MS, Date.now());
-        core().cleanupHistoryStorage(localStorage, CONVERSATIONS_V3_PREFIX, HISTORY_TTL_MS, Date.now());
-        core().cleanupHistoryStorage(localStorage, CONVERSATIONS_PREFIX, HISTORY_TTL_MS, Date.now());
+        // Only the unsafe pre-auth bucket is cleaned. Partitioned history
+        // has no age expiry and stays until the user deletes it.
+        core().cleanupLegacyHistoryStorage(localStorage, STORAGE_PREFIX);
         localStorage.removeItem(LEGACY_STORAGE_KEY);
       } catch (e) {}
     }
     function setComposerEnabled(enabled) {
       input.disabled = !enabled;
-      [newButton, sidebarNew, sidebarSearchButton, renameButton, pinButton, archiveButton, deleteButton, noSave, conversationSearch]
+      [newButton, sidebarNew, sidebarSearchButton, renameButton, pinButton, archiveButton, deleteButton, noSave, conversationSearch, exportHistoryButton, deleteAllHistoryButton]
         .forEach(function (el) { if (el) el.disabled = !enabled; });
       updateComposer(); renderConversationList();
     }
@@ -335,7 +363,7 @@
           storageKey = STORAGE_PREFIX + historyPartition;
           preferenceKey = PREF_PREFIX + historyPartition;
           loadPreference(); bootstrapped = true; loadConversations();
-          setComposerEnabled(true); render(true); setStatus("", false);
+          setComposerEnabled(true); render(true); setStatus("", false); warnIfStorageNearLimit();
         }).catch(function () {
           bootstrapped = false; conversations = []; messages = []; render(true);
           setStatus("Chưa xác thực được phiên riêng tư. Hãy tải lại trang và đăng nhập Cloudflare Access.", true);
@@ -372,8 +400,45 @@
       if (noSave.checked) {
         removeStoredHistory();
         setStatus("Đã bật không lưu lịch sử và xóa bản lưu trên thiết bị này.", false);
-      } else { saveMessagesNow(); setStatus("Lịch sử sẽ lưu trên thiết bị này tối đa 7 ngày.", false); }
+      } else { saveMessagesNow(); setStatus("Lịch sử sẽ được giữ trên thiết bị này tới khi bạn xóa.", false); }
     });
+
+    function exportHistory() {
+      if (!bootstrapped) return;
+      closeMenus();
+      try {
+        var payload = core().historyExportPayload(conversations, Date.now());
+        var blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+        var url = URL.createObjectURL(blob);
+        var link = document.createElement("a");
+        link.href = url;
+        link.download = "tri-chat-history-" + new Date().toISOString().slice(0, 10) + ".json";
+        document.body.appendChild(link); link.click(); link.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        setStatus("Đã xuất lịch sử chat trên thiết bị này.", false);
+      } catch (e) { setStatus("Không xuất được lịch sử trên trình duyệt này.", true); }
+    }
+    function deleteAllHistory() {
+      if (!bootstrapped || loading) return;
+      closeMenus();
+      if (!window.confirm("Xóa toàn bộ lịch sử chat trên thiết bị này? Cuộc trò chuyện đã lưu trữ cũng bị xóa. Việc này không xóa dữ liệu ở nhà cung cấp hoặc nhật ký kiểm toán.")) return;
+      var deletedAt = Date.now();
+      conversations.forEach(function (c) { deletedConversations[c.id] = deletedAt; });
+      var fresh = newConversation();
+      conversations = [fresh]; activeConversationId = fresh.id; editingId = null; input.value = "";
+      refreshMessages();
+      if (noSave && noSave.checked) {
+        removeStoredHistory(); updateStorageInfo("");
+      } else {
+        // Keep an empty revisioned store with tombstones so another tab
+        // merges the deletion instead of resurrecting known conversations.
+        saveMessagesNow();
+      }
+      render(true); updateComposer();
+      setStatus("Đã xóa toàn bộ lịch sử chat trên thiết bị này.", false);
+    }
+    if (exportHistoryButton) exportHistoryButton.addEventListener("click", exportHistory);
+    if (deleteAllHistoryButton) deleteAllHistoryButton.addEventListener("click", deleteAllHistory);
 
     function conversationRow(result, archived) {
       var c = result.conversation;

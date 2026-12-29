@@ -38,14 +38,14 @@ Khoảng trống đã xử lý:
 
 - Schema v4: Conversation có ownerPartition, activeLeafId, pinned, archived, draft, schemaVersion.
 - Message có parentMessageId, conversationId, status, requestId, settlementStatus, usageKind, responseSource, feedback.
-- Migration v2/v3 sang v4, giữ nút tổ tiên của nhánh còn hạn TTL, không trộn phân vùng.
+- Migration v2/v3 sang v4, giữ mọi nút hợp lệ bất kể tuổi, không trộn phân vùng. Chính sách Tri duyệt 29/12/2026: giữ tới khi người dùng xóa, không hết hạn 7 ngày.
 - Sửa câu hỏi tạo user sibling và nhánh mới; phiên bản cũ còn nguyên.
 - Tạo lại/thử lại tạo assistant sibling; câu trả lời cũ còn nguyên.
 - Điều hướng ‹ n/m › chuyển nhánh cục bộ, không gọi AI, không tiêu quota.
 - Context chỉ lấy tổ tiên của nhánh hiện tại, cặp hỏi đáp hoàn chỉnh, giới hạn 12 tin và 3.500 ký tự.
 - Nhiều cuộc trò chuyện, nhóm thời gian, ghim, lưu trữ/khôi phục, đổi tên, xóa có xác nhận.
 - Tìm tiêu đề và nội dung cục bộ, đoạn trích, Cmd/Ctrl+K.
-- Bản nháp riêng từng cuộc trò chuyện; Không lưu lịch sử giữ trong bộ nhớ phiên và xóa bản lưu thiết bị.
+- Bản nháp riêng từng cuộc trò chuyện; Lưu trữ chỉ ẩn và khôi phục được; Không lưu lịch sử là chế độ tạm thời, giữ trong bộ nhớ phiên và xóa bản lưu thiết bị. Có xuất JSON, xóa toàn bộ có xác nhận và cảnh báo dung lượng localStorage, không tự xóa lịch sử cũ.
 - Request gắn conversationId/messageId; chặn chuyển/xóa/tạo chat khi đang gọi, concurrency 1.
 - Feedback tốt/chưa tốt chỉ lưu cục bộ trên thiết bị.
 - Markdown an toàn: heading, danh sách, checklist, quote, bảng, code có ngôn ngữ và copy, đường kẻ, liên kết HTTP/HTTPS không credential, không HTML thô.

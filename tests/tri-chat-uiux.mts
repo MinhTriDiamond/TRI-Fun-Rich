@@ -112,7 +112,7 @@ assert.equal((identityEvents[1] as any).usage.quotaStatus, "not-applicable");
 assert.equal((identityEvents[1] as any).usage.responseSource, "tri-identity");
 assert.equal((identityEvents[1] as any).usage.providerRequestIdKind, "tri-internal");
 // Hardening behavior contracts in frontend source.
-for (const marker of ["updateAssistantBubble(assistant)", "HISTORY_TTL_MS", "triChatNoSave", "bootstrapSession", "/api/chat/session", "tri-chat-preferences-v2-", "window.addEventListener(\"storage\"", "text/event-stream", "assistant.status = \"interrupted\"", "Token ước tính, quota ANGEL AI chưa đối soát", "lượt gọi ANGEL AI mới", "data-copy-code", "tri-code-block", "blockquote", "safeUrl.hostname"]) assert.ok(chat.includes(marker), marker);
+for (const marker of ["updateAssistantBubble(assistant)", "cleanupLegacyHistoryStorage", "giữ tới khi bạn xóa", "triExportHistory", "triDeleteAllHistory", "triChatNoSave", "bootstrapSession", "/api/chat/session", "tri-chat-preferences-v2-", "window.addEventListener(\"storage\"", "text/event-stream", "assistant.status = \"interrupted\"", "Token ước tính, quota ANGEL AI chưa đối soát", "lượt gọi ANGEL AI mới", "data-copy-code", "tri-code-block", "blockquote", "safeUrl.hostname"]) assert.ok(chat.includes(marker), marker);
 assert.ok(!chat.includes('assistant.status = assistant.text ? "completed"'));
 assert.ok(!chat.includes("text.slice(-MAX_CONTEXT_CHARS)"));
 
@@ -134,11 +134,11 @@ assert.match(deterministicTriIdentityResponse("ANGEL AI là gì?") || "", /hệ 
 assert.match(deterministicTriIdentityResponse("Who is the CEO of TRI?") || "", /TRI - Triumph/);
 assert.ok(!chat.includes("pending-identity"));
 assert.ok(chat.includes("setComposerEnabled(false)"));
-assert.ok(chat.includes("cleanupHistoryStorage"));
+assert.ok(chat.includes("cleanupLegacyHistoryStorage"));
 assert.ok(chat.includes("Câu trả lời cũ vẫn được giữ"));
 assert.ok(!chat.includes("render(false); updateComposer();\n        if (!window.getSelection"));
 
-// Pure frontend behavior: complete Q-A context, URL, TTL cleanup, SSE.
+// Pure frontend behavior: complete Q-A context, URL, retention, SSE.
 const core = ((await import("../public/assets/tri-chat-core.js" as any)).default) as any;
 const ctx = core.buildContext([
   { role: "user", text: "Q1", status: "completed" },
@@ -164,19 +164,32 @@ const fakeStorage = {
   setItem: (k: string, v: string) => store.set(k, v),
   removeItem: (k: string) => store.delete(k),
 };
-core.cleanupHistoryStorage(fakeStorage, "tri-chat-conversation-v2-", 1000, 100000);
+assert.equal(core.cleanupLegacyHistoryStorage(fakeStorage, "tri-chat-conversation-v2-"), 1);
 assert.ok(!store.has("tri-chat-conversation-v2-pending-identity"));
-assert.ok(!store.has("tri-chat-conversation-v2-old"));
-assert.equal(JSON.parse(store.get("tri-chat-conversation-v2-mixed")!).length, 1);
-const v3Store = new Map([["tri-chat-conversations-v3-p1", JSON.stringify({ version: 3, activeId: "c1", conversations: [
-  { id: "c1", title: "Mới", updatedAt: 100000, messages: [{ ts: 100000 }] },
-  { id: "c2", title: "Cũ", updatedAt: 1, messages: [{ ts: 1 }] },
-] })]]);
-const v3Storage = { get length() { return v3Store.size; }, key: (i: number) => [...v3Store.keys()][i] ?? null,
-  getItem: (k: string) => v3Store.get(k) ?? null, setItem: (k: string, v: string) => v3Store.set(k, v),
-  removeItem: (k: string) => v3Store.delete(k) };
-core.cleanupHistoryStorage(v3Storage, "tri-chat-conversations-v3-", 1000, 100000);
-assert.equal(JSON.parse(v3Store.get("tri-chat-conversations-v3-p1")!).conversations.length, 1);
+assert.ok(store.has("tri-chat-conversation-v2-old"));
+assert.equal(JSON.parse(store.get("tri-chat-conversation-v2-mixed")!).length, 2);
+const oldConversation = core.migrateConversation({
+  id: "old-kept", title: "Rất cũ", updatedAt: 1, archived: true,
+  messages: [
+    { id: "old-u", role: "user", text: "Câu hỏi cũ", ts: 1, status: "completed" },
+    { id: "old-a", role: "assistant", text: "Câu trả lời cũ", ts: 2, status: "completed" },
+  ],
+}, "partition", Date.UTC(2026, 11, 29), () => "generated");
+assert.equal(oldConversation.messages.length, 2);
+assert.equal(oldConversation.archived, true);
+assert.equal(core.storageWarningLevel(3499999), "ok");
+assert.equal(core.storageWarningLevel(3500000), "warning");
+assert.equal(core.storageWarningLevel(4500000), "critical");
+const exported = core.historyExportPayload([oldConversation], Date.UTC(2026, 11, 29));
+assert.equal(exported.conversations[0].id, "old-kept");
+assert.ok(!("ownerPartition" in exported.conversations[0]));
+assert.match(exported.retention, /until the user deletes/);
+assert.ok(!chat.includes("tối đa 7 ngày"));
+assert.ok(chat.includes("Lưu trữ chỉ ẩn cuộc trò chuyện"));
+assert.ok(chat.includes("TRI không tự xóa lịch sử của bạn"));
+assert.ok(index.includes('id="triExportHistory"'));
+assert.ok(index.includes('id="triDeleteAllHistory"'));
+assert.ok(index.includes('id="triStorageInfo"'));
 function sseOutcome(events: any[]) {
   const state = core.createSseState();
   for (const [name, data] of events) core.applySseEvent(state, name, typeof data === "string" ? data : JSON.stringify(data));
@@ -202,7 +215,7 @@ const migratedTree = core.migrateConversation({
     { id: "u2", role: "user", text: "Ứng dụng FUN?", ts: now - 1000, status: "completed" },
     { id: "a2", role: "assistant", text: "Bản B", ts: now, status: "completed" },
   ],
-}, "partition", now, 7 * 86400000, () => "generated");
+}, "partition", now, () => "generated");
 assert.equal(migratedTree.schemaVersion, 4);
 assert.equal(migratedTree.activeLeafId, "a2");
 assert.equal(migratedTree.messages[1].parentMessageId, "u1");
@@ -225,6 +238,13 @@ assert.equal(core.conversationGroup(now - 20 * 86400000, now), "30 ngày trướ
 assert.equal(core.conversationGroup(now - 40 * 86400000, now), "Cũ hơn");
 const searchHits = core.searchConversations([migratedTree], "nhánh mới");
 assert.equal(searchHits.length, 1); assert.match(searchHits[0].snippet, /Nhánh mới/);
+const manyConversations = Array.from({ length: 105 }, (_, i) => ({
+  id: `c-${i}`, title: `Chat ${i}`, updatedAt: now + i, revision: 1, messages: [],
+}));
+assert.equal(core.mergeConversationStores(
+  { activeId: "c-104", revision: 1, conversations: manyConversations, deletedConversations: {} },
+  { activeId: "c-0", revision: 1, conversations: [], deletedConversations: {} },
+).conversations.length, 105);
 for (const marker of ["triSidebarNew", "triArchivedList", "triAccountButton", "triChatPin", "triChatArchive", "Hỏi TRI bất cứ điều gì", "TRI có thể mắc lỗi"]) assert.ok(index.includes(marker), marker);
 for (const marker of ["CONVERSATIONS_PREFIX = \"tri-chat-conversations-v4-\"", "compositionstart", "event.keyCode !== 229", "core().switchBranch", "branchNavigator", "feedback-up", "activeRequest = { conversationId", "persistDraft", "searchConversations", "conversationGroup", "tri-checklist-item", "fence[1]"]) assert.ok(chat.includes(marker), marker);
 for (const marker of ["grid-template-columns:272px", "width:min(800px,100%)", ".tri-assistant-content", "100dvh", "env(safe-area-inset-bottom)", "@media(max-width:820px)", "translateX(-105%)", ".tri-chat-main.is-empty .tri-composer-wrap"]) assert.ok(css.includes(marker), marker);
@@ -527,7 +547,7 @@ const branchTree = core.migrateConversation({ id: "cb", title: "Branch", updated
   { id: "u-old", role: "user", text: "old follow", parentMessageId: "a-old", ts: now + 2, status: "completed" },
   { id: "a-new", role: "assistant", text: "new", parentMessageId: "u", ts: now + 3, status: "completed" },
   { id: "u-new", role: "user", text: "new follow", parentMessageId: "a-new", ts: now + 4, status: "completed" },
-] }, "p", now, 7 * 86400000, () => "x");
+] }, "p", now, () => "x");
 assert.deepEqual(core.switchBranch(branchTree, "a-old").map((m: any) => m.id), ["u", "a-old", "u-old"]);
 assert.deepEqual(core.switchBranch(branchTree, "a-new").map((m: any) => m.id), ["u", "a-new", "u-new"]);
 assert.deepEqual(core.switchBranch(branchTree, "a-old").map((m: any) => m.id), ["u", "a-old", "u-old"]);

@@ -22,13 +22,13 @@ assert.ok(index.includes('id="triSidebarToggle"'));
 assert.ok(!index.includes("Lịch sử chỉ lưu trên thiết bị này"));
 assert.ok(!index.includes("tri-chat-toolbar"));
 assert.ok(!index.includes("tri-chat-chips"));
-assert.ok(css.includes(".tri-chat-main.has-conversation h1"));
-assert.ok(css.includes("body.tri-sidebar-hidden .tri-sidebar{display:none}"));
+assert.ok(css.includes(".tri-chat-main.is-empty .tri-empty-chat"));
+assert.ok(css.includes("body.tri-sidebar-hidden .tri-chat-hero{grid-template-columns:52px"));
 assert.ok(css.includes(".tri-chat-thread.is-scrolling"));
 assert.ok(chat.includes("ACTION_ICONS"));
 assert.ok(css.includes(".tri-chat-thread{position:relative;flex:1"));
 assert.ok(css.includes("overflow-y:auto"));
-assert.ok(css.includes(".tri-chat-main .tri-chat-box{flex:none;position:sticky;bottom:0"));
+assert.ok(css.includes(".tri-composer-wrap{flex:none"));
 assert.ok(css.includes("env(safe-area-inset-bottom)"));
 assert.ok(css.includes("@media(max-width:820px)"));
 assert.ok(css.includes("prefers-reduced-motion"));
@@ -39,29 +39,29 @@ assert.ok(index.includes('id="triConversationSearch"'));
 assert.ok(index.includes('id="triChatOptions"'));
 assert.ok(index.includes('id="triChatRename"'));
 assert.ok(index.indexOf('id="triChatNew"') < index.indexOf('id="triChatMenu"'));
-assert.ok(css.includes(".tri-chat-hero::before{background:linear-gradient"));
+assert.ok(css.includes(".tri-chat-hero::before,.tri-chat-hero::after{display:none!important}"));
 assert.ok(css.includes("[data-tooltip]:hover::after"));
 assert.ok(css.includes(".tri-conversation-item.is-active"));
 assert.ok(chat.includes('regenerate: "⟳", retry: "↩"'));
 assert.ok(chat.includes("dataset.tooltip = label"));
-assert.ok(chat.includes("conversationTitle"));
-assert.ok(chat.includes("Migrate existing single-history v2"));
+assert.ok(chat.includes("titleFromMessages"));
+assert.ok(chat.includes("CONVERSATIONS_V3_PREFIX"));
 
 // Composer, streaming, stop and scroll behavior.
 assert.ok(chat.includes('event.key === "Enter" && !event.shiftKey'));
 assert.ok(chat.includes("input.scrollHeight"));
-assert.ok(chat.includes("send.disabled = loading || !input.value.trim()"));
+assert.ok(chat.includes("send.disabled = !bootstrapped || loading || !input.value.trim()"));
 assert.ok(chat.includes("controller.abort()"));
 assert.ok(chat.includes("nearBottom()"));
 assert.ok(chat.includes("if (scrollButton) scrollButton.hidden = nearBottom()"));
 assert.ok(chat.includes('eventName === "delta"'));
-assert.ok(chat.includes("tri-typing"));
+assert.ok(chat.includes("TRI đang trả lời..."));
 
 // Edit/resend, regenerate, retry, copy, new/delete and persistence.
 assert.ok(chat.includes('actionButton("Sửa", "edit"'));
-assert.ok(chat.includes('actionButton("Lưu và gửi lại", "save-edit"'));
-assert.ok(chat.includes('actionButton("Hủy sửa", "cancel-edit"'));
-assert.ok(chat.includes("messages = messages.slice(0, index + 1)"));
+assert.ok(chat.includes('save.dataset.action = "save-edit"'));
+assert.ok(chat.includes('cancel.dataset.action = "cancel-edit"'));
+assert.ok(chat.includes("addMessage(\"user\", revised, message.parentMessageId"));
 assert.ok(chat.includes('actionButton("Tạo lại", "regenerate"'));
 assert.ok(chat.includes('actionButton("Thử lại", "retry"'));
 assert.ok(chat.includes('actionButton("Sao chép", "copy"'));
@@ -112,10 +112,11 @@ assert.equal((identityEvents[1] as any).usage.quotaStatus, "not-applicable");
 assert.equal((identityEvents[1] as any).usage.responseSource, "tri-identity");
 assert.equal((identityEvents[1] as any).usage.providerRequestIdKind, "tri-internal");
 // Hardening behavior contracts in frontend source.
-for (const marker of ["updateAssistantBubble(assistant)", "HISTORY_TTL_MS", "triChatNoSave", "bootstrapSession", "/api/chat/session", "tri-chat-preferences-v2-", "window.addEventListener(\"storage\"", "status: m.status === \"streaming\" ? \"interrupted\"", "text/event-stream", "assistant.status = \"interrupted\"", "Token ước tính, quota ANGEL AI chưa đối soát", "lượt gọi ANGEL AI mới", "data-copy-code", "tri-code-block", "blockquote", "safeUrl.hostname"]) assert.ok(chat.includes(marker), marker);
+for (const marker of ["updateAssistantBubble(assistant)", "HISTORY_TTL_MS", "triChatNoSave", "bootstrapSession", "/api/chat/session", "tri-chat-preferences-v2-", "window.addEventListener(\"storage\"", "text/event-stream", "assistant.status = \"interrupted\"", "Token ước tính, quota ANGEL AI chưa đối soát", "lượt gọi ANGEL AI mới", "data-copy-code", "tri-code-block", "blockquote", "safeUrl.hostname"]) assert.ok(chat.includes(marker), marker);
 assert.ok(!chat.includes('assistant.status = assistant.text ? "completed"'));
 assert.ok(!chat.includes("text.slice(-MAX_CONTEXT_CHARS)"));
 
+assert.ok(read("public/assets/tri-chat-core.js").includes("message.status === \"streaming\" ? \"interrupted\""));
 // Identity validation removes wrong self-identification and narrows routing.
 assert.ok(!/mình là Angel AI/i.test(validateTriIdentityOutput("Chào bạn, mình là Angel AI.")));
 assert.ok(!/I am ChatGPT/i.test(validateTriIdentityOutput("I am ChatGPT. Here is useful detail.")));
@@ -134,7 +135,7 @@ assert.match(deterministicTriIdentityResponse("Who is the CEO of TRI?") || "", /
 assert.ok(!chat.includes("pending-identity"));
 assert.ok(chat.includes("setComposerEnabled(false)"));
 assert.ok(chat.includes("cleanupHistoryStorage"));
-assert.ok(chat.includes("retryLater"));
+assert.ok(chat.includes("Câu trả lời cũ vẫn được giữ"));
 assert.ok(!chat.includes("render(false); updateComposer();\n        if (!window.getSelection"));
 
 // Pure frontend behavior: complete Q-A context, URL, TTL cleanup, SSE.
@@ -189,6 +190,46 @@ const doneNoSettlement = sseOutcome([["meta",{requestId:"r1"}],["done",{requestI
 assert.equal(doneNoSettlement.status, "completed");
 assert.equal(doneNoSettlement.settlementMissing, true);
 assert.equal(sseOutcome([["meta",{requestId:"r1"}],["delta",{text:"partial"}]]).status, "interrupted");
+
+
+// Master UI/UX V1.0 behavior: tree migration, branches, search, grouping.
+const now = Date.UTC(2026, 11, 29, 12);
+const migratedTree = core.migrateConversation({
+  id: "c-tree", title: "Cũ", updatedAt: now,
+  messages: [
+    { id: "u1", role: "user", text: "Blockchain là gì?", ts: now - 3000, status: "completed" },
+    { id: "a1", role: "assistant", text: "Bản A", ts: now - 2000, status: "completed" },
+    { id: "u2", role: "user", text: "Ứng dụng FUN?", ts: now - 1000, status: "completed" },
+    { id: "a2", role: "assistant", text: "Bản B", ts: now, status: "completed" },
+  ],
+}, "partition", now, 7 * 86400000, () => "generated");
+assert.equal(migratedTree.schemaVersion, 4);
+assert.equal(migratedTree.activeLeafId, "a2");
+assert.equal(migratedTree.messages[1].parentMessageId, "u1");
+assert.deepEqual(core.activePath(migratedTree).map((m: any) => m.id), ["u1", "a1", "u2", "a2"]);
+// Edit branch preserves old path; switching is local and context is path-only.
+migratedTree.messages.push({ id: "u2b", conversationId: "c-tree", parentMessageId: "a1", role: "user", text: "Nhánh mới", ts: now + 1, status: "completed" });
+migratedTree.messages.push({ id: "a2b", conversationId: "c-tree", parentMessageId: "u2b", role: "assistant", text: "Trả lời nhánh mới", ts: now + 2, status: "completed" });
+assert.equal(core.siblingsOf(migratedTree, "u2").length, 2);
+assert.deepEqual(core.switchBranch(migratedTree, "u2").map((m: any) => m.id), ["u1", "a1", "u2", "a2"]);
+assert.deepEqual(core.switchBranch(migratedTree, "u2b").map((m: any) => m.id), ["u1", "a1", "u2b", "a2b"]);
+assert.ok(!core.buildContext(core.activePath(migratedTree).slice(0, -1), 3500, 12).includes("Ứng dụng FUN"));
+// Regenerate sibling preserves both assistant versions.
+migratedTree.messages.push({ id: "a2c", conversationId: "c-tree", parentMessageId: "u2b", role: "assistant", text: "Bản tạo lại", ts: now + 3, status: "completed" });
+assert.equal(core.siblingsOf(migratedTree, "a2b").length, 2);
+assert.deepEqual(core.switchBranch(migratedTree, "a2b").map((m: any) => m.id), ["u1", "a1", "u2b", "a2b"]);
+assert.equal(core.conversationGroup(now, now), "Hôm nay");
+assert.equal(core.conversationGroup(now - 86400000, now), "Hôm qua");
+assert.equal(core.conversationGroup(now - 6 * 86400000, now), "7 ngày trước");
+assert.equal(core.conversationGroup(now - 20 * 86400000, now), "30 ngày trước");
+assert.equal(core.conversationGroup(now - 40 * 86400000, now), "Cũ hơn");
+const searchHits = core.searchConversations([migratedTree], "nhánh mới");
+assert.equal(searchHits.length, 1); assert.match(searchHits[0].snippet, /Nhánh mới/);
+for (const marker of ["triSidebarNew", "triArchivedList", "triAccountButton", "triChatPin", "triChatArchive", "Hỏi TRI bất cứ điều gì", "TRI có thể mắc lỗi"]) assert.ok(index.includes(marker), marker);
+for (const marker of ["CONVERSATIONS_PREFIX = \"tri-chat-conversations-v4-\"", "compositionstart", "event.keyCode !== 229", "core().switchBranch", "branchNavigator", "feedback-up", "activeRequest = { conversationId", "persistDraft", "searchConversations", "conversationGroup", "tri-checklist-item", "fence[1]"]) assert.ok(chat.includes(marker), marker);
+for (const marker of ["grid-template-columns:272px", "width:min(800px,100%)", ".tri-assistant-content", "100dvh", "env(safe-area-inset-bottom)", "@media(max-width:820px)", "translateX(-105%)", ".tri-chat-main.is-empty .tri-composer-wrap"]) assert.ok(css.includes(marker), marker);
+assert.ok(!chat.includes("messages = messages.slice(0, userIndex + 1)"));
+assert.ok(!chat.includes("tri-typing"));
 
 // Durable ANGEL quota: atomic caps, uncertain not refunded, pre-upstream release.
 const { TriBrainDurableStateCore } = await import("../src/brain/layer2a.ts");
@@ -270,7 +311,7 @@ assert.equal(selectRoute(respected, "angel-ai"), null);
 // Admin disable persists across a fresh core/runtime reading same storage.
 const restartedCore = new TriBrainDurableStateCore(legacyStorage as any);
 assert.equal(selectRoute(await restartedCore.getControl(angelFacts), "angel-ai"), null);
-assert.ok(chat.includes("TRI chưa được bật nguồn trả lời trên Preview này"));
+assert.ok(chat.includes("Nguồn trí tuệ hiện chưa khả dụng trên Preview này"));
 const { angelQuotaCapsFromEnv, capabilityFactsFromEnv } = await import("../functions/api/chat.ts");
 assert.deepEqual(angelQuotaCapsFromEnv({}), { dailyCap: 50, monthlyCap: 1000, valid: true });
 assert.equal(capabilityFactsFromEnv({ TRI_BRAIN_ENVIRONMENT: "preview", TRI_BRAIN_PROVIDER: "angel-ai", TRI_ANGEL_AI_API_KEY: "x" }).providers["angel-ai"].approved, true);

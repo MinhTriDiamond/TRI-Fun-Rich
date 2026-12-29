@@ -1,6 +1,6 @@
-// TRI chat frontend - Private Preview conversation experience.
-// Production tri.fun.rich keeps controls disabled in markup; this script
-// activates only on Preview/localhost. History is browser-local only.
+// TRI chat frontend - Private Preview, ChatGPT-class conversation experience.
+// Production controls stay disabled in markup; this activates only on
+// Preview/localhost. History is browser-local and identity-partitioned.
 (function () {
   "use strict";
   var host = location.hostname.toLowerCase();
@@ -10,15 +10,14 @@
 
   var LEGACY_STORAGE_KEY = "tri-chat-conversation-v1";
   var STORAGE_PREFIX = "tri-chat-conversation-v2-";
-  var CONVERSATIONS_PREFIX = "tri-chat-conversations-v3-";
+  var CONVERSATIONS_V3_PREFIX = "tri-chat-conversations-v3-";
+  var CONVERSATIONS_PREFIX = "tri-chat-conversations-v4-";
   var HISTORY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
   var PREF_PREFIX = "tri-chat-preferences-v2-";
-  var storageKey = null;
-  var preferenceKey = null;
-  var historyPartition = null;
-  var bootstrapped = false;
   var MAX_CONTEXT_CHARS = 3500;
   var MAX_CONTEXT_MESSAGES = 12;
+  var storageKey = null, preferenceKey = null, historyPartition = null;
+  var bootstrapped = false;
 
   document.addEventListener("DOMContentLoaded", function () {
     var form = document.querySelector(".tri-chat-box");
@@ -27,189 +26,203 @@
     var status = document.getElementById("triChatStatus");
     var thread = document.getElementById("triChatThread");
     var stop = document.getElementById("triChatStop");
-    var newButton = document.getElementById("triChatNew");
-    var deleteButton = document.getElementById("triChatDelete");
-    var scrollButton = document.getElementById("triChatScrollBottom");
-    var noSave = document.getElementById("triChatNoSave");
     var main = document.querySelector(".tri-chat-main");
     var plusButton = document.getElementById("triChatPlus");
     var chatMenu = document.getElementById("triChatMenu");
     var optionsButton = document.getElementById("triChatOptions");
     var optionsMenu = document.getElementById("triChatOptionsMenu");
+    var newButton = document.getElementById("triChatNew");
+    var sidebarNew = document.getElementById("triSidebarNew");
+    var sidebarSearchButton = document.getElementById("triSidebarSearch");
     var renameButton = document.getElementById("triChatRename");
+    var pinButton = document.getElementById("triChatPin");
+    var archiveButton = document.getElementById("triChatArchive");
+    var deleteButton = document.getElementById("triChatDelete");
+    var noSave = document.getElementById("triChatNoSave");
+    var scrollButton = document.getElementById("triChatScrollBottom");
     var conversationList = document.getElementById("triConversationList");
+    var archivedWrap = document.getElementById("triArchivedWrap");
+    var archivedToggle = document.getElementById("triArchivedToggle");
+    var archivedList = document.getElementById("triArchivedList");
+    var archivedCount = document.getElementById("triArchivedCount");
     var conversationSearch = document.getElementById("triConversationSearch");
-    var chatTitle = document.getElementById("triChatTitle");
     var sidebarToggle = document.getElementById("triSidebarToggle");
-    function closeMenu() {
-      if (chatMenu) chatMenu.hidden = true;
-      if (plusButton) plusButton.setAttribute("aria-expanded", "false");
-      if (optionsMenu) optionsMenu.hidden = true;
-      if (optionsButton) optionsButton.setAttribute("aria-expanded", "false");
-    }
-    if (optionsButton && optionsMenu) optionsButton.addEventListener("click", function (event) {
-      event.stopPropagation();
-      var opening = optionsMenu.hidden;
-      closeMenu();
-      optionsMenu.hidden = !opening;
-      optionsButton.setAttribute("aria-expanded", String(opening));
-    });
-    if (plusButton && chatMenu) plusButton.addEventListener("click", function (event) {
-      event.stopPropagation();
-      chatMenu.hidden = !chatMenu.hidden;
-      plusButton.setAttribute("aria-expanded", String(!chatMenu.hidden));
-    });
-    document.addEventListener("click", function (event) {
-      if ((chatMenu && !chatMenu.hidden && !chatMenu.contains(event.target)) ||
-          (optionsMenu && !optionsMenu.hidden && !optionsMenu.contains(event.target))) closeMenu();
-    });
-    document.addEventListener("keydown", function (event) {
-      if (event.key === "Escape") closeMenu();
-    });
-    if (sidebarToggle) {
-      var applySidebar = function (hidden) {
-        document.body.classList.toggle("tri-sidebar-hidden", hidden);
-        sidebarToggle.setAttribute("aria-expanded", String(!hidden));
-        try { localStorage.setItem("tri-sidebar-hidden", hidden ? "1" : "0"); } catch (e) {}
-      };
-      try { applySidebar(localStorage.getItem("tri-sidebar-hidden") === "1"); } catch (e) {}
-      sidebarToggle.addEventListener("click", function () {
-        applySidebar(!document.body.classList.contains("tri-sidebar-hidden"));
-      });
-    }
+    var headerSidebar = document.getElementById("triHeaderSidebar");
+    var sidebarClose = document.getElementById("triSidebarClose");
+    var sidebarBackdrop = document.getElementById("triSidebarBackdrop");
+    var accountButton = document.getElementById("triAccountButton");
+    var accountMenu = document.getElementById("triAccountMenu");
+    var privacyInfo = document.getElementById("triPrivacyInfo");
     if (!form || !input || !send || !status || !thread) return;
 
-    var messages = [];
-    var conversations = [];
-    var activeConversationId = null;
-    var controller = null;
-    var loading = false;
-    var editingId = null;
-    var saveTimer = null;
+    var conversations = [], messages = [], activeConversationId = null;
+    var controller = null, loading = false, editingId = null, saveTimer = null;
+    var composing = false, activeRequest = null;
     var reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var mobileQuery = window.matchMedia ? window.matchMedia("(max-width: 820px)") : { matches: false };
 
-    status.textContent = "";
-    render(true);
-    updateComposer();
-    bootstrapSession();
-
-    function uid() {
-      return "m-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+    function uid() { return "m-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10); }
+    function core() { return window.TriChatCore; }
+    function activeConversation() { return conversations.find(function (c) { return c.id === activeConversationId; }) || null; }
+    function refreshMessages() {
+      var active = activeConversation();
+      messages = active ? core().activePath(active) : [];
+      return messages;
     }
-    function normalizeMessages(parsed) {
-      if (!Array.isArray(parsed)) return [];
-      var cutoff = Date.now() - HISTORY_TTL_MS;
-      return parsed.filter(function (m) {
-        return m && (m.role === "user" || m.role === "assistant") &&
-          typeof m.text === "string" && Number(m.ts) >= cutoff;
-      }).slice(-100).map(function (m) {
-        return {
-          id: String(m.id || uid()), role: m.role, text: m.text.slice(0, 12000),
-          ts: Number(m.ts) || Date.now(),
-          status: m.status === "streaming" ? "interrupted" : (m.status || "completed"),
-          settlement: m.settlement || "", error: m.error || "", usageLabel: m.usageLabel || "",
-        };
-      });
-    }
-    function conversationTitle(msgs) {
-      var first = (msgs || []).find(function (m) { return m.role === "user" && m.text.trim(); });
-      var title = first ? first.text.trim().replace(/\s+/g, " ") : "Trò chuyện mới";
+    function titleFromMessages(all) {
+      var first = (all || []).filter(function (m) { return m.role === "user" && m.text.trim(); })
+        .sort(function (a, b) { return a.ts - b.ts; })[0];
+      var title = first ? first.text.trim().replace(/\s+/g, " ") : "Chat mới";
       return title.length > 48 ? title.slice(0, 48) + "…" : title;
     }
     function normalizeConversation(raw) {
-      if (!raw || typeof raw !== "object") return null;
-      var msgs = normalizeMessages(raw.messages || []);
-      var updatedAt = Number(raw.updatedAt) || (msgs.length ? msgs[msgs.length - 1].ts : Date.now());
-      if (updatedAt < Date.now() - HISTORY_TTL_MS && !msgs.length) return null;
-      return {
-        id: String(raw.id || uid()),
-        title: typeof raw.title === "string" && raw.title.trim() ? raw.title.slice(0, 80) : conversationTitle(msgs),
-        customTitle: raw.customTitle === true,
-        createdAt: Number(raw.createdAt) || updatedAt,
-        updatedAt: updatedAt,
-        messages: msgs,
-      };
+      var migrated = core().migrateConversation(raw, historyPartition, Date.now(), HISTORY_TTL_MS, uid);
+      if (!migrated) return null;
+      if (!migrated.customTitle) migrated.title = titleFromMessages(migrated.messages);
+      return migrated;
     }
-    function activeConversation() {
-      return conversations.find(function (c) { return c.id === activeConversationId; }) || null;
+    function newConversation() {
+      return normalizeConversation({ id: uid(), title: "Chat mới", messages: [], createdAt: Date.now(), updatedAt: Date.now() });
     }
     function syncActiveConversation() {
-      var active = activeConversation();
-      if (!active) return;
-      active.messages = messages;
-      active.updatedAt = messages.length ? Math.max(active.updatedAt, messages[messages.length - 1].ts) : active.updatedAt;
-      if (!active.customTitle) active.title = conversationTitle(messages);
+      var active = activeConversation(); if (!active) return;
+      active.updatedAt = Math.max(active.updatedAt, active.messages.length ?
+        Math.max.apply(null, active.messages.map(function (m) { return m.ts; })) : active.updatedAt);
+      if (!active.customTitle) active.title = titleFromMessages(active.messages);
+      refreshMessages();
+    }
+    function removeStoredHistory() {
+      try {
+        localStorage.removeItem(storageKey);
+        localStorage.removeItem(CONVERSATIONS_V3_PREFIX + historyPartition);
+        localStorage.removeItem(CONVERSATIONS_PREFIX + historyPartition);
+        localStorage.removeItem(LEGACY_STORAGE_KEY);
+      } catch (e) {}
     }
     function loadConversations() {
       conversations = []; activeConversationId = null; messages = [];
       if (!bootstrapped || !storageKey) return;
       if (noSave && noSave.checked) {
-        var fresh = normalizeConversation({ messages: [] });
-        conversations = [fresh]; activeConversationId = fresh.id; messages = fresh.messages;
-        return;
+        var fresh = newConversation(); conversations = [fresh]; activeConversationId = fresh.id; refreshMessages(); return;
       }
+      var parsed = null;
       try {
-        var parsed = JSON.parse(localStorage.getItem(CONVERSATIONS_PREFIX + historyPartition) || "null");
-        if (parsed && Array.isArray(parsed.conversations)) {
-          conversations = parsed.conversations.map(normalizeConversation).filter(Boolean)
-            .sort(function (a, b) { return b.updatedAt - a.updatedAt; }).slice(0, 50);
-          activeConversationId = parsed.activeId;
-        }
+        parsed = JSON.parse(localStorage.getItem(CONVERSATIONS_PREFIX + historyPartition) || "null");
+        if (!parsed) parsed = JSON.parse(localStorage.getItem(CONVERSATIONS_V3_PREFIX + historyPartition) || "null");
       } catch (e) {}
-      if (!conversations.length) {
-        // Migrate existing single-history v2 into first conversation.
-        var legacy = [];
-        try { legacy = normalizeMessages(JSON.parse(localStorage.getItem(storageKey) || "[]")); } catch (e) {}
-        var migrated = normalizeConversation({ messages: legacy });
-        conversations = [migrated]; activeConversationId = migrated.id;
+      if (parsed && Array.isArray(parsed.conversations)) {
+        conversations = parsed.conversations.map(normalizeConversation).filter(Boolean)
+          .sort(function (a, b) { return b.updatedAt - a.updatedAt; }).slice(0, 100);
+        activeConversationId = parsed.activeId;
       }
-      if (!activeConversation()) activeConversationId = conversations[0].id;
-      messages = activeConversation().messages;
+      if (!conversations.length) {
+        var legacy = [];
+        try { legacy = JSON.parse(localStorage.getItem(storageKey) || "[]"); } catch (e) {}
+        var migrated = normalizeConversation({ id: uid(), messages: Array.isArray(legacy) ? legacy : [] });
+        conversations = [migrated || newConversation()]; activeConversationId = conversations[0].id;
+      }
+      var active = activeConversation();
+      if (!active || active.archived) {
+        active = conversations.find(function (c) { return !c.archived; }) || conversations[0];
+        activeConversationId = active.id;
+      }
+      refreshMessages();
+      input.value = active.draft || "";
     }
     function saveMessagesNow() {
       if (!bootstrapped || !storageKey) return;
       syncActiveConversation();
-      if (noSave && noSave.checked) {
-        try {
-          localStorage.removeItem(storageKey);
-          localStorage.removeItem(CONVERSATIONS_PREFIX + historyPartition);
-        } catch (e) {}
-        return;
-      }
+      if (noSave && noSave.checked) { removeStoredHistory(); renderConversationList(); return; }
       try {
         localStorage.setItem(CONVERSATIONS_PREFIX + historyPartition, JSON.stringify({
-          version: 3, activeId: activeConversationId,
-          conversations: conversations.slice(0, 50),
+          version: 4, schemaVersion: 4, activeId: activeConversationId,
+          conversations: conversations.slice(0, 100),
         }));
-      } catch (e) { status.textContent = "Không lưu được lịch sử trên thiết bị này."; }
+      } catch (e) { setStatus("Không lưu được lịch sử trên thiết bị này.", true); }
       renderConversationList();
     }
-    function renderConversationList() {
-      if (chatTitle) {
-        var active = activeConversation();
-        chatTitle.textContent = active && active.messages.length ? active.title : "TRI - Triumph";
-      }
-      if (!conversationList) return;
-      conversationList.textContent = "";
-      var query = conversationSearch ? conversationSearch.value.trim().toLowerCase() : "";
-      conversations.filter(function (c) {
-        return !query || c.title.toLowerCase().indexOf(query) >= 0;
-      }).forEach(function (c) {
-        var item = document.createElement("button");
-        item.type = "button"; item.className = "tri-conversation-item" + (c.id === activeConversationId ? " is-active" : "");
-        item.setAttribute("role", "listitem");
-        item.textContent = c.title;
-        item.dataset.conversationId = c.id;
-        item.disabled = loading || !bootstrapped;
-        item.addEventListener("click", function () {
-          if (loading || c.id === activeConversationId) return;
-          syncActiveConversation(); saveMessagesNow();
-          activeConversationId = c.id; messages = c.messages; editingId = null;
-          saveMessagesNow(); render(true); input.focus();
-        });
-        conversationList.appendChild(item);
+    function saveMessages() {
+      if (saveTimer) clearTimeout(saveTimer);
+      saveTimer = setTimeout(saveMessagesNow, 300);
+    }
+    function setStatus(text, alert) {
+      status.textContent = text || "";
+      status.classList.toggle("is-alert", !!alert);
+    }
+
+    function closeMenus(except) {
+      [[chatMenu, plusButton], [optionsMenu, optionsButton], [accountMenu, accountButton]].forEach(function (pair) {
+        if (pair[0] && pair[0] !== except) pair[0].hidden = true;
+        if (pair[1] && pair[0] !== except) pair[1].setAttribute("aria-expanded", "false");
+      });
+      document.querySelectorAll(".tri-conversation-menu").forEach(function (menu) {
+        if (menu !== except) menu.hidden = true;
       });
     }
+    function toggleMenu(menu, button) {
+      if (!menu || !button) return;
+      var opening = menu.hidden; closeMenus();
+      menu.hidden = !opening; button.setAttribute("aria-expanded", String(opening));
+      if (opening) {
+        var first = menu.querySelector("button:not(:disabled), input:not(:disabled)");
+        if (first) first.focus();
+      }
+    }
+    if (optionsButton) optionsButton.addEventListener("click", function (e) { e.stopPropagation(); toggleMenu(optionsMenu, optionsButton); });
+    if (plusButton) plusButton.addEventListener("click", function (e) { e.stopPropagation(); toggleMenu(chatMenu, plusButton); });
+    if (accountButton) accountButton.addEventListener("click", function (e) { e.stopPropagation(); toggleMenu(accountMenu, accountButton); });
+    document.addEventListener("click", function (e) {
+      if (!e.target.closest(".tri-chat-menu,.tri-chat-options-menu,.tri-account-menu,.tri-conversation-menu,#triChatPlus,#triChatOptions,#triAccountButton,.tri-conversation-more")) closeMenus();
+    });
+    document.addEventListener("keydown", function (e) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault(); openSidebar(); if (conversationSearch) { conversationSearch.focus(); conversationSearch.select(); }
+      }
+      if (e.key === "Escape") { closeMenus(); closeMobileSidebar(); }
+    });
+    if (privacyInfo) privacyInfo.addEventListener("click", function () {
+      closeMenus();
+      setStatus("Lịch sử chat chỉ lưu trên thiết bị này tối đa 7 ngày theo phân vùng danh tính. Không lưu lịch sử sẽ xóa bản lưu trên thiết bị; dữ liệu xử lý tại nhà cung cấp và nhật ký kiểm toán tuân theo chính sách riêng.", true);
+    });
+
+    function applySidebarState() {
+      var hidden = false;
+      try { hidden = localStorage.getItem("tri-sidebar-hidden") === "1"; } catch (e) {}
+      document.body.classList.toggle("tri-sidebar-hidden", hidden && !mobileQuery.matches);
+      document.body.classList.remove("tri-sidebar-open");
+      if (sidebarBackdrop) sidebarBackdrop.hidden = true;
+      if (sidebarToggle) sidebarToggle.setAttribute("aria-expanded", String(!hidden));
+    }
+    function openSidebar() {
+      if (mobileQuery.matches) {
+        document.body.classList.add("tri-sidebar-open");
+        if (sidebarBackdrop) sidebarBackdrop.hidden = false;
+      } else {
+        document.body.classList.remove("tri-sidebar-hidden");
+        try { localStorage.setItem("tri-sidebar-hidden", "0"); } catch (e) {}
+      }
+    }
+    function closeMobileSidebar() {
+      document.body.classList.remove("tri-sidebar-open");
+      if (sidebarBackdrop) sidebarBackdrop.hidden = true;
+    }
+    function toggleSidebar() {
+      if (mobileQuery.matches) {
+        if (document.body.classList.contains("tri-sidebar-open")) closeMobileSidebar(); else openSidebar();
+        return;
+      }
+      var hidden = !document.body.classList.contains("tri-sidebar-hidden");
+      document.body.classList.toggle("tri-sidebar-hidden", hidden);
+      if (sidebarToggle) sidebarToggle.setAttribute("aria-expanded", String(!hidden));
+      try { localStorage.setItem("tri-sidebar-hidden", hidden ? "1" : "0"); } catch (e) {}
+    }
+    [sidebarToggle, headerSidebar, sidebarClose].forEach(function (button) {
+      if (button) button.addEventListener("click", toggleSidebar);
+    });
+    if (sidebarBackdrop) sidebarBackdrop.addEventListener("click", closeMobileSidebar);
+    if (mobileQuery.addEventListener) mobileQuery.addEventListener("change", applySidebarState);
+    applySidebarState();
+
     function loadPreference() {
       try {
         var pref = JSON.parse(localStorage.getItem(preferenceKey) || "{}");
@@ -222,25 +235,22 @@
     }
     function cleanupHistory() {
       try {
-        window.TriChatCore.cleanupHistoryStorage(localStorage, STORAGE_PREFIX, HISTORY_TTL_MS, Date.now());
-        window.TriChatCore.cleanupHistoryStorage(localStorage, CONVERSATIONS_PREFIX, HISTORY_TTL_MS, Date.now());
+        core().cleanupHistoryStorage(localStorage, STORAGE_PREFIX, HISTORY_TTL_MS, Date.now());
+        core().cleanupHistoryStorage(localStorage, CONVERSATIONS_V3_PREFIX, HISTORY_TTL_MS, Date.now());
+        core().cleanupHistoryStorage(localStorage, CONVERSATIONS_PREFIX, HISTORY_TTL_MS, Date.now());
         localStorage.removeItem(LEGACY_STORAGE_KEY);
       } catch (e) {}
     }
     function setComposerEnabled(enabled) {
       input.disabled = !enabled;
-      if (newButton) newButton.disabled = !enabled;
-      if (deleteButton) deleteButton.disabled = !enabled;
-      if (noSave) noSave.disabled = !enabled;
-      if (renameButton) renameButton.disabled = !enabled;
-      if (conversationSearch) conversationSearch.disabled = !enabled;
-      updateComposer();
+      [newButton, sidebarNew, sidebarSearchButton, renameButton, pinButton, archiveButton, deleteButton, noSave, conversationSearch]
+        .forEach(function (el) { if (el) el.disabled = !enabled; });
+      updateComposer(); renderConversationList();
     }
     function bootstrapSession() {
-      bootstrapped = false; messages = []; editingId = null;
+      bootstrapped = false; conversations = []; messages = []; editingId = null;
       storageKey = null; preferenceKey = null; historyPartition = null;
-      setComposerEnabled(false); render(true);
-      cleanupHistory();
+      setComposerEnabled(false); render(true); cleanupHistory();
       return fetch("/api/chat/session", { method: "GET", headers: { accept: "application/json" } })
         .then(function (response) {
           var type = response.headers.get("content-type") || "";
@@ -253,66 +263,191 @@
           historyPartition = session.historyPartition;
           storageKey = STORAGE_PREFIX + historyPartition;
           preferenceKey = PREF_PREFIX + historyPartition;
-          loadPreference();
-          bootstrapped = true;
-          loadConversations();
-          setComposerEnabled(true);
-          render(true);
-          status.classList.remove("is-alert"); status.textContent = "";
+          loadPreference(); bootstrapped = true; loadConversations();
+          setComposerEnabled(true); render(true); setStatus("", false);
         }).catch(function () {
-          bootstrapped = false; messages = []; render(true);
-          status.classList.add("is-alert");
-          status.textContent = "Chưa xác thực được phiên riêng tư. Hãy tải lại trang và đăng nhập Cloudflare Access.";
+          bootstrapped = false; conversations = []; messages = []; render(true);
+          setStatus("Chưa xác thực được phiên riêng tư. Hãy tải lại trang và đăng nhập Cloudflare Access.", true);
         });
-    }
-    function saveMessages() {
-      if (saveTimer) clearTimeout(saveTimer);
-      saveTimer = setTimeout(saveMessagesNow, 350);
     }
     function adoptHistoryPartition(partition) {
       if (!partition || partition === historyPartition) return true;
-      status.textContent = "Danh tính phiên đã thay đổi. TRI sẽ tải lại đúng phân vùng lịch sử.";
-      bootstrapSession();
-      return false;
+      setStatus("Danh tính phiên đã thay đổi. TRI sẽ tải lại đúng phân vùng lịch sử.", true);
+      bootstrapSession(); return false;
     }
     window.addEventListener("storage", function (event) {
       if (!bootstrapped) return;
       if (event.key === preferenceKey) {
         loadPreference();
-        if (noSave && noSave.checked) {
-          try {
-            localStorage.removeItem(storageKey);
-            localStorage.removeItem(CONVERSATIONS_PREFIX + historyPartition);
-          } catch (e) {}
-          status.textContent = "Chế độ không lưu lịch sử đã đồng bộ từ một tab khác.";
-        } else if (!loading) {
-          loadConversations(); render(false);
-        }
+        if (noSave && noSave.checked) { removeStoredHistory(); setStatus("Chế độ không lưu lịch sử đã đồng bộ từ một tab khác.", false); }
+        else if (!loading) { loadConversations(); render(false); }
         return;
       }
       if (event.key !== CONVERSATIONS_PREFIX + historyPartition || loading) return;
-      if (noSave && noSave.checked) {
-        try { localStorage.removeItem(CONVERSATIONS_PREFIX + historyPartition); } catch (e) {}
-        return;
-      }
+      if (noSave && noSave.checked) { removeStoredHistory(); return; }
       loadConversations(); editingId = null; render(false);
-      status.textContent = "Lịch sử đã đồng bộ từ một tab khác trên thiết bị này.";
+      setStatus("Lịch sử đã đồng bộ từ một tab khác trên thiết bị này.", false);
     });
     if (noSave) noSave.addEventListener("change", function () {
       if (!bootstrapped) return;
       savePreference();
       if (noSave.checked) {
-        try {
-          localStorage.removeItem(storageKey);
-          localStorage.removeItem(CONVERSATIONS_PREFIX + historyPartition);
-          localStorage.removeItem(LEGACY_STORAGE_KEY);
-        } catch (e) {}
-        status.textContent = "Đã bật không lưu lịch sử và xóa bản lưu trên thiết bị này.";
-      } else { saveMessagesNow(); status.textContent = "Lịch sử sẽ lưu trên thiết bị này tối đa 7 ngày."; }
+        removeStoredHistory();
+        setStatus("Đã bật không lưu lịch sử và xóa bản lưu trên thiết bị này.", false);
+      } else { saveMessagesNow(); setStatus("Lịch sử sẽ lưu trên thiết bị này tối đa 7 ngày.", false); }
     });
-    function nearBottom() {
-      return thread.scrollHeight - thread.scrollTop - thread.clientHeight < 140;
+
+    function conversationRow(result, archived) {
+      var c = result.conversation;
+      var row = document.createElement("div");
+      row.className = "tri-conversation-row" + (c.id === activeConversationId ? " is-active" : "");
+      row.setAttribute("role", "listitem");
+      var item = document.createElement("button");
+      item.type = "button"; item.className = "tri-conversation-item";
+      item.disabled = loading || !bootstrapped;
+      var title = document.createElement("span"); title.textContent = (c.pinned ? "📌 " : "") + c.title;
+      item.appendChild(title);
+      if (result.snippet) {
+        var snippet = document.createElement("small"); snippet.textContent = result.snippet; item.appendChild(snippet);
+      }
+      item.addEventListener("click", function () { switchConversation(c.id); });
+      var more = document.createElement("button");
+      more.type = "button"; more.className = "tri-conversation-more"; more.textContent = "…";
+      more.setAttribute("aria-label", "Tùy chọn " + c.title); more.dataset.tooltip = "Tùy chọn";
+      more.setAttribute("aria-haspopup", "menu"); more.setAttribute("aria-expanded", "false");
+      more.disabled = loading || !bootstrapped;
+      var menu = document.createElement("div");
+      menu.className = "tri-conversation-menu"; menu.setAttribute("role", "menu"); menu.hidden = true;
+      function menuButton(label, action) {
+        var b = document.createElement("button"); b.type = "button"; b.textContent = label; b.setAttribute("role", "menuitem");
+        b.addEventListener("click", function (e) { e.stopPropagation(); closeMenus(); action(c); });
+        menu.appendChild(b);
+      }
+      menuButton("Đổi tên", renameConversation);
+      menuButton(c.pinned ? "Bỏ ghim" : "Ghim", function () { c.pinned = !c.pinned; saveMessagesNow(); });
+      menuButton(archived ? "Khôi phục" : "Lưu trữ", function () { setArchived(c, !archived); });
+      menuButton("Xóa", deleteConversation);
+      more.addEventListener("click", function (e) {
+        e.stopPropagation(); var opening = menu.hidden; closeMenus();
+        menu.hidden = !opening; more.setAttribute("aria-expanded", String(opening));
+      });
+      row.appendChild(item); row.appendChild(more); row.appendChild(menu);
+      return row;
     }
+    function renderConversationList() {
+      if (!conversationList) return;
+      conversationList.textContent = "";
+      if (archivedList) archivedList.textContent = "";
+      var query = conversationSearch ? conversationSearch.value.trim() : "";
+      var visible = conversations.filter(function (c) { return !c.archived; })
+        .sort(function (a, b) { return Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt; });
+      var results = core().searchConversations(visible, query);
+      if (query) {
+        var heading = document.createElement("p"); heading.className = "tri-conversation-group"; heading.textContent = "Kết quả tìm kiếm";
+        conversationList.appendChild(heading);
+        if (!results.length) {
+          var empty = document.createElement("p"); empty.className = "tri-conversation-empty"; empty.textContent = "Không tìm thấy cuộc trò chuyện.";
+          conversationList.appendChild(empty);
+        }
+        results.forEach(function (result) { conversationList.appendChild(conversationRow(result, false)); });
+      } else {
+        var pinned = results.filter(function (r) { return r.conversation.pinned; });
+        var rest = results.filter(function (r) { return !r.conversation.pinned; });
+        if (pinned.length) {
+          var ph = document.createElement("p"); ph.className = "tri-conversation-group"; ph.textContent = "Đã ghim";
+          conversationList.appendChild(ph);
+          pinned.forEach(function (r) { conversationList.appendChild(conversationRow(r, false)); });
+        }
+        var lastGroup = "";
+        rest.forEach(function (result) {
+          var group = core().conversationGroup(result.conversation.updatedAt, Date.now());
+          if (group !== lastGroup) {
+            lastGroup = group;
+            var h = document.createElement("p"); h.className = "tri-conversation-group"; h.textContent = group;
+            conversationList.appendChild(h);
+          }
+          conversationList.appendChild(conversationRow(result, false));
+        });
+      }
+      var archived = conversations.filter(function (c) { return c.archived; })
+        .sort(function (a, b) { return b.updatedAt - a.updatedAt; });
+      if (archivedWrap) archivedWrap.hidden = !archived.length;
+      if (archivedCount) archivedCount.textContent = archived.length ? "(" + archived.length + ")" : "";
+      if (archivedList) core().searchConversations(archived, query)
+        .forEach(function (r) { archivedList.appendChild(conversationRow(r, true)); });
+      var active = activeConversation();
+      if (pinButton) pinButton.textContent = active && active.pinned ? "📌 Bỏ ghim" : "📌 Ghim";
+      if (archiveButton) archiveButton.textContent = active && active.archived ? "▣ Khôi phục" : "▣ Lưu trữ";
+    }
+    if (archivedToggle) archivedToggle.addEventListener("click", function () {
+      var opening = archivedList.hidden; archivedList.hidden = !opening;
+      archivedToggle.setAttribute("aria-expanded", String(opening));
+    });
+    if (conversationSearch) conversationSearch.addEventListener("input", renderConversationList);
+    if (sidebarSearchButton) sidebarSearchButton.addEventListener("click", function () {
+      openSidebar(); if (conversationSearch) conversationSearch.focus();
+    });
+
+    function persistDraft() {
+      var active = activeConversation(); if (!active) return;
+      active.draft = input.value.slice(0, 12000); saveMessages();
+    }
+    function switchConversation(id) {
+      if (loading || !bootstrapped || id === activeConversationId) { closeMobileSidebar(); return; }
+      var target = conversations.find(function (c) { return c.id === id; });
+      if (!target) return;
+      persistDraft(); syncActiveConversation();
+      activeConversationId = id; editingId = null; refreshMessages();
+      input.value = target.draft || "";
+      saveMessagesNow(); render(true); updateComposer(); closeMobileSidebar(); input.focus();
+    }
+    function createNewConversation() {
+      if (loading || !bootstrapped) return;
+      persistDraft(); syncActiveConversation();
+      var fresh = newConversation();
+      conversations.unshift(fresh); activeConversationId = fresh.id; editingId = null;
+      input.value = ""; refreshMessages(); saveMessagesNow(); render(true); updateComposer();
+      closeMobileSidebar(); input.focus();
+    }
+    function renameConversation(c) {
+      if (loading || !c) return;
+      var title = window.prompt("Tên cuộc trò chuyện", c.title);
+      if (title === null) return;
+      title = title.trim().slice(0, 80); if (!title) return;
+      c.title = title; c.customTitle = true; saveMessagesNow();
+    }
+    function ensureActiveAfterRemoval() {
+      var active = activeConversation();
+      if (active && !active.archived) { refreshMessages(); return; }
+      var next = conversations.find(function (c) { return !c.archived; });
+      if (!next) { next = newConversation(); conversations.unshift(next); }
+      activeConversationId = next.id; input.value = next.draft || ""; refreshMessages();
+    }
+    function setArchived(c, archived) {
+      if (loading || !c) return;
+      c.archived = archived; ensureActiveAfterRemoval(); saveMessagesNow(); render(true); updateComposer();
+      setStatus(archived ? "Đã lưu trữ cuộc trò chuyện." : "Đã khôi phục cuộc trò chuyện.", false);
+    }
+    function deleteConversation(c) {
+      if (loading || !c) return;
+      if (!window.confirm("Xóa cuộc trò chuyện này trên thiết bị? Việc này không xóa dữ liệu ở nhà cung cấp hoặc nhật ký kiểm toán.")) return;
+      conversations = conversations.filter(function (item) { return item.id !== c.id; });
+      ensureActiveAfterRemoval(); editingId = null; saveMessagesNow(); render(true); updateComposer();
+      setStatus("Đã xóa cuộc trò chuyện trên thiết bị này.", false);
+    }
+    if (newButton) newButton.addEventListener("click", function () { closeMenus(); createNewConversation(); });
+    if (sidebarNew) sidebarNew.addEventListener("click", createNewConversation);
+    if (renameButton) renameButton.addEventListener("click", function () { closeMenus(); renameConversation(activeConversation()); });
+    if (pinButton) pinButton.addEventListener("click", function () {
+      closeMenus(); var active = activeConversation(); if (!active || loading) return;
+      active.pinned = !active.pinned; saveMessagesNow();
+    });
+    if (archiveButton) archiveButton.addEventListener("click", function () {
+      closeMenus(); var active = activeConversation(); if (active) setArchived(active, !active.archived);
+    });
+    if (deleteButton) deleteButton.addEventListener("click", function () { closeMenus(); deleteConversation(activeConversation()); });
+
+    function nearBottom() { return thread.scrollHeight - thread.scrollTop - thread.clientHeight < 80; }
     function scrollToBottom(smooth) {
       thread.scrollTo({ top: thread.scrollHeight, behavior: smooth && !reducedMotion ? "smooth" : "auto" });
       if (scrollButton) scrollButton.hidden = true;
@@ -340,8 +475,8 @@
           var code = document.createElement("code"); code.textContent = token.slice(1, -1); parent.appendChild(code);
         } else {
           var split = token.indexOf("]("); var href = token.slice(split + 2, -1);
-          var safeUrl = window.TriChatCore.validExternalUrl(href);
-          if (!safeUrl) { parent.appendChild(document.createTextNode(token.slice(1, split))); }
+          var safeUrl = core().validExternalUrl(href);
+          if (!safeUrl) parent.appendChild(document.createTextNode(token.slice(1, split)));
           else {
             var link = document.createElement("a"); link.href = safeUrl.href; link.target = "_blank"; link.rel = "noopener noreferrer";
             link.textContent = token.slice(1, split) + " (" + safeUrl.hostname + ")";
@@ -354,18 +489,23 @@
     }
     function renderMarkdown(container, text) {
       container.textContent = "";
-      var lines = String(text || "").split("\n"); var list = null, listType = "";
+      var lines = String(text || "").split("\n"), list = null, listType = "";
       function closeList() { list = null; listType = ""; }
       for (var i = 0; i < lines.length; i++) {
         var line = lines[i];
-        if (/^```/.test(line.trim())) {
+        var fence = line.trim().match(/^```([A-Za-z0-9_+-]{0,24})\s*$/);
+        if (fence) {
           closeList(); var codeLines = []; i++;
           while (i < lines.length && !/^```/.test(lines[i].trim())) { codeLines.push(lines[i]); i++; }
           var wrap = document.createElement("div"); wrap.className = "tri-code-block";
+          var head = document.createElement("div"); head.className = "tri-code-head";
+          var lang = document.createElement("span"); lang.textContent = fence[1] || "code"; head.appendChild(lang);
+          var copy = document.createElement("button"); copy.type = "button"; copy.textContent = "❐";
+          copy.dataset.tooltip = "Sao chép code"; copy.setAttribute("aria-label", "Sao chép code");
+          copy.dataset.copyCode = codeLines.join("\n"); head.appendChild(copy); wrap.appendChild(head);
           var pre = document.createElement("pre"); var code = document.createElement("code");
           code.textContent = codeLines.join("\n"); pre.appendChild(code); wrap.appendChild(pre);
-          var copy = document.createElement("button"); copy.type = "button"; copy.textContent = "❐"; copy.dataset.tooltip = "Sao chép code"; copy.setAttribute("aria-label", "Sao chép code");
-          copy.dataset.copyCode = codeLines.join("\n"); wrap.appendChild(copy); container.appendChild(wrap); continue;
+          container.appendChild(wrap); continue;
         }
         if (/^\s*\|.*\|\s*$/.test(line) && i + 1 < lines.length && /^\s*\|?[\s:|-]+\|?\s*$/.test(lines[i + 1])) {
           closeList(); var tableWrap = document.createElement("div"); tableWrap.className = "tri-table-wrap";
@@ -378,78 +518,117 @@
             }); table.appendChild(tr);
           }); tableWrap.appendChild(table); container.appendChild(tableWrap); continue;
         }
-        var bullet = line.match(/^\s*[-*]\s+(.+)$/); var numbered = line.match(/^\s*\d+[.)]\s+(.+)$/);
-        if (bullet || numbered) {
-          var type = bullet ? "ul" : "ol";
+        var check = line.match(/^\s*[-*]\s+\[( |x|X)\]\s+(.+)$/);
+        var bullet = line.match(/^\s*[-*]\s+(.+)$/);
+        var numbered = line.match(/^\s*\d+[.)]\s+(.+)$/);
+        if (check || bullet || numbered) {
+          var type = numbered ? "ol" : "ul";
           if (!list || listType !== type) { list = document.createElement(type); listType = type; container.appendChild(list); }
-          var item = document.createElement("li"); appendInline(item, (bullet || numbered)[1]); list.appendChild(item); continue;
+          var item = document.createElement("li");
+          if (check) {
+            item.className = "tri-checklist-item";
+            var box = document.createElement("input"); box.type = "checkbox"; box.disabled = true;
+            box.checked = check[1].toLowerCase() === "x"; box.setAttribute("aria-label", check[2]);
+            item.appendChild(box); appendInline(item, check[2]);
+          } else appendInline(item, (bullet || numbered)[1]);
+          list.appendChild(item); continue;
         }
         closeList(); if (!line.trim()) continue;
+        if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) { container.appendChild(document.createElement("hr")); continue; }
         var heading = line.match(/^(#{1,6})\s+(.+)$/); var quote = line.match(/^>\s?(.*)$/);
-        var node = document.createElement(heading ? "h" + Math.min(6, heading[1].length + 2) : (quote ? "blockquote" : "p"));
+        var node = document.createElement(heading ? "h" + heading[1].length : (quote ? "blockquote" : "p"));
         appendInline(node, heading ? heading[2] : (quote ? quote[1] : line)); container.appendChild(node);
       }
       if (!container.childNodes.length) container.textContent = text || "";
     }
-    function timeLabel(ts) {
-      try { return new Date(ts).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }); }
-      catch (e) { return ""; }
-    }
-    var ACTION_ICONS = { copy: "❐", edit: "✎", regenerate: "⟳", retry: "↩", "save-edit": "✓", "cancel-edit": "×" };
-    function actionButton(label, action, id) {
+
+    var ACTION_ICONS = { copy: "❐", edit: "✎", regenerate: "⟳", retry: "↩", "save-edit": "✓", "cancel-edit": "×", "feedback-up": "👍", "feedback-down": "👎" };
+    function actionButton(label, action, id, pressed) {
       var button = document.createElement("button");
       button.type = "button"; button.textContent = ACTION_ICONS[action] || label;
       button.dataset.tooltip = label; button.setAttribute("aria-label", label);
-      button.dataset.action = action; button.dataset.id = id;
-      button.disabled = loading;
+      button.dataset.action = action; button.dataset.id = id; button.disabled = loading;
+      if (pressed !== undefined) button.setAttribute("aria-pressed", String(pressed));
+      if (pressed) button.classList.add("is-selected");
       return button;
     }
+    function branchNavigator(message) {
+      var active = activeConversation(); if (!active) return null;
+      var siblings = core().siblingsOf(active, message.id);
+      if (siblings.length < 2) return null;
+      var index = siblings.findIndex(function (m) { return m.id === message.id; });
+      var nav = document.createElement("span"); nav.className = "tri-branch-nav";
+      nav.setAttribute("aria-label", "Phiên bản " + (index + 1) + " trên " + siblings.length);
+      [["‹", index - 1, "Phiên bản trước"], ["›", index + 1, "Phiên bản tiếp"]].forEach(function (spec, order) {
+        var b = document.createElement("button"); b.type = "button"; b.textContent = spec[0];
+        b.dataset.tooltip = spec[2]; b.setAttribute("aria-label", spec[2]);
+        b.dataset.action = "branch"; b.dataset.id = siblings[spec[1]] ? siblings[spec[1]].id : "";
+        b.disabled = loading || spec[1] < 0 || spec[1] >= siblings.length;
+        nav.appendChild(b);
+        if (order === 0) {
+          var count = document.createElement("span"); count.textContent = (index + 1) + "/" + siblings.length; nav.appendChild(count);
+        }
+      });
+      return nav;
+    }
+    function captureAnchor() {
+      if (nearBottom()) return null;
+      var threadRect = thread.getBoundingClientRect();
+      var rows = thread.querySelectorAll(".tri-message");
+      for (var i = 0; i < rows.length; i++) {
+        var rect = rows[i].getBoundingClientRect();
+        if (rect.bottom > threadRect.top) return { id: rows[i].dataset.id, offset: rect.top - threadRect.top };
+      }
+      return null;
+    }
+    function restoreAnchor(anchor) {
+      if (!anchor) return;
+      var row = thread.querySelector('[data-id="' + anchor.id + '"]'); if (!row) return;
+      var delta = row.getBoundingClientRect().top - thread.getBoundingClientRect().top - anchor.offset;
+      thread.scrollTop += delta;
+    }
     function render(forceBottom) {
-      var wasNearBottom = nearBottom();
+      var wasNearBottom = nearBottom(), anchor = forceBottom ? null : captureAnchor();
+      refreshMessages();
       thread.textContent = "";
-      if (main) main.classList.toggle("has-conversation", messages.length > 0);
-      // Empty new chat: greeting only, no explanatory block.
-      messages.forEach(function (message, index) {
+      if (main) {
+        main.classList.toggle("has-conversation", messages.length > 0);
+        main.classList.toggle("is-empty", messages.length === 0);
+      }
+      messages.forEach(function (message) {
         var row = document.createElement("article");
-        row.className = "tri-message tri-message-" + message.role;
-        row.dataset.id = message.id;
-        var meta = document.createElement("div");
-        meta.className = "tri-message-meta";
-        meta.textContent = timeLabel(message.ts);
-        meta.title = [message.settlement, message.usageLabel].filter(Boolean).join(" · ");
-        row.appendChild(meta);
-
+        row.className = "tri-message tri-message-" + message.role; row.dataset.id = message.id;
         if (editingId === message.id) {
           var editor = document.createElement("textarea");
           editor.className = "tri-message-editor"; editor.value = message.text;
           editor.rows = Math.min(8, Math.max(2, message.text.split("\n").length + 1));
-          editor.setAttribute("aria-label", "Sửa câu hỏi đã gửi");
-          row.appendChild(editor);
-          var editActions = document.createElement("div");
-          editActions.className = "tri-message-actions";
-          editActions.appendChild(actionButton("Lưu và gửi lại", "save-edit", message.id));
-          editActions.appendChild(actionButton("Hủy sửa", "cancel-edit", message.id));
-          row.appendChild(editActions);
+          editor.setAttribute("aria-label", "Sửa câu hỏi đã gửi"); row.appendChild(editor);
+          var editActions = document.createElement("div"); editActions.className = "tri-message-actions";
+          var save = document.createElement("button"); save.type = "button"; save.textContent = "Gửi";
+          save.dataset.action = "save-edit"; save.dataset.id = message.id; save.className = "tri-edit-send";
+          var cancel = document.createElement("button"); cancel.type = "button"; cancel.textContent = "Hủy";
+          cancel.dataset.action = "cancel-edit"; cancel.dataset.id = message.id; cancel.className = "tri-edit-cancel";
+          editActions.appendChild(cancel); editActions.appendChild(save); row.appendChild(editActions);
           setTimeout(function () { editor.focus(); editor.setSelectionRange(editor.value.length, editor.value.length); }, 0);
         } else {
           var bubble = document.createElement("div");
-          bubble.className = "tri-message-bubble";
-          if (message.role === "assistant" && !message.text && loading) {
-            bubble.innerHTML = '<span class="tri-typing" aria-label="TRI đang trả lời"><i></i><i></i><i></i></span>';
-          } else {
-            renderMarkdown(bubble, message.text);
-          }
+          bubble.className = message.role === "user" ? "tri-message-bubble" : "tri-assistant-content";
+          if (message.role === "assistant" && !message.text && loading && activeRequest && activeRequest.messageId === message.id) {
+            var waiting = document.createElement("span"); waiting.className = "tri-waiting"; waiting.textContent = "TRI đang trả lời...";
+            bubble.appendChild(waiting);
+          } else renderMarkdown(bubble, message.text);
           if (message.error) {
-            var error = document.createElement("p");
-            error.className = "tri-message-error"; error.textContent = message.error;
+            var error = document.createElement("p"); error.className = "tri-message-error"; error.textContent = message.error;
             bubble.appendChild(error);
           }
           row.appendChild(bubble);
-          var actions = document.createElement("div");
-          actions.className = "tri-message-actions";
+          var actions = document.createElement("div"); actions.className = "tri-message-actions";
+          var nav = branchNavigator(message); if (nav) actions.appendChild(nav);
           actions.appendChild(actionButton("Sao chép", "copy", message.id));
           if (message.role === "user") actions.appendChild(actionButton("Sửa", "edit", message.id));
-          if (message.role === "assistant" && index === messages.length - 1) {
+          if (message.role === "assistant" && message.status === "completed") {
+            actions.appendChild(actionButton("Đánh giá tốt", "feedback-up", message.id, message.feedback === "up"));
+            actions.appendChild(actionButton("Đánh giá chưa tốt", "feedback-down", message.id, message.feedback === "down"));
             actions.appendChild(actionButton("Tạo lại", "regenerate", message.id));
           }
           if (message.status === "failed" || message.status === "cancelled" || message.status === "interrupted") {
@@ -459,107 +638,91 @@
         }
         thread.appendChild(row);
       });
-      renderConversationList();
-      saveMessages();
+      renderConversationList(); saveMessages();
       if (forceBottom || wasNearBottom) scrollToBottom(false);
-      else if (scrollButton) scrollButton.hidden = false;
+      else { restoreAnchor(anchor); if (scrollButton) scrollButton.hidden = false; }
     }
     function updateAssistantBubble(message) {
+      if (!activeRequest || activeRequest.conversationId !== activeConversationId) return;
       var row = thread.querySelector('[data-id="' + message.id + '"]');
       if (!row) { render(false); return; }
       var wasNearBottom = nearBottom();
-      var bubble = row.querySelector(".tri-message-bubble");
+      var bubble = row.querySelector(".tri-assistant-content");
       if (bubble) {
-        if (!message.text && loading) bubble.innerHTML = '<span class="tri-typing" aria-label="TRI đang chờ phản hồi đầy đủ"><i></i><i></i><i></i></span>';
-        else renderMarkdown(bubble, message.text);
-        if (message.error) { var error = document.createElement("p"); error.className = "tri-message-error"; error.textContent = message.error; bubble.appendChild(error); }
-      }
-      var meta = row.querySelector(".tri-message-meta");
-      if (meta) {
-        meta.textContent = timeLabel(message.ts);
-        meta.title = [message.settlement, message.usageLabel].filter(Boolean).join(" · ");
+        if (!message.text && loading) {
+          bubble.textContent = "";
+          var waiting = document.createElement("span"); waiting.className = "tri-waiting"; waiting.textContent = "TRI đang trả lời...";
+          bubble.appendChild(waiting);
+        } else renderMarkdown(bubble, message.text);
+        if (message.error) {
+          var error = document.createElement("p"); error.className = "tri-message-error"; error.textContent = message.error;
+          bubble.appendChild(error);
+        }
       }
       saveMessages();
       if (wasNearBottom) scrollToBottom(false); else if (scrollButton) scrollButton.hidden = false;
     }
     function updateComposer() {
-      if (!bootstrapped) { send.disabled = true; if (stop) stop.hidden = !loading; return; }
       input.style.height = "auto";
-      input.style.height = Math.min(160, Math.max(42, input.scrollHeight)) + "px";
-      send.disabled = loading || !input.value.trim();
+      input.style.height = Math.min(200, Math.max(28, input.scrollHeight)) + "px";
+      send.disabled = !bootstrapped || loading || !input.value.trim();
+      send.hidden = loading;
       if (stop) stop.hidden = !loading;
     }
-    input.addEventListener("input", updateComposer);
+    input.addEventListener("compositionstart", function () { composing = true; });
+    input.addEventListener("compositionend", function () { composing = false; updateComposer(); });
+    input.addEventListener("input", function () { persistDraft(); updateComposer(); });
     input.addEventListener("keydown", function (event) {
-      if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
-        event.preventDefault();
-        if (!send.disabled) form.requestSubmit();
+      if (event.key === "Enter" && !event.shiftKey && !event.isComposing && !composing && event.keyCode !== 229) {
+        event.preventDefault(); if (!send.disabled) form.requestSubmit();
       }
     });
-    if (stop) stop.addEventListener("click", function () { status.textContent = "Đang yêu cầu dừng..."; if (controller) controller.abort(); });
-    if (conversationSearch) conversationSearch.addEventListener("input", renderConversationList);
-    if (newButton) newButton.addEventListener("click", function () { closeMenu();
-      if (loading || !bootstrapped) return;
-      syncActiveConversation();
-      var fresh = normalizeConversation({ messages: [] });
-      conversations.unshift(fresh);
-      activeConversationId = fresh.id; messages = fresh.messages; editingId = null;
-      saveMessagesNow(); render(true); input.focus();
+    if (stop) stop.addEventListener("click", function () {
+      setStatus("Đang yêu cầu dừng...", false); if (controller) controller.abort();
     });
-    if (renameButton) renameButton.addEventListener("click", function () { closeMenu();
-      var active = activeConversation();
-      if (loading || !active) return;
-      var title = window.prompt("Tên cuộc trò chuyện", active.title);
-      if (title === null) return;
-      title = title.trim().slice(0, 80);
-      if (!title) return;
-      active.title = title; active.customTitle = true;
-      saveMessagesNow(); render(false);
-    });
-    if (deleteButton) deleteButton.addEventListener("click", function () { closeMenu();
-      if (loading || !activeConversation()) return;
-      if (!window.confirm("Xóa cuộc trò chuyện này trên thiết bị? Việc này không xóa dữ liệu ở nhà cung cấp hoặc nhật ký kiểm toán.")) return;
-      conversations = conversations.filter(function (c) { return c.id !== activeConversationId; });
-      if (!conversations.length) conversations = [normalizeConversation({ messages: [] })];
-      activeConversationId = conversations[0].id;
-      messages = conversations[0].messages; editingId = null;
-      saveMessagesNow(); render(true);
-      status.textContent = "Đã xóa cuộc trò chuyện trên thiết bị này.";
-    });
+    window.addEventListener("beforeunload", function () { if (bootstrapped && !(noSave && noSave.checked)) saveMessagesNow(); });
 
-    function contextBefore(index) {
-      return window.TriChatCore.buildContext(
-        messages.slice(0, index), MAX_CONTEXT_CHARS, MAX_CONTEXT_MESSAGES,
-      );
+    function contextBefore(user) {
+      var active = activeConversation(); if (!active) return "";
+      var byId = {}; active.messages.forEach(function (m) { byId[m.id] = m; });
+      var ancestors = [], cursor = byId[user.parentMessageId], seen = {};
+      while (cursor && !seen[cursor.id]) { seen[cursor.id] = true; ancestors.unshift(cursor); cursor = byId[cursor.parentMessageId]; }
+      return core().buildContext(ancestors, MAX_CONTEXT_CHARS, MAX_CONTEXT_MESSAGES);
     }
     function safeError(reason, httpStatus) {
-      if (httpStatus === 401) return "Chưa xác thực: cần đăng nhập Cloudflare Access.";
-      if (reason === "model-not-enabled-or-approved") return "TRI chưa được bật nguồn trả lời trên Preview này. Angel Muse cần kiểm tra cấu hình Admin Control.";
+      if (httpStatus === 401) return "Phiên đăng nhập đã hết hạn. Hãy tải lại trang và đăng nhập lại.";
+      if (reason === "model-not-enabled-or-approved") return "Nguồn trí tuệ hiện chưa khả dụng trên Preview này.";
       if (reason === "emergency-stop") return "Emergency Stop đang bật: lượt gọi mới đã bị chặn, chưa gọi nhà cung cấp.";
       if (reason === "integrated-gateway-not-configured") return "Cổng tích hợp chưa cấu hình trên Preview này.";
-      if (/angel-ai-http-40[13]/.test(reason)) return "ANGEL AI chưa chấp nhận key (" + reason + ").";
-      if (/angel-ai-http-429/.test(reason)) return "ANGEL AI đã chạm giới hạn lượt (" + reason + ").";
-      if (/angel-ai-http-5\d\d/.test(reason)) return "ANGEL AI đang lỗi phía máy chủ (" + reason + ").";
-      if (reason === "angel-ai-empty-response") return "ANGEL AI trả về phản hồi rỗng (" + reason + ").";
-      if (reason === "angel-ai-request-failed") return "Không kết nối được ANGEL AI (" + reason + ").";
-      return "Lượt gọi chưa hoàn thành (" + (reason || ("HTTP " + httpStatus)) + ").";
+      if (/angel-ai-http-40[13]/.test(reason)) return "Nguồn trí tuệ chưa chấp nhận quyền truy cập.";
+      if (/angel-ai-http-429/.test(reason)) return "TRI đã đạt giới hạn sử dụng hiện tại. Bạn có thể thử lại sau.";
+      if (/angel-ai-http-5\d\d/.test(reason)) return "Nguồn trí tuệ đang gặp lỗi. Bạn có thể thử lại.";
+      if (reason === "angel-ai-empty-response") return "Nguồn trí tuệ trả về phản hồi rỗng. Bạn có thể thử lại.";
+      if (reason === "angel-ai-request-failed") return "Kết nối bị gián đoạn. Bạn có thể thử lại.";
+      return "Lượt gọi chưa hoàn thành. Bạn có thể thử lại.";
     }
-
-    function sendTurn(userIndex) {
-      var user = messages[userIndex];
-      if (!bootstrapped || !user || loading) return Promise.resolve();
-      var context = contextBefore(userIndex);
-      var assistant = {
-        id: uid(), role: "assistant", text: "", ts: Date.now(),
-        status: "streaming", settlement: "", error: "",
+    function addMessage(role, text, parentMessageId, statusValue) {
+      var active = activeConversation(); if (!active) return null;
+      var message = {
+        id: uid(), conversationId: active.id, parentMessageId: parentMessageId || null,
+        role: role, text: text, ts: Date.now(), createdAt: Date.now(), updatedAt: Date.now(),
+        status: statusValue || "completed", settlement: "", settlementStatus: "", error: "",
+        usageLabel: "", usageKind: "", responseSource: "", requestId: "", feedback: "",
       };
-      messages.splice(userIndex + 1, 0, assistant);
+      active.messages.push(message); active.activeLeafId = message.id; active.updatedAt = Date.now();
+      if (!active.customTitle) active.title = titleFromMessages(active.messages);
+      refreshMessages(); return message;
+    }
+    function sendTurn(user) {
+      var active = activeConversation();
+      if (!bootstrapped || !active || !user || loading) return Promise.resolve();
+      var context = contextBefore(user);
+      var assistant = addMessage("assistant", "", user.id, "streaming");
       loading = true; controller = new AbortController();
+      activeRequest = { conversationId: active.id, messageId: assistant.id, userMessageId: user.id };
       var activeSse = null;
-      status.textContent = "TRI đang chờ phản hồi đầy đủ từ nguồn tri thức...";
-      render(true); updateComposer();
-      var idempotencyKey = "chat-" + Date.now().toString(36) + "-" +
-        Math.random().toString(36).slice(2, 12);
+      setStatus("TRI đang trả lời...", false); render(true); updateComposer(); renderConversationList();
+      var idempotencyKey = "chat-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12);
       return fetch("/api/chat", {
         method: "POST", signal: controller.signal,
         headers: { "content-type": "application/json", "idempotency-key": idempotencyKey },
@@ -576,19 +739,15 @@
             var reason = "";
             try { reason = JSON.parse(text || "{}").reason || ""; } catch (e) {}
             if (reason === "history-partition-mismatch") {
-              messages = []; editingId = null;
-              status.textContent = "Danh tính phiên đã thay đổi. TRI đang xác thực lại và tải đúng lịch sử.";
-              bootstrapSession();
-              return;
+              conversations = []; messages = []; editingId = null;
+              setStatus("Danh tính phiên đã thay đổi. TRI đang xác thực lại và tải đúng lịch sử.", true);
+              bootstrapSession(); return;
             }
             assistant.status = "failed"; assistant.error = safeError(reason, response.status);
           });
         }
-        status.textContent = "Đã xác thực. TRI đang chờ phản hồi đầy đủ...";
-        var reader = response.body.getReader();
-        var decoder = new TextDecoder();
-        var buffer = "";
-        var sse = window.TriChatCore.createSseState(); activeSse = sse;
+        var reader = response.body.getReader(), decoder = new TextDecoder(), buffer = "";
+        var sse = core().createSseState(); activeSse = sse;
         function handleBlock(block) {
           var eventName = "message", dataLines = [];
           block.split("\n").forEach(function (line) {
@@ -596,143 +755,142 @@
             if (line.indexOf("data:") === 0) dataLines.push(line.slice(5).trim());
           });
           var beforeText = sse.text;
-          window.TriChatCore.applySseEvent(sse, eventName, dataLines.join("\n"));
-          if (eventName === "meta" && sse.historyPartition &&
-              !adoptHistoryPartition(sse.historyPartition)) {
+          core().applySseEvent(sse, eventName, dataLines.join("\n"));
+          if (sse.requestId) assistant.requestId = sse.requestId;
+          if (eventName === "meta" && sse.historyPartition && !adoptHistoryPartition(sse.historyPartition)) {
             assistant.status = "interrupted";
             assistant.error = "Danh tính phiên đã thay đổi nên lượt gọi bị gián đoạn để bảo vệ lịch sử.";
             if (controller) controller.abort();
           }
           if (eventName === "delta" && !sse.invalid) assistant.text += sse.text.slice(beforeText.length);
           if (eventName === "settlement" && !sse.invalid) {
-            assistant.settlement = sse.settlement === "SETTLED" ? "Quyết toán TRI USD: SETTLED" : "Quyết toán TRI USD: PENDING_RECONCILIATION";
+            assistant.settlement = sse.settlement;
+            assistant.settlementStatus = sse.settlement;
             var usage = sse.settlementPayload && sse.settlementPayload.usage;
-            if (usage && usage.responseSource === "tri-identity") assistant.usageLabel = "Danh tính TRI, không gọi ANGEL AI";
-            else if (usage && usage.usageKind === "estimated") assistant.usageLabel = "Token ước tính, quota ANGEL AI chưa đối soát";
+            if (usage) {
+              assistant.usageKind = usage.usageKind || ""; assistant.responseSource = usage.responseSource || "";
+              assistant.usageLabel = usage.responseSource === "tri-identity" ? "Danh tính TRI, không gọi ANGEL AI" :
+                (usage.usageKind === "estimated" ? "Token ước tính, quota ANGEL AI chưa đối soát" : "");
+            }
           }
-          updateAssistantBubble(assistant);
+          assistant.updatedAt = Date.now(); updateAssistantBubble(assistant);
         }
         function finishStream() {
-          var outcome = window.TriChatCore.finishSse(sse);
+          var outcome = core().finishSse(sse);
           assistant.status = outcome.status;
           if (outcome.status === "completed") {
-            assistant.settlement = outcome.settlement === "SETTLED" ? "Quyết toán TRI USD: SETTLED" : "Quyết toán TRI USD: PENDING_RECONCILIATION";
-            status.textContent = outcome.settlementMissing
-              ? "Hoàn thành, nhưng quyết toán chưa được xác nhận. Quyết toán TRI USD: PENDING_RECONCILIATION."
-              : "Hoàn thành. " + assistant.settlement + ".";
+            assistant.settlement = outcome.settlement || "PENDING_RECONCILIATION";
+            assistant.settlementStatus = assistant.settlement;
+            setStatus(outcome.settlementMissing ? "Hoàn thành, nhưng quyết toán chưa được xác nhận." : "Hoàn thành.", false);
           } else if (outcome.status === "cancelled") {
-            status.textContent = "Đã yêu cầu dừng. Nguồn tri thức có thể đã xử lý và tiêu hao hạn mức.";
-          } else if (outcome.status === "failed") {
-            assistant.error = safeError(outcome.reason, 0);
-          } else {
-            assistant.settlement = ""; assistant.usageLabel = "";
-            assistant.error = "Kết nối bị gián đoạn hoặc sự kiện kết thúc không hợp lệ (" + outcome.reason + ").";
+            setStatus("Đã yêu cầu dừng. Nguồn tri thức có thể đã xử lý và tiêu hao hạn mức.", false);
+          } else if (outcome.status === "failed") assistant.error = safeError(outcome.reason, 0);
+          else {
+            assistant.settlement = ""; assistant.settlementStatus = ""; assistant.usageLabel = "";
+            assistant.error = "Kết nối bị gián đoạn hoặc sự kiện kết thúc không hợp lệ. Bạn có thể thử lại.";
           }
           updateAssistantBubble(assistant);
         }
         function pump() {
           return reader.read().then(function (result) {
-            if (result.done) {
-              if (buffer.trim()) handleBlock(buffer);
-              finishStream();
-              return;
-            }
+            if (result.done) { if (buffer.trim()) handleBlock(buffer); finishStream(); return; }
             buffer += decoder.decode(result.value, { stream: true });
-            var parts = buffer.split("\n\n");
-            buffer = parts.pop() || "";
-            parts.forEach(handleBlock);
-            return pump();
+            var parts = buffer.split("\n\n"); buffer = parts.pop() || "";
+            parts.forEach(handleBlock); return pump();
           });
         }
         return pump();
       }).catch(function (err) {
         if (err && err.name === "AbortError") {
-          assistant.status = "cancelled"; status.textContent = "Đã yêu cầu dừng. Nguồn tri thức có thể đã xử lý và tiêu hao hạn mức.";
+          assistant.status = "cancelled";
+          setStatus("Đã yêu cầu dừng. Nguồn tri thức có thể đã xử lý và tiêu hao hạn mức.", false);
         } else if (activeSse && activeSse.terminal === "done" && !activeSse.invalid) {
           assistant.status = "completed";
-          assistant.settlement = activeSse.settlement === "SETTLED"
-            ? "Quyết toán TRI USD: SETTLED"
-            : "Quyết toán TRI USD: PENDING_RECONCILIATION";
-          status.textContent = activeSse.settlement
-            ? "Hoàn thành. " + assistant.settlement + "."
-            : "Hoàn thành, nhưng quyết toán chưa được xác nhận. Quyết toán TRI USD: PENDING_RECONCILIATION.";
+          assistant.settlement = activeSse.settlement || "PENDING_RECONCILIATION";
+          assistant.settlementStatus = assistant.settlement;
+          setStatus(activeSse.settlement ? "Hoàn thành." : "Hoàn thành, nhưng quyết toán chưa được xác nhận.", false);
         } else {
           assistant.status = activeSse ? "interrupted" : "failed";
-          assistant.settlement = ""; assistant.usageLabel = "";
-          assistant.error = "Không kết nối được cổng TRI trên Preview.";
+          assistant.settlement = ""; assistant.settlementStatus = ""; assistant.usageLabel = "";
+          assistant.error = "Không kết nối được cổng TRI trên Preview. Bạn có thể thử lại.";
         }
       }).then(function () {
         loading = false; controller = null;
-        updateAssistantBubble(assistant);
-        thread.querySelectorAll("button[data-action]").forEach(function (button) { button.disabled = false; });
-        updateComposer();
-        var active = document.activeElement;
-        if ((!active || active === document.body || active === send || active === stop) &&
-            (!window.getSelection || !String(window.getSelection()))) input.focus();
+        var finishedConversationId = activeRequest && activeRequest.conversationId;
+        activeRequest = null;
+        if (finishedConversationId === activeConversationId) {
+          render(false);
+          var activeElement = document.activeElement;
+          if ((!activeElement || activeElement === document.body || activeElement === send || activeElement === stop) &&
+              (!window.getSelection || !String(window.getSelection()))) input.focus();
+        }
+        updateComposer(); renderConversationList(); saveMessagesNow();
       });
     }
 
     form.addEventListener("submit", function (event) {
       event.preventDefault(); event.stopPropagation();
-      var text = input.value.trim();
-      if (!bootstrapped || !text || loading) return;
-      messages.push({ id: uid(), role: "user", text: text, ts: Date.now(), status: "completed", settlement: "", error: "" });
-      input.value = ""; updateComposer();
-      sendTurn(messages.length - 1);
+      var text = input.value.trim(), active = activeConversation();
+      if (!bootstrapped || !active || !text || loading) return;
+      var parent = messages.length ? messages[messages.length - 1].id : null;
+      var user = addMessage("user", text, parent, "completed");
+      active.draft = ""; input.value = ""; updateComposer();
+      sendTurn(user);
     }, true);
 
+    function copyText(text, button) {
+      if (!navigator.clipboard || !navigator.clipboard.writeText) {
+        setStatus("Trình duyệt chưa cho phép sao chép tự động.", true); return;
+      }
+      navigator.clipboard.writeText(text).then(function () {
+        if (button) {
+          var old = button.textContent; button.textContent = "✓"; button.classList.add("is-copied");
+          setTimeout(function () { button.textContent = old; button.classList.remove("is-copied"); }, 1200);
+        }
+        setStatus("Đã sao chép nội dung.", false);
+      }).catch(function () { setStatus("Trình duyệt chưa cho phép sao chép tự động.", true); });
+    }
     thread.addEventListener("click", function (event) {
       var codeButton = event.target.closest("button[data-copy-code]");
-      if (codeButton) {
-        if (navigator.clipboard) navigator.clipboard.writeText(codeButton.dataset.copyCode || "").then(function () { status.textContent = "Đã sao chép code."; });
-        return;
-      }
+      if (codeButton) { copyText(codeButton.dataset.copyCode || "", codeButton); return; }
       var button = event.target.closest("button[data-action]");
       if (!button || loading) return;
-      var index = messages.findIndex(function (m) { return m.id === button.dataset.id; });
-      if (index < 0) return;
-      var message = messages[index];
-      if (button.dataset.action === "copy") {
-        var done = function () { status.textContent = "Đã sao chép nội dung."; };
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(message.text).then(done).catch(function () {
-            status.textContent = "Trình duyệt chưa cho phép sao chép tự động.";
-          });
-        }
-      } else if (button.dataset.action === "edit") {
-        editingId = message.id; render(false);
-      } else if (button.dataset.action === "cancel-edit") {
-        editingId = null; render(false);
-      } else if (button.dataset.action === "save-edit") {
+      var active = activeConversation(); if (!active) return;
+      if (button.dataset.action === "branch") {
+        core().switchBranch(active, button.dataset.id); editingId = null;
+        saveMessagesNow(); render(false); setStatus("Đã chuyển phiên bản, không gọi AI.", false); return;
+      }
+      var message = active.messages.find(function (m) { return m.id === button.dataset.id; });
+      if (!message) return;
+      if (button.dataset.action === "copy") copyText(message.text, button);
+      else if (button.dataset.action === "feedback-up" || button.dataset.action === "feedback-down") {
+        var value = button.dataset.action === "feedback-up" ? "up" : "down";
+        message.feedback = message.feedback === value ? "" : value;
+        saveMessagesNow(); render(false);
+        setStatus("Đã lưu đánh giá trên thiết bị này.", false);
+      } else if (button.dataset.action === "edit") { editingId = message.id; render(false); }
+      else if (button.dataset.action === "cancel-edit") { editingId = null; render(false); }
+      else if (button.dataset.action === "save-edit") {
         var row = button.closest(".tri-message");
         var editor = row ? row.querySelector(".tri-message-editor") : null;
         var revised = editor ? editor.value.trim() : "";
         if (!revised) return;
-        var later = messages.length - index - 1;
-        if (!window.confirm("Gửi lại câu hỏi đã sửa là một lượt gọi ANGEL AI mới và có thể tiêu hao hạn mức." + (later > 0 ? " " + later + " tin nhắn phía sau sẽ bị loại khỏi nhánh hiện tại." : "") + " Tri có chắc không?")) return;
-        // Revised-turn behavior: keep history before this question, replace
-        // this question and remove later turns so context stays coherent.
-        message.text = revised; message.ts = Date.now(); message.status = "completed";
-        messages = messages.slice(0, index + 1);
+        if (!window.confirm("Gửi câu hỏi đã sửa là một lượt gọi ANGEL AI mới và có thể tiêu hao hạn mức. Phiên bản cũ vẫn được giữ. Tri có chắc không?")) return;
         editingId = null;
-        status.textContent = "Đã sửa câu hỏi và gửi lại từ điểm này.";
-        sendTurn(index);
-      } else if (button.dataset.action === "regenerate") {
-        var userIndex = index - 1;
-        while (userIndex >= 0 && messages[userIndex].role !== "user") userIndex--;
-        if (userIndex < 0) return;
-        if (!window.confirm("Tạo lại là một lượt gọi ANGEL AI mới và có thể tiêu hao hạn mức. Tri có chắc không?")) return;
-        messages = messages.slice(0, userIndex + 1);
-        sendTurn(userIndex);
-      } else if (button.dataset.action === "retry") {
-        var retryUserIndex = message.role === "user" ? index : index - 1;
-        while (retryUserIndex >= 0 && messages[retryUserIndex].role !== "user") retryUserIndex--;
-        if (retryUserIndex < 0) return;
-        var retryLater = messages.length - retryUserIndex - 1;
-        if (!window.confirm("Thử lại là một lượt gọi ANGEL AI mới và có thể tiêu hao hạn mức." + (retryLater > 0 ? " " + retryLater + " tin nhắn phía sau sẽ bị loại khỏi nhánh hiện tại." : "") + " Tri có chắc không?")) return;
-        messages = messages.slice(0, retryUserIndex + 1);
-        sendTurn(retryUserIndex);
+        var revisedUser = addMessage("user", revised, message.parentMessageId, "completed");
+        setStatus("Đã tạo nhánh mới từ câu hỏi đã sửa.", false);
+        sendTurn(revisedUser);
+      } else if (button.dataset.action === "regenerate" || button.dataset.action === "retry") {
+        var user = active.messages.find(function (m) { return m.id === message.parentMessageId && m.role === "user"; });
+        if (!user && message.role === "user") user = message;
+        if (!user) return;
+        var verb = button.dataset.action === "regenerate" ? "Tạo lại" : "Thử lại";
+        if (!window.confirm(verb + " là một lượt gọi ANGEL AI mới và có thể tiêu hao hạn mức. Câu trả lời cũ vẫn được giữ. Tri có chắc không?")) return;
+        active.activeLeafId = user.id; refreshMessages();
+        sendTurn(user);
       }
     });
+
+    status.textContent = ""; render(true); updateComposer(); bootstrapSession();
   });
 })();

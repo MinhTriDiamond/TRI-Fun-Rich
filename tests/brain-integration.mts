@@ -697,7 +697,7 @@ console.log("brain-integration: unified POST /api/chat path, Real Auth JWT, Dura
   assert.ok(chatTs.includes("result.getFailureReason?.()"));
 
   const chatJs = readFileSync(new URL("../public/assets/tri-chat.js", import.meta.url), "utf8");
-  assert.ok(chatJs.includes("ANGEL AI chưa chấp nhận key"));
+  assert.ok(chatJs.includes("Nguồn trí tuệ chưa chấp nhận quyền truy cập"));
   assert.ok(chatJs.includes("angel-ai-empty-response"));
 
   // Regression: ANGEL AI greeting/FAQ cache returns { reply }, SSE uses

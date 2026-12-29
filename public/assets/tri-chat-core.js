@@ -42,10 +42,10 @@
         if (parsed && !Array.isArray(parsed) && Array.isArray(parsed.conversations)) {
           var keptConversations = parsed.conversations.map(function (c) {
             if (!c || typeof c !== "object") return null;
-            var msgs = Array.isArray(c.messages)
-              ? c.messages.filter(function (m) { return m && Number(m.ts) >= cutoff; }) : [];
-            if (!msgs.length && Number(c.updatedAt) < cutoff) return null;
-            return Object.assign({}, c, { messages: msgs });
+            var all = Array.isArray(c.messages) ? c.messages : [];
+            var anyFresh = all.some(function (m) { return m && Number(m.ts) >= cutoff; });
+            if (!anyFresh && Number(c.updatedAt) < cutoff) return null;
+            return c;
           }).filter(Boolean);
           if (!keptConversations.length) { storage.removeItem(key); removed++; }
           else storage.setItem(key, JSON.stringify(Object.assign({}, parsed, { conversations: keptConversations })));
@@ -58,6 +58,116 @@
       } catch (e) { storage.removeItem(key); removed++; }
     });
     return removed;
+  }
+
+  function normalizeTreeMessage(message, conversationId, parentMessageId) {
+    if (!message || (message.role !== "user" && message.role !== "assistant") ||
+        typeof message.text !== "string") return null;
+    return {
+      id: String(message.id || ""), conversationId: conversationId,
+      parentMessageId: message.parentMessageId === undefined ? parentMessageId : message.parentMessageId,
+      role: message.role, text: message.text.slice(0, 12000),
+      ts: Number(message.ts) || Date.now(), createdAt: Number(message.createdAt || message.ts) || Date.now(),
+      updatedAt: Number(message.updatedAt || message.ts) || Date.now(),
+      status: message.status === "streaming" ? "interrupted" : (message.status || "completed"),
+      settlement: message.settlement || "", settlementStatus: message.settlementStatus || message.settlement || "",
+      error: message.error || "", usageLabel: message.usageLabel || "",
+      usageKind: message.usageKind || "", responseSource: message.responseSource || "",
+      requestId: message.requestId || "", feedback: message.feedback === "up" || message.feedback === "down" ? message.feedback : "",
+    };
+  }
+  function migrateConversation(raw, ownerPartition, now, ttlMs, makeId) {
+    if (!raw || typeof raw !== "object") return null;
+    var id = String(raw.id || makeId());
+    var source = Array.isArray(raw.messages) ? raw.messages : [];
+    var cutoff = now - ttlMs, messages = [], seen = {}, parent = null;
+    source.forEach(function (item) {
+      var message = normalizeTreeMessage(item, id, parent);
+      if (!message || !message.id || seen[message.id]) return;
+      // A branch node is retained while any descendant is within TTL. For
+      // linear legacy data this is equivalent to pruning the expired prefix.
+      seen[message.id] = true; messages.push(message); parent = message.id;
+    });
+    var byId = {}; messages.forEach(function (m) { byId[m.id] = m; });
+    var fresh = {};
+    messages.forEach(function (m) {
+      if (m.ts < cutoff) return;
+      var cursor = m;
+      while (cursor && !fresh[cursor.id]) { fresh[cursor.id] = true; cursor = byId[cursor.parentMessageId]; }
+    });
+    messages = messages.filter(function (m) { return fresh[m.id]; });
+    byId = {}; messages.forEach(function (m) { byId[m.id] = m; });
+    messages.forEach(function (m) { if (m.parentMessageId && !byId[m.parentMessageId]) m.parentMessageId = null; });
+    var updatedAt = Number(raw.updatedAt) || (messages.length ? Math.max.apply(null, messages.map(function(m){return m.ts;})) : now);
+    if (!messages.length && updatedAt < cutoff) return null;
+    var activeLeafId = raw.activeLeafId && byId[raw.activeLeafId] ? raw.activeLeafId :
+      (messages.length ? messages[messages.length - 1].id : null);
+    return {
+      id: id, ownerPartition: ownerPartition || raw.ownerPartition || "",
+      title: typeof raw.title === "string" && raw.title.trim() ? raw.title.slice(0, 80) : "Trò chuyện mới",
+      customTitle: raw.customTitle === true,
+      createdAt: Number(raw.createdAt) || updatedAt, updatedAt: updatedAt,
+      activeLeafId: activeLeafId, pinned: raw.pinned === true, archived: raw.archived === true,
+      draft: typeof raw.draft === "string" ? raw.draft.slice(0, 12000) : "",
+      schemaVersion: 4, messages: messages,
+    };
+  }
+  function activePath(conversation) {
+    if (!conversation || !Array.isArray(conversation.messages)) return [];
+    var byId = {}; conversation.messages.forEach(function(m){byId[m.id]=m;});
+    var path = [], seen = {}, cursor = byId[conversation.activeLeafId];
+    while (cursor && !seen[cursor.id]) { seen[cursor.id]=true; path.unshift(cursor); cursor = byId[cursor.parentMessageId]; }
+    return path;
+  }
+  function siblingsOf(conversation, messageId) {
+    if (!conversation) return [];
+    var target = conversation.messages.find(function(m){return m.id===messageId;});
+    if (!target) return [];
+    return conversation.messages.filter(function(m){
+      return (m.parentMessageId || null) === (target.parentMessageId || null) && m.role === target.role;
+    }).sort(function(a,b){return a.ts-b.ts;});
+  }
+  function descendantLeaf(conversation, messageId) {
+    var children = {};
+    conversation.messages.forEach(function(m){
+      var key = m.parentMessageId || "__root__"; (children[key] = children[key] || []).push(m);
+    });
+    Object.keys(children).forEach(function(k){children[k].sort(function(a,b){return b.ts-a.ts;});});
+    var cursor = messageId, seen = {};
+    while (children[cursor] && children[cursor].length && !seen[cursor]) {
+      seen[cursor]=true; cursor = children[cursor][0].id;
+    }
+    return cursor;
+  }
+  function switchBranch(conversation, messageId) {
+    if (!conversation || !conversation.messages.some(function(m){return m.id===messageId;})) return null;
+    conversation.activeLeafId = descendantLeaf(conversation, messageId);
+    return activePath(conversation);
+  }
+  function conversationGroup(updatedAt, now) {
+    var day = 86400000, start = new Date(now); start.setHours(0,0,0,0);
+    if (updatedAt >= start.getTime()) return "Hôm nay";
+    if (updatedAt >= start.getTime() - day) return "Hôm qua";
+    if (updatedAt >= now - 7 * day) return "7 ngày trước";
+    if (updatedAt >= now - 30 * day) return "30 ngày trước";
+    return "Cũ hơn";
+  }
+  function searchConversations(conversations, query) {
+    var q = String(query || "").trim().toLowerCase();
+    if (!q) return conversations.map(function(c){return {conversation:c,snippet:""};});
+    var results = [];
+    conversations.forEach(function(c){
+      var titleHit = c.title.toLowerCase().indexOf(q) >= 0;
+      var hit = c.messages.find(function(m){return m.text.toLowerCase().indexOf(q)>=0;});
+      if (!titleHit && !hit) return;
+      var snippet = "";
+      if (hit) {
+        var at = hit.text.toLowerCase().indexOf(q);
+        snippet = hit.text.slice(Math.max(0,at-45), at+q.length+75).replace(/\s+/g," ");
+      }
+      results.push({conversation:c,snippet:snippet});
+    });
+    return results;
   }
   function createSseState() {
     return { requestId: null, terminal: null, settlement: null, invalid: null, text: "" };
@@ -123,6 +233,13 @@
     buildContext: buildContext,
     validExternalUrl: validExternalUrl,
     cleanupHistoryStorage: cleanupHistoryStorage,
+    migrateConversation: migrateConversation,
+    activePath: activePath,
+    siblingsOf: siblingsOf,
+    descendantLeaf: descendantLeaf,
+    switchBranch: switchBranch,
+    conversationGroup: conversationGroup,
+    searchConversations: searchConversations,
     createSseState: createSseState,
     applySseEvent: applySseEvent,
     finishSse: finishSse,

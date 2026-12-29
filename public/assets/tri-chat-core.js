@@ -102,6 +102,22 @@
     if (!messages.length && updatedAt < cutoff) return null;
     var activeLeafId = raw.activeLeafId && byId[raw.activeLeafId] ? raw.activeLeafId :
       (messages.length ? messages[messages.length - 1].id : null);
+    var selectedChildByParent = {};
+    if (raw.selectedChildByParent && typeof raw.selectedChildByParent === "object") {
+      Object.keys(raw.selectedChildByParent).forEach(function (parentId) {
+        var childId = raw.selectedChildByParent[parentId];
+        if (byId[childId] && String(byId[childId].parentMessageId || "__root__") === parentId) {
+          selectedChildByParent[parentId] = childId;
+        }
+      });
+    }
+    // Remember the currently active path so returning to a sibling restores
+    // the child branch the user last viewed, not merely the newest child.
+    var cursor = byId[activeLeafId];
+    while (cursor && cursor.parentMessageId && byId[cursor.parentMessageId]) {
+      selectedChildByParent[cursor.parentMessageId] = cursor.id;
+      cursor = byId[cursor.parentMessageId];
+    }
     return {
       id: id, ownerPartition: ownerPartition || raw.ownerPartition || "",
       title: typeof raw.title === "string" && raw.title.trim() ? raw.title.slice(0, 80) : "Trò chuyện mới",
@@ -109,6 +125,9 @@
       createdAt: Number(raw.createdAt) || updatedAt, updatedAt: updatedAt,
       activeLeafId: activeLeafId, pinned: raw.pinned === true, archived: raw.archived === true,
       draft: typeof raw.draft === "string" ? raw.draft.slice(0, 12000) : "",
+      draftUpdatedAt: Number(raw.draftUpdatedAt) || 0,
+      revision: Number(raw.revision) || 0,
+      selectedChildByParent: selectedChildByParent,
       schemaVersion: 4, messages: messages,
     };
   }
@@ -134,14 +153,26 @@
     });
     Object.keys(children).forEach(function(k){children[k].sort(function(a,b){return b.ts-a.ts;});});
     var cursor = messageId, seen = {};
+    var remembered = conversation.selectedChildByParent || {};
     while (children[cursor] && children[cursor].length && !seen[cursor]) {
-      seen[cursor]=true; cursor = children[cursor][0].id;
+      seen[cursor]=true;
+      var chosen = children[cursor].find(function(m){return m.id===remembered[cursor];});
+      cursor = (chosen || children[cursor][0]).id;
     }
     return cursor;
   }
   function switchBranch(conversation, messageId) {
     if (!conversation || !conversation.messages.some(function(m){return m.id===messageId;})) return null;
+    var target = conversation.messages.find(function(m){return m.id===messageId;});
+    conversation.selectedChildByParent = conversation.selectedChildByParent || {};
+    if (target.parentMessageId) conversation.selectedChildByParent[target.parentMessageId] = target.id;
     conversation.activeLeafId = descendantLeaf(conversation, messageId);
+    var byId = {}; conversation.messages.forEach(function(m){byId[m.id]=m;});
+    var cursor = byId[conversation.activeLeafId];
+    while (cursor && cursor.parentMessageId && byId[cursor.parentMessageId]) {
+      conversation.selectedChildByParent[cursor.parentMessageId] = cursor.id;
+      cursor = byId[cursor.parentMessageId];
+    }
     return activePath(conversation);
   }
   function conversationGroup(updatedAt, now) {
@@ -165,9 +196,73 @@
         var at = hit.text.toLowerCase().indexOf(q);
         snippet = hit.text.slice(Math.max(0,at-45), at+q.length+75).replace(/\s+/g," ");
       }
-      results.push({conversation:c,snippet:snippet});
+      results.push({conversation:c,snippet:snippet,messageId:hit ? hit.id : null});
     });
     return results;
+  }
+
+  function messageRank(message) {
+    var statusRank = { streaming: 1, interrupted: 2, failed: 2, cancelled: 2, completed: 3 };
+    return [Number(message && message.updatedAt || message && message.ts) || 0,
+      statusRank[message && message.status] || 0, String(message && message.text || "").length];
+  }
+  function newerMessage(a, b) {
+    var ra = messageRank(a), rb = messageRank(b);
+    for (var i = 0; i < ra.length; i++) if (ra[i] !== rb[i]) return ra[i] > rb[i] ? a : b;
+    return b;
+  }
+  function mergeConversation(a, b) {
+    if (!a) return b; if (!b) return a;
+    var newer = (Number(b.revision) || 0) > (Number(a.revision) || 0) ||
+      ((Number(b.revision) || 0) === (Number(a.revision) || 0) && (Number(b.updatedAt) || 0) >= (Number(a.updatedAt) || 0)) ? b : a;
+    var older = newer === b ? a : b;
+    var byId = {};
+    (older.messages || []).forEach(function(m){ if (m && m.id) byId[m.id] = m; });
+    (newer.messages || []).forEach(function(m){
+      if (!m || !m.id) return;
+      byId[m.id] = byId[m.id] ? newerMessage(byId[m.id], m) : m;
+    });
+    var merged = Object.assign({}, older, newer, {
+      messages: Object.keys(byId).map(function(id){return byId[id];}).sort(function(x,y){return x.ts-y.ts;}),
+      pinned: newer.pinned === true, archived: newer.archived === true,
+      selectedChildByParent: Object.assign({}, older.selectedChildByParent || {}, newer.selectedChildByParent || {}),
+      revision: Math.max(Number(a.revision) || 0, Number(b.revision) || 0),
+      updatedAt: Math.max(Number(a.updatedAt) || 0, Number(b.updatedAt) || 0),
+    });
+    var draftSource = (Number(b.draftUpdatedAt) || 0) >= (Number(a.draftUpdatedAt) || 0) ? b : a;
+    merged.draft = draftSource.draft || ""; merged.draftUpdatedAt = Number(draftSource.draftUpdatedAt) || 0;
+    if (!merged.messages.some(function(m){return m.id===merged.activeLeafId;})) {
+      merged.activeLeafId = merged.messages.length ? merged.messages[merged.messages.length-1].id : null;
+    }
+    return merged;
+  }
+  function mergeConversationStores(local, remote) {
+    local = local || {}; remote = remote || {};
+    var tombstones = {};
+    [local.deletedConversations || {}, remote.deletedConversations || {}].forEach(function(source){
+      Object.keys(source).forEach(function(id){
+        tombstones[id] = Math.max(Number(tombstones[id]) || 0, Number(source[id]) || 0);
+      });
+    });
+    var byId = {};
+    [remote.conversations || [], local.conversations || []].forEach(function(list){
+      list.forEach(function(c){
+        if (!c || !c.id) return;
+        byId[c.id] = byId[c.id] ? mergeConversation(byId[c.id], c) : c;
+      });
+    });
+    var conversations = Object.keys(byId).map(function(id){return byId[id];}).filter(function(c){
+      return !tombstones[c.id];
+    }).sort(function(a,b){return b.updatedAt-a.updatedAt;}).slice(0,100);
+    var activeId = conversations.some(function(c){return c.id===local.activeId;}) ? local.activeId :
+      (conversations.some(function(c){return c.id===remote.activeId;}) ? remote.activeId :
+      (conversations[0] && conversations[0].id) || null);
+    return {
+      version: 4, schemaVersion: 4,
+      revision: Math.max(Number(local.revision) || 0, Number(remote.revision) || 0),
+      activeId: activeId, conversations: conversations,
+      deletedConversations: tombstones,
+    };
   }
   function createSseState() {
     return { requestId: null, terminal: null, settlement: null, invalid: null, text: "" };
@@ -240,6 +335,7 @@
     switchBranch: switchBranch,
     conversationGroup: conversationGroup,
     searchConversations: searchConversations,
+    mergeConversationStores: mergeConversationStores,
     createSseState: createSseState,
     applySseEvent: applySseEvent,
     finishSse: finishSse,

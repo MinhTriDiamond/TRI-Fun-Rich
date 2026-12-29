@@ -509,4 +509,50 @@ assert.equal(angelFetches, fetchesBeforeRace);
 assert.equal((await raceCore.angelQuotaStatus(50, 1000)).dailyUsed, 0);
 assert.ok((await raceCore.snapshot()).audit.some((e: any) => e.reason === "emergency-stop-before-upstream"));
 
+
+// Angel GPT Master UIUX audit fixes: tombstone, multi-tab merge, targeted
+// DOM finish, response details, remembered branch, search highlight.
+for (const marker of ["MIGRATION_MARKER_PREFIX", "writeMigrationMarker(\"deleted-or-no-save\")",
+  "if (!parsed && !marker)", "mergeConversationStores(localStoreSnapshot(), remote)",
+  "deletedConversations[c.id] = Date.now()", "updateMessageRow(assistant)",
+  "Chi tiết phản hồi", "responseDetails(message)", "is-search-highlight",
+  "result.messageId", "selectedChildByParent"]) assert.ok(chat.includes(marker), marker);
+assert.ok(!chat.includes("if (finishedConversationId === activeConversationId) {\n          render(false);"));
+assert.ok(css.includes(".tri-response-details"));
+assert.ok(css.includes(".tri-message.is-search-highlight"));
+// Remembered child branch: choose older child, leave and return.
+const branchTree = core.migrateConversation({ id: "cb", title: "Branch", updatedAt: now, messages: [
+  { id: "u", role: "user", text: "Q", ts: now, status: "completed" },
+  { id: "a-old", role: "assistant", text: "old", parentMessageId: "u", ts: now + 1, status: "completed" },
+  { id: "u-old", role: "user", text: "old follow", parentMessageId: "a-old", ts: now + 2, status: "completed" },
+  { id: "a-new", role: "assistant", text: "new", parentMessageId: "u", ts: now + 3, status: "completed" },
+  { id: "u-new", role: "user", text: "new follow", parentMessageId: "a-new", ts: now + 4, status: "completed" },
+] }, "p", now, 7 * 86400000, () => "x");
+assert.deepEqual(core.switchBranch(branchTree, "a-old").map((m: any) => m.id), ["u", "a-old", "u-old"]);
+assert.deepEqual(core.switchBranch(branchTree, "a-new").map((m: any) => m.id), ["u", "a-new", "u-new"]);
+assert.deepEqual(core.switchBranch(branchTree, "a-old").map((m: any) => m.id), ["u", "a-old", "u-old"]);
+assert.equal(branchTree.selectedChildByParent.u, "a-old");
+// Multi-tab merge: tab B conversation survives tab A finishing a request;
+// messages union by id, tombstone prevents deleted conversation returning.
+const tabA = { revision: 3, activeId: "c1", conversations: [
+  { id: "c1", title: "A", updatedAt: now + 10, revision: 2, activeLeafId: "m2", messages: [
+    { id: "m1", role: "user", text: "Q", ts: now, updatedAt: now, status: "completed" },
+    { id: "m2", role: "assistant", text: "done", parentMessageId: "m1", ts: now + 10, updatedAt: now + 10, status: "completed" },
+  ] },
+], deletedConversations: {} };
+const tabB = { revision: 4, activeId: "c2", conversations: [
+  { id: "c1", title: "A", updatedAt: now, revision: 1, activeLeafId: "m1", messages: [
+    { id: "m1", role: "user", text: "Q", ts: now, updatedAt: now, status: "completed" },
+  ] },
+  { id: "c2", title: "B new", updatedAt: now + 5, revision: 1, activeLeafId: null, messages: [] },
+  { id: "c3", title: "Deleted", updatedAt: now, revision: 1, activeLeafId: null, messages: [] },
+], deletedConversations: { c3: now + 6 } };
+const mergedTabs = core.mergeConversationStores(tabA, tabB);
+assert.equal(mergedTabs.revision, 4);
+assert.deepEqual(mergedTabs.conversations.map((c: any) => c.id).sort(), ["c1", "c2"]);
+assert.deepEqual(mergedTabs.conversations.find((c: any) => c.id === "c1").messages.map((m: any) => m.id), ["m1", "m2"]);
+assert.equal(mergedTabs.activeId, "c1");
+const searchMessage = core.searchConversations([branchTree], "old follow");
+assert.equal(searchMessage[0].messageId, "u-old");
+
 console.log("tri-chat-uiux: ok");

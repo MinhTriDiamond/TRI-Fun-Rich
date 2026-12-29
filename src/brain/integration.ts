@@ -27,10 +27,12 @@ import {
   type SystemInstructionsApproval,
 } from "./layer2a";
 import {
+  createAngelAiProvider,
   deterministicTriIdentityResponse,
   PILOT_MAX_INPUT_TOKENS,
   PILOT_MAX_OUTPUT_TOKENS,
   estimateProviderInputTokens,
+  estimateTokensConservative,
   validTokenLimit,
   validUsage,
   type IntegratedProviderAdapter,
@@ -456,7 +458,18 @@ export class IntegratedTriGateway {
     let route: IntegratedRoute;
     let providerAdapter = this.deps.provider;
     let fallbackRoute: IntegratedRoute | null = null;
-    if (this.deps.controlFacts) {
+    const identityResponse = deterministicTriIdentityResponse(req.message);
+    if (identityResponse !== null) {
+      // TRI identity is an internal deterministic response, not an
+      // external provider call. It must not depend on Admin provider
+      // toggles, ANGEL key/capability facts, or ANGEL quota. Auth,
+      // history partition, policy, idempotency above and Emergency
+      // Stop, concurrency, reserve, audit and settlement below all
+      // still apply. The keyless adapter returns identity before any
+      // network access; responseSource remains "tri-identity".
+      route = { provider: "angel-ai", model: "angel-ai", priceModel: "mock" };
+      providerAdapter = createAngelAiProvider();
+    } else if (this.deps.controlFacts) {
       let control;
       try {
         control = await authority.getControl(this.deps.controlFacts);
@@ -530,11 +543,13 @@ export class IntegratedTriGateway {
       return failAfterClaim(503, "token-limit-invalid");
     }
     const systemInstructions = canonicalInstructions();
-    const estimatedInput = estimateProviderInputTokens({
-      systemInstructions,
-      context: req.context ?? "",
-      userMessage: req.message,
-    });
+    const estimatedInput = identityResponse !== null
+      ? Math.max(1, estimateTokensConservative(req.message))
+      : estimateProviderInputTokens({
+          systemInstructions,
+          context: req.context ?? "",
+          userMessage: req.message,
+        });
     if (estimatedInput > maxInputTokens) {
       return failAfterClaim(413, "input-token-limit-exceeded");
     }
@@ -579,8 +594,7 @@ export class IntegratedTriGateway {
     this.states.set(requestId, {
       request: "RESERVED", settlement: "PENDING_RECONCILIATION",
     });
-    const deterministicIdentity = route.provider === "angel-ai" &&
-      deterministicTriIdentityResponse(req.message) !== null;
+    const deterministicIdentity = identityResponse !== null;
     let angelQuotaReserved = false;
     const markQuota = async (
       next: "upstream-started" | "consumed" | "uncertain" | "released-before-upstream",

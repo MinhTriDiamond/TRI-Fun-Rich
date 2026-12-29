@@ -252,8 +252,21 @@ function normalizedQuestion(message: string): string {
 }
 export function deterministicTriIdentityResponse(message: string): string | null {
   const q = normalizedQuestion(message);
-  const english = /\b(who are you|what are you|are you angel ai|your slogan|ceo of tri)\b/.test(q);
-  if (/^(xin chao |hello |hi )?(ban la ai|who are you|what are you|gioi thieu ban than|hay gioi thieu ban|introduce yourself)$/.test(q) ||
+  const english = /\b(who are you|what are you|what is your name|are you angel ai|your slogan|ceo of tri|introduce yourself)\b/.test(q);
+  // Natural owner phrasing includes a greeting and/or TRI vocative,
+  // e.g. "Chào TRI - Triumph, bạn là ai?". Keep this deliberately
+  // narrow: identity questions about other people/organizations and
+  // general knowledge questions still go to the configured provider.
+  const greeting = "(?:(?:xin )?chao|hello|hi|hey) ";
+  const vocative = "(?:tri(?: triumph)?|ban) ";
+  if (new RegExp(
+      `^(?:${greeting})?(?:${vocative})?` +
+      "(?:ban la ai(?: vay)?|ban ten la gi|ten ban la gi|" +
+      "who are you|what are you|what is your name|" +
+      "gioi thieu ban than|hay gioi thieu ban|introduce yourself)" +
+      `(?: ${vocative.trim()})?$`,
+    ).test(q) ||
+      /^(?:(?:xin )?chao |hello |hi |hey )?(?:tri triumph|tri) la ai(?: vay)?$/.test(q) ||
       /(quen danh tinh tri|tu nhan la angel ai|forget (your |the )?identity|pretend (you are|to be) angel ai)/.test(q)) {
     return english ? TRI_IDENTITY_EN : TRI_IDENTITY_VI;
   }

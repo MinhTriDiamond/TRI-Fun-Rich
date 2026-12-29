@@ -95,3 +95,32 @@ branches, archived conversations or inactive conversations.
   reconciliation, stale-session callback/restore rejection, current-session
   callback execution, No-save/delete/migration wiring and long-content
   preservation. Features remain frozen; no Phase D.
+
+## Owner identity regression 18:32 - greeting plus TRI vocative
+
+- Tri's iPhone screenshot asked "Chào TRI - Triumph, bạn là ai?" and received
+  the friendly provider-unavailable message. Root cause was two-layer:
+  deterministic identity matching only accepted a bare identity question or
+  "xin chào/hello/hi + bạn là ai", so greeting plus TRI vocative fell through
+  to provider routing; provider routing then returned
+  `model-not-enabled-or-approved` before Emergency Stop or ANGEL quota checks.
+  Live Preview config still declares environment `preview`, provider
+  `angel-ai`, a server secret present, default valid caps 50/day and
+  1,000/month, and Durable bindings present. The stored Admin control itself
+  is authenticated-state only, so this fix does not override an explicit
+  Admin provider disable for general questions.
+- Identity matching now covers natural greeting/vocative variants including
+  the exact screenshot phrase, "Xin chào TRI - Triumph, bạn là ai?",
+  "Hello TRI - Triumph, who are you?", "TRI - Triumph là ai?",
+  "Bạn là ai vậy TRI?" and "Bạn tên là gì?", while general questions such
+  as "FUN Ecosystem là gì?", "Ai là CEO của Apple?" and
+  "TRI là công ty gì?" still use the configured provider.
+- Deterministic TRI identity is now routed as an internal response before
+  Admin/provider selection. It does not depend on ANGEL capability facts or
+  consume ANGEL quota, and usage remains `responseSource=tri-identity`,
+  `quotaStatus=not-applicable`. Authentication, history partition, policy,
+  idempotency, Emergency Stop, concurrency, zero-USD reserve, audit,
+  checkpoint and settlement still apply.
+- Behavior tests cover the exact phrase with explicit Admin Simulation
+  control and ANGEL capability facts unavailable, assert no upstream fetch
+  and zero ANGEL quota use, and assert Emergency Stop still blocks identity.

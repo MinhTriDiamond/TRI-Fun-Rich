@@ -121,7 +121,7 @@ assert.equal((index.match(/type="submit" disabled/g)||[]).length,4,'chat send pl
 for(const metric of ['Total Invited','Total Registered','Total Connections','Total Gifts','Total Gift Value','Active Connections','Learning Participation','Community Growth']) assert.ok(index.includes(metric),'connector metric '+metric);
 assert.ok(index.includes('/connect-admin.html#hang-doi'),'connector queue link is real');
 for(const page of [index,connect,connectAdmin,admin,agentAdmin]){
-  assert.ok(/tri-ui-final\.css\?v=20261229-celestial1/.test(page),'final CSS cache bust on every page');
+  assert.ok(/tri-ui-final\.css\?v=20261230-celestial-bg1/.test(page),'final CSS cache bust on every page');
   assert.ok(page.includes('href="/assets/tri-logo-64.png"'),'TRI favicon on every page');
   assert.ok(!page.includes('<style>')&&!/\sstyle="/.test(page),'no CSP-blocked inline style');
 }
@@ -136,6 +136,7 @@ assert.ok(triFinalCss.includes('@media(max-width:1366px)')&&triFinalCss.includes
 assert.ok(triFinalCss.includes('@media(max-width:1100px)')&&triFinalCss.includes('width:min(420px,41vw)'),'tablet chat column compact');
 assert.ok(triFinalCss.includes('width:64%;height:min(46svh,390px);object-fit:cover;object-position:right center'),'mobile TRI full body upper right, no art block below chips');
 assert.ok(triFinalCss.includes('.tri-chat-box{display:flex;align-items:center;gap:10px;width:100%')&&triFinalCss.includes('.tri-chat-chips{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px;width:100%}'),'input and chips share compact text column');
+assert.ok(triFinalCss.includes('tri-celestial-chat-desktop.svg')&&triFinalCss.includes('tri-celestial-chat-mobile.svg'),'Tri-provided Celestial background variants');
 console.log('TRI chat area integrated regression checks passed');
 
 assert.ok(triFinalCss.includes('white-space:nowrap')&&triFinalCss.includes('clamp(28px,2.55vw,42px)')&&triFinalCss.includes('width:min(680px,52vw)'),'desktop motto stays on one line at 1536 and 1920');

@@ -121,7 +121,7 @@ assert.equal((index.match(/type="submit" disabled/g)||[]).length,4,'chat send pl
 for(const metric of ['Total Invited','Total Registered','Total Connections','Total Gifts','Total Gift Value','Active Connections','Learning Participation','Community Growth']) assert.ok(index.includes(metric),'connector metric '+metric);
 assert.ok(index.includes('/connect-admin.html#hang-doi'),'connector queue link is real');
 for(const page of [index,connect,connectAdmin,admin,agentAdmin]){
-  assert.ok(/tri-ui-final\.css\?v=20261230-celestial-bg1/.test(page),'final CSS cache bust on every page');
+  assert.ok(/tri-ui-final\.css\?v=20261230-celestial-bg2/.test(page),'final CSS cache bust on every page');
   assert.ok(page.includes('href="/assets/tri-logo-64.png"'),'TRI favicon on every page');
   assert.ok(!page.includes('<style>')&&!/\sstyle="/.test(page),'no CSP-blocked inline style');
 }

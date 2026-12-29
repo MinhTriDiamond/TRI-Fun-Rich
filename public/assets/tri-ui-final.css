@@ -781,7 +781,7 @@ body.tri-sidebar-hidden .tri-sidebar [data-tooltip]::after{left:calc(100% + 10px
 }
 
 /* Tri-provided Celestial background - presentation only. */
-.tri-chat-hero{background:#f7fbff url("/assets/tri-celestial-chat-desktop.svg") center center/cover no-repeat}
+.tri-chat-hero{background:#f7fbff url("/assets/tri-celestial-chat-desktop.svg?v=20261230-bg2") center center/cover no-repeat}
 .tri-celestial-decoration{background:linear-gradient(90deg,rgba(255,255,255,.50) 0%,rgba(255,253,248,.34) 42%,rgba(255,255,255,.08) 68%,rgba(255,255,255,0) 82%)}
 .tri-celestial-decoration::before,.tri-celestial-decoration::after{display:none}
 .tri-chat-art{display:none!important}
@@ -793,7 +793,7 @@ body.tri-sidebar-hidden .tri-sidebar [data-tooltip]::after{left:calc(100% + 10px
 @media(min-width:1440px){.tri-chat-hero{--tri-character-space:330px}}
 @media(max-width:1199px){.tri-chat-hero{background-position:72% center}.tri-chat-main{padding-right:24px;background:linear-gradient(90deg,rgba(255,255,255,.58),rgba(255,253,248,.38) 72%,rgba(255,255,255,.12))}}
 @media(max-width:820px){
- .tri-chat-hero{background-image:url("/assets/tri-celestial-chat-mobile.svg");background-position:center center}
+ .tri-chat-hero{background-image:url("/assets/tri-celestial-chat-mobile.svg?v=20261230-bg2");background-position:center center}
  .tri-celestial-decoration{background:linear-gradient(180deg,rgba(255,255,255,.42),rgba(255,253,248,.24) 58%,rgba(255,255,255,.08))}
  .tri-sidebar{background:linear-gradient(180deg,rgba(250,248,243,.96),rgba(247,243,234,.94))}
  .tri-chat-main{padding-right:14px;background:linear-gradient(180deg,rgba(255,255,255,.46),rgba(255,253,248,.28) 62%,rgba(255,255,255,.10))}

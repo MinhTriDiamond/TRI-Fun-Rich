@@ -48,3 +48,29 @@ branches, archived conversations or inactive conversations.
 - P0-05: persistence returns success/failure. Delete one, delete all, enable No-save and exit No-save only report success after write plus read-back verification; failure restores local state and reports that deletion/state change was not verified.
 - P1: invalid/interrupted SSE clears settlement, settlementStatus, usageLabel, usageKind and responseSource so response details never present unverified metadata as verified.
 - Behavior tests cover 25,000-character message/draft preservation, explicit input limit, migration marker ordering, Web Lock/lease markers, stale-tab clear/No-save merge, explicit No-save exit, verified delete gating and metadata clearing.
+
+## Final data integrity audit 63244fa - A/B/C
+
+- A: Web Locks remain primary. Without Web Locks, history writes use an
+  IndexedDB readwrite transaction as the cross-tab mutex; the synchronous
+  read-merge-write runs while that transaction is active. If IndexedDB is
+  unavailable or errors, persistence fails closed. The former localStorage
+  lease fallback is removed and is not treated as an atomic lock.
+- B: every queued history write captures historyPartition, session
+  generation, history epoch, writer ID, base revision, storage keys and an
+  immutable snapshot. Bootstrap/identity change increments session
+  generation; stale queued tasks are cancelled before lock acquisition and
+  again inside the lock. An epoch advance cancels older normal snapshots,
+  while explicit clear/No-save control tasks carry their control intent.
+- C: V4 stores carry a canonical snapshot checksum. Read-back verification
+  compares the full canonical snapshot, including every conversation,
+  branch, message, draft, tombstone and metadata field, not only IDs.
+  Migration marker and legacy cleanup run only after that verification.
+  If marker/cleanup or post-write verification fails, TRI reconciles UI
+  from actual stored data, reports partial completion honestly, keeps
+  migration/cleanup pending for retry, and never fake-restores the
+  pre-write snapshot as though device storage had rolled back.
+- Behavior tests simulate concurrent two-tab IndexedDB-transaction writes,
+  identity switch with a queued write, epoch invalidation, full-snapshot
+  tampering, post-write reconciliation, long content, No-save and stale-tab
+  delete/clear merge.

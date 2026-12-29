@@ -66,7 +66,7 @@ assert.ok(chat.includes('actionButton("Tạo lại", "regenerate"'));
 assert.ok(chat.includes('actionButton("Thử lại", "retry"'));
 assert.ok(chat.includes('actionButton("Sao chép", "copy"'));
 assert.ok(chat.includes("CONVERSATIONS_PREFIX + historyPartition"));
-assert.ok(chat.includes("localStorage.removeItem(storageKey"));
+assert.ok(chat.includes("localStorage.removeItem(binding.storageKey"));
 assert.ok(chat.includes("loadConversations()"));
 
 // Bounded context through the existing server contract.
@@ -588,15 +588,19 @@ assert.ok(chat.includes("MAX_USER_MESSAGE_CHARS = 4000"));
 assert.ok(chat.includes("vượt giới hạn gửi"));
 assert.ok(chat.includes("Nội dung vẫn được giữ nguyên"));
 // Migration marker only after V4 write + read-back verification.
-assert.ok(chat.includes("if (!verifyStoredStore(expected)) throw new Error(\"history-write-unverified\")"));
-assert.ok(chat.indexOf("localStorage.setItem(CONVERSATIONS_PREFIX + historyPartition, serialized)") <
-  chat.indexOf("writeMigrationMarker(\"v4-verified\")"));
+assert.ok(chat.includes("if (!verifyStoredStore(expected, binding.historyPartition))"));
+const persistSegment = chat.slice(chat.indexOf("function persistStoreLocked"));
+assert.ok(persistSegment.indexOf("localStorage.setItem(CONVERSATIONS_PREFIX + binding.historyPartition, serialized)") <
+  persistSegment.indexOf("finishMigrationAndCleanup(binding, expected)"));
 assert.ok(chat.includes("Dữ liệu cũ vẫn được giữ để thử lại"));
 assert.ok(!chat.includes("writeMigrationMarker(\"legacy-migrated\")"));
 assert.ok(!chat.includes("writeMigrationMarker(\"v4-present\")"));
-// Atomic multi-tab write: Web Locks primary, lease fallback, queued writes.
-for (const marker of ["navigator.locks.request", "historyLeaseKey", "enqueueHistoryWrite",
-  "read-merge-write", "historyEpoch", "clearedAt", "adoptStoredNoSave"]) assert.ok(chat.includes(marker), marker);
+// Atomic multi-tab write: Web Locks primary, IndexedDB transaction fallback.
+for (const marker of ["navigator.locks.request", "withIndexedDbHistoryLock", "enqueueHistoryWrite",
+  "historyEpoch", "clearedAt", "adoptStoredNoSave", "sessionGeneration",
+  "createBoundHistoryWriteQueue", "verifyFullStoreSnapshot"]) assert.ok(chat.includes(marker), marker);
+assert.ok(!chat.includes("historyLeaseKey"));
+assert.ok(!chat.includes("lease một người ghi"));
 // Stale tab cannot resurrect cleared/no-save history, even unknown ids.
 const clearedStore = { revision: 10, historyEpoch: 3, clearedAt: now + 100, noSave: false,
   activeId: "fresh", conversations: [{ id: "fresh", title: "Fresh", createdAt: now + 101, updatedAt: now + 101, revision: 1, messages: [] }],
@@ -625,7 +629,7 @@ assert.ok(chat.includes("Giữ lại cuộc trò chuyện tạm thời này tron
 assert.ok(chat.includes("Nội dung tạm thời không được lưu lại"));
 assert.ok(chat.includes("pendingNoSaveExitSync"));
 // Persistence result gates delete success messages.
-assert.ok(chat.includes("persistClearedHistory(\"delete-all\").then(function (ok)"));
+assert.ok(chat.includes("persistClearedHistory(\"delete-all\").then(function (outcome)"));
 assert.ok(chat.includes("Chưa xóa được toàn bộ lịch sử"));
 assert.ok(chat.includes("Chưa xóa được cuộc trò chuyện"));
 assert.ok(chat.indexOf("persistClearedHistory(\"delete-all\")") <
@@ -637,5 +641,95 @@ core.clearUnverifiedResponseMetadata(metadataMessage);
 assert.deepEqual(metadataMessage, { settlement: "", settlementStatus: "",
   usageLabel: "", usageKind: "", responseSource: "" });
 assert.ok(chat.includes("core().clearUnverifiedResponseMetadata(assistant)"));
+
+// Angel GPT final data integrity 63244fa A/B/C behavior tests.
+// C: full snapshot/checksum verification catches same-ID content changes.
+const fullExpected = core.withSnapshotChecksum({ version: 4, revision: 8, historyEpoch: 2,
+  clearedAt: 0, noSave: false, activeId: "c-full", deletedConversations: {},
+  conversations: [{ id: "c-full", title: "Full", activeLeafId: "m-full", messages: [
+    { id: "m-full", role: "assistant", text: longText, parentMessageId: null, status: "completed" },
+  ] }] });
+assert.equal(core.verifyFullStoreSnapshot(fullExpected, JSON.parse(JSON.stringify(fullExpected))), true);
+const tamperedStore = JSON.parse(JSON.stringify(fullExpected));
+tamperedStore.conversations[0].messages[0].text = "short";
+assert.equal(core.verifyFullStoreSnapshot(fullExpected, tamperedStore), false);
+assert.equal(core.reconcilePersistenceOutcome(fullExpected, fullExpected, "post-write").state,
+  "stored-verified-partial");
+assert.equal(core.reconcilePersistenceOutcome(fullExpected, tamperedStore, "post-write").fakeRollbackAllowed, false);
+// B: queued write bound to old identity/session is cancelled, new identity runs.
+let currentBinding: any = { historyPartition: "p-old", sessionGeneration: 1, historyEpoch: 1,
+  writerId: "writer-a", revision: 3 };
+let releaseFirst: any = null;
+const boundQueue = core.createBoundHistoryWriteQueue(() => currentBinding,
+  async (_binding: any, task: any) => task());
+const firstWrite = boundQueue.enqueue({ ...currentBinding, baseRevision: 3, control: false },
+  () => new Promise((resolve) => { releaseFirst = () => resolve(true); }));
+let staleRan = false;
+const staleWrite = boundQueue.enqueue({ ...currentBinding, baseRevision: 3, control: false },
+  () => { staleRan = true; return true; });
+await new Promise((resolve) => setTimeout(resolve, 0));
+currentBinding = { historyPartition: "p-new", sessionGeneration: 2, historyEpoch: 0,
+  writerId: "writer-a", revision: 0 };
+releaseFirst();
+assert.equal(await firstWrite, true);
+assert.deepEqual(await staleWrite, { ok: false, cancelled: true, reason: "stale-history-write-binding" });
+assert.equal(staleRan, false);
+assert.equal(await boundQueue.enqueue({ ...currentBinding, baseRevision: 0, control: false }, () => true), true);
+// Epoch advance cancels an older normal snapshot; control clear can proceed.
+currentBinding = { ...currentBinding, historyEpoch: 5, revision: 9 };
+assert.equal(core.historyWriteBindingValid({ ...currentBinding, historyEpoch: 4, baseRevision: 8, control: false }, currentBinding), false);
+assert.equal(core.historyWriteBindingValid({ ...currentBinding, historyEpoch: 4, baseRevision: 8, control: true }, currentBinding), true);
+// A: IndexedDB transaction fallback serializes two simulated tabs.
+// Fake IDB models the browser guarantee that readwrite transactions on the
+// same store do not interleave; each tab does read-merge-write inside it.
+class FakeIndexedDb {
+  data = new Map(); tail: Promise<any> = Promise.resolve();
+  open() {
+    const request: any = { result: null, onsuccess: null, onerror: null, onupgradeneeded: null, onblocked: null };
+    const db: any = { objectStoreNames: { contains: () => true }, close() {},
+      transaction: () => this.transaction() };
+    request.result = db;
+    queueMicrotask(() => request.onsuccess && request.onsuccess());
+    return request;
+  }
+  transaction() {
+    const tx: any = { oncomplete: null, onerror: null, onabort: null };
+    let getRequest: any = null; let putDone = false;
+    tx.objectStore = () => ({
+      get: (_key: string) => { getRequest = { onsuccess: null, onerror: null }; return getRequest; },
+      put: (value: any, key: string) => { this.data.set(key, value); putDone = true; return {}; },
+    });
+    tx.abort = () => queueMicrotask(() => tx.onabort && tx.onabort());
+    this.tail = this.tail.then(() => new Promise<void>((resolve) => {
+      queueMicrotask(() => {
+        if (getRequest && getRequest.onsuccess) getRequest.onsuccess();
+        queueMicrotask(() => { if (tx.oncomplete) tx.oncomplete(); resolve(); });
+      });
+    }));
+    return tx;
+  }
+}
+const fakeIdb = new FakeIndexedDb();
+let sharedStore: any = { revision: 1, historyEpoch: 1, clearedAt: 0, noSave: false,
+  activeId: "base", conversations: [{ id: "base", title: "Base", createdAt: now, updatedAt: now, revision: 1, messages: [] }],
+  deletedConversations: {} };
+function tabWrite(id: string) {
+  return core.withIndexedDbHistoryLock(fakeIdb, "tri-chat-history-lock-p", () => {
+    const local = { ...sharedStore, revision: sharedStore.revision + 1,
+      conversations: [...sharedStore.conversations,
+        { id, title: id, createdAt: now + 1, updatedAt: now + 1, revision: 1, messages: [] }] };
+    sharedStore = core.mergeConversationStores(local, sharedStore);
+    sharedStore.revision += 1;
+    return true;
+  });
+}
+assert.deepEqual(await Promise.all([tabWrite("tab-a"), tabWrite("tab-b")]), [true, true]);
+assert.deepEqual(sharedStore.conversations.map((c: any) => c.id).sort(), ["base", "tab-a", "tab-b"]);
+assert.equal(await core.withIndexedDbHistoryLock(null, "x", () => true), false);
+// Migration/storage failure: marker gate is full verification, not IDs only.
+assert.ok(chat.includes("finishMigrationAndCleanup(binding, expected)"));
+assert.ok(chat.includes("pendingLegacyCleanup"));
+assert.ok(chat.includes("không khôi phục giả"));
+assert.ok(chat.includes("outcome.partial"));
 
 console.log("tri-chat-uiux: ok");

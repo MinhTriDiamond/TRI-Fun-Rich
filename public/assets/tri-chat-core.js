@@ -278,6 +278,112 @@
       deletedConversations: tombstones,
     };
   }
+
+  function canonicalSnapshot(value) {
+    if (value === null || typeof value !== "object") return JSON.stringify(value);
+    if (Array.isArray(value)) return "[" + value.map(canonicalSnapshot).join(",") + "]";
+    return "{" + Object.keys(value).sort().map(function(key) {
+      return JSON.stringify(key) + ":" + canonicalSnapshot(value[key]);
+    }).join(",") + "}";
+  }
+  function snapshotChecksum(value) {
+    var copy = Object.assign({}, value || {}); delete copy.snapshotChecksum;
+    var text = canonicalSnapshot(copy), h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+    for (var i = 0; i < text.length; i++) {
+      var ch = text.charCodeAt(i);
+      h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return "cyrb53-" + text.length + "-" + (h2 >>> 0).toString(16).padStart(8, "0") +
+      (h1 >>> 0).toString(16).padStart(8, "0");
+  }
+  function withSnapshotChecksum(store) {
+    var copy = Object.assign({}, store || {}); delete copy.snapshotChecksum;
+    copy.snapshotChecksum = snapshotChecksum(copy); return copy;
+  }
+  function verifyFullStoreSnapshot(expected, stored) {
+    if (!expected || !stored || !Array.isArray(stored.conversations)) return false;
+    if (expected.snapshotChecksum && stored.snapshotChecksum !== expected.snapshotChecksum) return false;
+    if (stored.snapshotChecksum && stored.snapshotChecksum !== snapshotChecksum(stored)) return false;
+    return canonicalSnapshot(expected) === canonicalSnapshot(stored);
+  }
+  function historyWriteBindingValid(binding, current) {
+    if (!binding || !current) return false;
+    if (!binding.historyPartition || binding.historyPartition !== current.historyPartition) return false;
+    if (Number(binding.sessionGeneration) !== Number(current.sessionGeneration)) return false;
+    if (binding.writerId !== current.writerId) return false;
+    // A clear/No-save epoch advance invalidates older normal snapshots.
+    // Control tasks explicitly advance epoch and carry their target epoch.
+    if (!binding.control && Number(binding.historyEpoch) < Number(current.historyEpoch)) return false;
+    if (Number(binding.baseRevision) > Number(current.revision)) return false;
+    return true;
+  }
+  function createBoundHistoryWriteQueue(getCurrentBinding, lockFn) {
+    var queue = Promise.resolve();
+    return {
+      enqueue: function(binding, task) {
+        var run = function() {
+          if (!historyWriteBindingValid(binding, getCurrentBinding())) {
+            return { ok: false, cancelled: true, reason: "stale-history-write-binding" };
+          }
+          return lockFn(binding, function() {
+            if (!historyWriteBindingValid(binding, getCurrentBinding())) {
+              return { ok: false, cancelled: true, reason: "stale-history-write-binding" };
+            }
+            return task(binding);
+          });
+        };
+        queue = queue.then(run, run);
+        return queue;
+      },
+    };
+  }
+  function withIndexedDbHistoryLock(indexedDb, lockName, task) {
+    return new Promise(function(resolve) {
+      if (!indexedDb || typeof indexedDb.open !== "function") { resolve(false); return; }
+      var settled = false, result = false;
+      function finish(value) { if (!settled) { settled = true; resolve(value); } }
+      var request;
+      try { request = indexedDb.open("tri-chat-history-locks-v1", 1); }
+      catch (e) { finish(false); return; }
+      request.onupgradeneeded = function() {
+        var db = request.result;
+        if (!db.objectStoreNames.contains("locks")) db.createObjectStore("locks");
+      };
+      request.onerror = function() { finish(false); };
+      request.onblocked = function() { finish(false); };
+      request.onsuccess = function() {
+        var db = request.result, tx;
+        try { tx = db.transaction("locks", "readwrite"); }
+        catch (e) { try { db.close(); } catch (_) {} finish(false); return; }
+        tx.oncomplete = function() { try { db.close(); } catch (_) {} finish(result); };
+        tx.onerror = function() { try { db.close(); } catch (_) {} finish(false); };
+        tx.onabort = function() { try { db.close(); } catch (_) {} finish(false); };
+        var store = tx.objectStore("locks");
+        var get = store.get(lockName);
+        get.onerror = function() { try { tx.abort(); } catch (_) {} };
+        get.onsuccess = function() {
+          // The readwrite transaction is the cross-tab mutex. Keeping a
+          // request pending in this same transaction while the synchronous
+          // read-merge-write runs prevents another tab's transaction from
+          // interleaving. No lease record is trusted as a lock.
+          try { result = task(); }
+          catch (e) { result = false; }
+          try { store.put({ completedAt: Date.now() }, lockName); }
+          catch (e) { result = false; try { tx.abort(); } catch (_) {} }
+        };
+      };
+    });
+  }
+  function reconcilePersistenceOutcome(expected, stored, phase) {
+    if (verifyFullStoreSnapshot(expected, stored)) {
+      return { state: phase === "post-write" ? "stored-verified-partial" : "stored-verified",
+        storedIsAuthoritative: true, fakeRollbackAllowed: false };
+    }
+    if (!stored) return { state: "stored-missing", storedIsAuthoritative: false, fakeRollbackAllowed: false };
+    return { state: "stored-mismatch", storedIsAuthoritative: true, fakeRollbackAllowed: false };
+  }
   function createSseState() {
     return { requestId: null, terminal: null, settlement: null, invalid: null, text: "" };
   }
@@ -354,6 +460,14 @@
     searchConversations: searchConversations,
     mergeConversationStores: mergeConversationStores,
     clearUnverifiedResponseMetadata: clearUnverifiedResponseMetadata,
+    canonicalSnapshot: canonicalSnapshot,
+    snapshotChecksum: snapshotChecksum,
+    withSnapshotChecksum: withSnapshotChecksum,
+    verifyFullStoreSnapshot: verifyFullStoreSnapshot,
+    historyWriteBindingValid: historyWriteBindingValid,
+    createBoundHistoryWriteQueue: createBoundHistoryWriteQueue,
+    withIndexedDbHistoryLock: withIndexedDbHistoryLock,
+    reconcilePersistenceOutcome: reconcilePersistenceOutcome,
     createSseState: createSseState,
     applySseEvent: applySseEvent,
     finishSse: finishSse,

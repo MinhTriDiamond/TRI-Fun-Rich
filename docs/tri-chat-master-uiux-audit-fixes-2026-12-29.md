@@ -124,3 +124,26 @@ branches, archived conversations or inactive conversations.
 - Behavior tests cover the exact phrase with explicit Admin Simulation
   control and ANGEL capability facts unavailable, assert no upstream fetch
   and zero ANGEL quota use, and assert Emergency Stop still blocks identity.
+
+## Owner Acceptance sidebar refinement
+
+- Expanded desktop/tablet and mobile drawer show a consistent 20px SVG icon
+  on the left and the full left-aligned label on the right. Brand reads
+  "TRI - Triumph" beside the official logo. Primary actions are "Chat mới"
+  and "Tìm kiếm cuộc trò chuyện"; Ctrl K is hidden on mobile.
+- Workspace labels are the actual existing functions only: Nhiệm vụ,
+  Thư viện mẫu, Không gian làm việc, Sáu sứ mệnh, Văn phòng TRI, 12 phòng,
+  Dịch vụ, FUN Connector, Đối tác and Khu vực riêng tư. No invented
+  Tổng quan/Kế hoạch/Sáng tạo/Các phòng ban labels were added.
+- Sidebar width remains 272px expanded and 52px desktop-collapsed. Rows are
+  at least 44px, 14px labels, 10px icon-label gap and 12px horizontal
+  padding, with light hover/active states. Conversation history and the
+  workspace list scroll independently; Minh Trí / Private Preview remains
+  pinned at the bottom.
+- Desktop collapsed remains icon-only with accessible names and right-side
+  tooltips. Mobile drawer explicitly resets collapsed alignment, padding,
+  label clipping/position and account layout, so it never inherits
+  label-hiding from desktop state.
+- Local Chromium evidence was captured at desktop expanded, desktop
+  collapsed, tablet expanded and mobile drawer sizes. It is unauthenticated
+  local evidence and does not replace Tri's real-device acceptance.

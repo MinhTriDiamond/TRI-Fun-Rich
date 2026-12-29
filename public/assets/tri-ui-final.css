@@ -679,3 +679,44 @@ body.tri-sidebar-hidden #triHeaderSidebar{display:block}
 .tri-message.is-search-highlight{border-radius:16px;outline:2px solid rgba(176,141,69,.55);outline-offset:6px;background:rgba(255,244,214,.55)}
 
 .tri-storage-info{margin:4px 10px 6px;color:var(--tri-muted);font-size:12px;line-height:1.4}
+
+/* Owner Acceptance sidebar refinement: expanded and mobile drawer always
+   show icon left + full label right. Desktop collapsed remains icon-only. */
+.tri-sidebar-brand{gap:10px;min-width:0;letter-spacing:0}
+.tri-sidebar-brand strong{font-size:15px;font-weight:700;white-space:nowrap}
+#triSidebarClose{display:grid;place-items:center;flex:none;width:40px;height:40px;padding:0}
+#triSidebarClose svg{width:20px;height:20px}
+.tri-sidebar button.tri-side-item,.tri-workspace-links summary{gap:10px;min-height:44px;padding:10px 12px;font-size:14px;line-height:1.3;text-align:left}
+.tri-sidebar .tri-side-icon{display:grid;place-items:center;width:20px;height:20px;flex:none;color:#444}
+.tri-sidebar .tri-side-icon svg,.tri-workspace-chevron svg,.tri-account-more svg{display:block;width:20px;height:20px}
+.tri-sidebar button.tri-side-item em,.tri-workspace-links summary em{flex:1;min-width:0;font-style:normal;white-space:normal;overflow:visible;text-overflow:clip}
+.tri-workspace-chevron{display:grid;place-items:center;width:18px;height:18px;flex:none;color:var(--tri-muted);transition:transform .15s ease}
+.tri-workspace-links[open] .tri-workspace-chevron{transform:rotate(180deg)}
+.tri-conversation-item{min-height:44px;padding:10px 8px 10px 14px;font-size:15px}
+.tri-conversation-more{width:44px;height:44px}
+#triArchivedToggle{min-height:44px;padding:10px 14px;font-size:14px}
+#triAccountButton{gap:11px;min-height:52px;padding:8px 12px}
+.tri-account-more{display:grid;place-items:center;width:20px;height:20px;flex:none;color:#555}
+body.tri-sidebar-hidden .tri-sidebar button.tri-side-item{justify-content:center;min-height:44px;padding:10px 4px}
+body.tri-sidebar-hidden .tri-account-more{display:none}
+body.tri-sidebar-hidden .tri-sidebar [data-tooltip]::after{left:calc(100% + 10px);bottom:auto;top:50%;transform:translateY(-50%)}
+@media(max-width:820px){
+ .tri-sidebar{width:min(300px,86vw);padding:10px}
+ body.tri-sidebar-hidden .tri-sidebar{padding:10px}
+ body.tri-sidebar-hidden .tri-sidebar-top{flex-direction:row;gap:8px}
+ body.tri-sidebar-hidden .tri-sidebar-brand strong{display:block}
+ body.tri-sidebar-hidden .tri-sidebar button.tri-side-item{justify-content:flex-start;gap:10px;min-height:44px;padding:10px 12px}
+ body.tri-sidebar-hidden .tri-sidebar button.tri-side-item em{display:block}
+ body.tri-sidebar-hidden .tri-sidebar button.tri-side-item kbd{display:none}
+ .tri-sidebar button.tri-side-item kbd{display:none}
+ body.tri-sidebar-hidden .tri-conversations{display:flex}
+ body.tri-sidebar-hidden .tri-workspace-links{display:block}
+ body.tri-sidebar-hidden .tri-account-copy{display:block}
+ body.tri-sidebar-hidden .tri-account-more{display:grid}
+ body.tri-sidebar-hidden #triAccountButton{justify-content:flex-start;padding:8px 12px}
+ body.tri-sidebar-hidden .tri-sidebar [data-tooltip]::after{left:50%;bottom:calc(100% + 7px);top:auto;transform:translateX(-50%)}
+}
+@media(prefers-reduced-motion:reduce){.tri-workspace-chevron{transition:none}}
+@media(max-width:820px){
+ body.tri-sidebar-hidden .tri-sidebar button.tri-side-item em{position:static;width:auto;height:auto;overflow:visible;clip:auto;white-space:normal}
+}

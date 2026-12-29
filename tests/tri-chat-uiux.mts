@@ -32,6 +32,29 @@ assert.ok(css.includes(".tri-composer-wrap{flex:none"));
 assert.ok(css.includes("env(safe-area-inset-bottom)"));
 assert.ok(css.includes("@media(max-width:820px)"));
 assert.ok(css.includes("prefers-reduced-motion"));
+// Owner Acceptance sidebar: full labels in expanded/mobile drawer,
+// actual existing workspace labels only, consistent SVG icons.
+for (const label of ["TRI - Triumph", "Chat mới", "Tìm kiếm cuộc trò chuyện",
+  "Không gian làm việc TRI", "Nhiệm vụ", "Thư viện mẫu", "Không gian làm việc",
+  "Sáu sứ mệnh", "Văn phòng TRI", "12 phòng", "Dịch vụ", "FUN Connector",
+  "Đối tác", "Khu vực riêng tư", "Minh Trí", "Private Preview"]) {
+  assert.ok(index.includes(label), label);
+}
+assert.ok(!index.includes("<em>Tổng quan</em>"));
+assert.ok(!index.includes("<em>Kế hoạch</em>"));
+assert.ok(!index.includes("<em>Sáng tạo</em>"));
+assert.ok(!index.includes("<em>Các phòng ban</em>"));
+assert.ok((index.match(/class="tri-side-icon"/g) || []).length >= 13);
+assert.ok(index.includes('aria-label="Tìm kiếm cuộc trò chuyện"'));
+assert.ok(index.includes('data-tooltip="Chat mới"'));
+assert.ok(css.includes(".tri-sidebar button.tri-side-item,.tri-workspace-links summary{gap:10px;min-height:44px;padding:10px 12px;font-size:14px"));
+assert.ok(css.includes(".tri-sidebar .tri-side-icon{display:grid;place-items:center;width:20px;height:20px"));
+assert.ok(css.includes("body.tri-sidebar-hidden .tri-sidebar [data-tooltip]::after{left:calc(100% + 10px)"));
+assert.ok(css.includes("body.tri-sidebar-hidden .tri-sidebar button.tri-side-item{justify-content:flex-start;gap:10px;min-height:44px;padding:10px 12px}"));
+assert.ok(css.includes(".tri-sidebar button.tri-side-item kbd{display:none}"));
+assert.ok(css.includes("body.tri-sidebar-hidden .tri-sidebar button.tri-side-item em{position:static;width:auto;height:auto;overflow:visible;clip:auto;white-space:normal}"));
+assert.ok(css.includes("#triConversationList{flex:1;min-height:0;overflow-y:auto"));
+assert.ok(css.includes(".tri-workspace-links nav{max-height:240px;overflow-y:auto}"));
 
 // Chat UX 2: one small TRI, clean sky, conversations, ... menu, tooltips.
 assert.ok(index.includes('id="triConversationList"'));

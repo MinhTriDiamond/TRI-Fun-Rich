@@ -282,9 +282,19 @@ export class IntegratedTriGateway {
           quotaMonthlyCap: this.deps.angelQuota?.monthlyCap ?? 1000,
           controlVersion: control.version,
           controlApprovalId: control.approvalId,
+          controlUpdatedAtUtc: control.updatedAtUtc,
           simulationPrimary: control.models.some((m) => m.provider === "simulation" && m.enabled && m.role === "primary"),
+          angelProviderEnabled: control.providers.some((p) => p.provider === "angel-ai" && p.enabled),
+          angelModelEnabled: control.models.some((m) => m.provider === "angel-ai" && m.enabled),
+          angelModelRole: control.models.find((m) => m.provider === "angel-ai")?.role ?? null,
           angelEnabled: effective.models.some((m) => m.provider === "angel-ai" && m.enabled && m.role === "primary"),
           migrationAppliedInPages: migrated !== null,
+          migrationBlockedReason: migrated !== null ? null
+            : /^admin-(control|rollback)-v\d+-/.test(control.approvalId)
+              ? "explicit-admin-decision"
+              : control.models.some((m) => m.provider === "angel-ai" && m.enabled && m.role === "primary")
+                ? "already-angel-primary"
+                : "stored-control-not-angel-primary",
           compatibilityQuotaCounted: Object.entries(snapshot.idempotency ?? {})
             .filter(([k, v]) => k.includes("tri-angel-quota:") &&
               v.state !== "completed" && v.expiresAt > Date.now()).length,

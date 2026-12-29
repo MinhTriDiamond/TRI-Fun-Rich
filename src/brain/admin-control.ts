@@ -145,27 +145,23 @@ export function migrateAngelPreviewControl(
     m.provider !== "simulation" && m.provider !== "angel-ai" &&
     m.enabled && m.role === "primary");
   // A config written by an explicit Admin update/rollback (approvalId
-  // admin-control-vN-... / admin-rollback-vN-...) or by this migration
-  // itself is an operator decision: never re-enable ANGEL over it.
-  // Legacy pre-ANGEL configs (default or Simulation-only admin saves)
-  // carry no such marker and migrate once Tri approved the Preview route.
+  // admin-control-vN-... / admin-rollback-vN-...), Layer 2B activation,
+  // or by this migration itself is an operator decision: never
+  // re-enable ANGEL over it. A Simulation-primary stored config with
+  // no such marker is stale legacy state, even if some system path
+  // touched updatedAtUtc after Tri approved the Preview route; the
+  // timestamp alone must not strand the approved ANGEL route.
   const explicitOperatorDecision =
     /^admin-(control|rollback)-v\d+-/.test(config.approvalId) ||
+    /^layer2b-admin-v\d+-/.test(config.approvalId) ||
     config.approvalId === "tri-angel-preview-approved-2026-12-29";
-  // Positively identify legacy config only: system default, or a
-  // config last updated before Tri approved the ANGEL Preview route
-  // (29/12/2026 Asia/Kuala_Lumpur). A deliberate Simulation/Admin
-  // choice saved on/after approval is never overridden by key
-  // presence, whatever approvalId format it carries.
-  const updatedMs = Date.parse(config.updatedAtUtc);
-  const legacyPreApproval =
-    config.approvalId === "layer-2a-integration-simulation-only" ||
-    config.updatedBy === "system-default" ||
-    (Number.isFinite(updatedMs) && updatedMs < Date.parse("2026-12-28T17:00:00.000Z"));
-  if (explicitOperatorDecision || !legacyPreApproval ||
+  const angelProvider = config.providers.find((p) => p.provider === "angel-ai");
+  const angelAlreadyPrimary = Boolean(angelProvider?.enabled &&
+    angelStored?.enabled && angelStored.role === "primary");
+  if (explicitOperatorDecision ||
       !angelFact?.configured || !angelFact.approved ||
       !angelModelFact?.configured || !angelModelFact.approved ||
-      !simulationPrimary || realPrimary || !angelStored || angelStored.enabled) {
+      !simulationPrimary || realPrimary || !angelStored || angelAlreadyPrimary) {
     return null;
   }
   return {

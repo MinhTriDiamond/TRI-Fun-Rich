@@ -474,7 +474,8 @@ async function drain(stream?: AsyncGenerator<string>) {
 {
   const {
     DEFAULT_BRAIN_CONTROL, SIMULATION_ONLY_CAPABILITIES,
-    applyCapabilities, selectRoute, validateControlConfig,
+    applyCapabilities, migrateAngelPreviewControl, selectRoute,
+    validateControlConfig,
   } = await import("../src/brain/admin-control.ts");
   const def = applyCapabilities(DEFAULT_BRAIN_CONTROL, SIMULATION_ONLY_CAPABILITIES);
   assert.equal(validateControlConfig(def).ok, true);
@@ -496,6 +497,43 @@ async function drain(stream?: AsyncGenerator<string>) {
   assert.equal(normalized.models[0].model, "simulation");
   assert.equal(JSON.stringify(normalized).includes("Fake"), false);
   assert.equal(selectRoute(normalized, "fake")?.model, "simulation");
+  // Approved ANGEL Preview migration: a stale Simulation-primary
+  // config with no explicit Admin marker migrates even when a system
+  // path touched updatedAtUtc after approval, and a partial ANGEL
+  // specialist state is repaired to primary. An explicit Admin
+  // decision to keep Simulation is never overridden.
+  const angelFacts = {
+    providers: {
+      simulation: { configured: true, approved: true },
+      "angel-ai": { configured: true, approved: true },
+    },
+    models: {
+      "simulation/simulation": { configured: true, approved: true },
+      "angel-ai/angel-ai": { configured: true, approved: true },
+    },
+  } as any;
+  const stale = structuredClone(DEFAULT_BRAIN_CONTROL) as any;
+  stale.approvalId = "legacy-system-touch";
+  stale.updatedBy = "system";
+  stale.updatedAtUtc = "2026-12-29T10:49:00.000Z";
+  const migrated = migrateAngelPreviewControl(stale, angelFacts);
+  assert.equal(migrated?.approvalId, "tri-angel-preview-approved-2026-12-29");
+  assert.equal(
+    selectRoute(applyCapabilities(migrated!, angelFacts), "angel-ai")?.provider,
+    "angel-ai",
+  );
+  const partial = structuredClone(stale) as any;
+  const partialAngel = partial.models.find((m: any) => m.provider === "angel-ai");
+  partialAngel.enabled = true;
+  partialAngel.role = "specialist";
+  assert.equal(
+    migrateAngelPreviewControl(partial, angelFacts)?.models
+      .find((m: any) => m.provider === "angel-ai")?.role,
+    "primary",
+  );
+  const explicitSimulation = structuredClone(stale) as any;
+  explicitSimulation.approvalId = "admin-control-v9-test";
+  assert.equal(migrateAngelPreviewControl(explicitSimulation, angelFacts), null);
 
   const storage = new SimulationStorage();
   const authority = new TriBrainDurableStateCore(storage, {

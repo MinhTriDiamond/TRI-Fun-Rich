@@ -71,7 +71,7 @@
     return {
       id: String(message.id || ""), conversationId: conversationId,
       parentMessageId: message.parentMessageId === undefined ? parentMessageId : message.parentMessageId,
-      role: message.role, text: message.text.slice(0, 12000),
+      role: message.role, text: message.text,
       ts: Number(message.ts) || Date.now(), createdAt: Number(message.createdAt || message.ts) || Date.now(),
       updatedAt: Number(message.updatedAt || message.ts) || Date.now(),
       status: message.status === "streaming" ? "interrupted" : (message.status || "completed"),
@@ -119,7 +119,7 @@
       customTitle: raw.customTitle === true,
       createdAt: Number(raw.createdAt) || updatedAt, updatedAt: updatedAt,
       activeLeafId: activeLeafId, pinned: raw.pinned === true, archived: raw.archived === true,
-      draft: typeof raw.draft === "string" ? raw.draft.slice(0, 12000) : "",
+      draft: typeof raw.draft === "string" ? raw.draft : "",
       draftUpdatedAt: Number(raw.draftUpdatedAt) || 0,
       revision: Number(raw.revision) || 0,
       selectedChildByParent: selectedChildByParent,
@@ -231,6 +231,12 @@
     }
     return merged;
   }
+  function clearUnverifiedResponseMetadata(message) {
+    if (!message) return message;
+    message.settlement = ""; message.settlementStatus = "";
+    message.usageLabel = ""; message.usageKind = ""; message.responseSource = "";
+    return message;
+  }
   function mergeConversationStores(local, remote) {
     local = local || {}; remote = remote || {};
     var tombstones = {};
@@ -246,15 +252,28 @@
         byId[c.id] = byId[c.id] ? mergeConversation(byId[c.id], c) : c;
       });
     });
+    var localEpoch = Number(local.historyEpoch) || 0;
+    var remoteEpoch = Number(remote.historyEpoch) || 0;
+    var historyEpoch = Math.max(localEpoch, remoteEpoch);
+    var clearedAt = Math.max(Number(local.clearedAt) || 0, Number(remote.clearedAt) || 0);
+    var epochWinner = remoteEpoch > localEpoch ? remote : local;
+    var noSave = historyEpoch > 0 && epochWinner.noSave === true;
     var conversations = Object.keys(byId).map(function(id){return byId[id];}).filter(function(c){
-      return !tombstones[c.id];
+      if (tombstones[c.id]) return false;
+      // A clear/delete-all epoch is authoritative against stale tabs:
+      // conversations created at or before the clear cannot resurrect,
+      // even if the clearing tab had never seen that conversation id.
+      if (clearedAt && (Number(c.createdAt) || 0) <= clearedAt) return false;
+      return true;
     }).sort(function(a,b){return b.updatedAt-a.updatedAt;});
+    if (noSave) conversations = [];
     var activeId = conversations.some(function(c){return c.id===local.activeId;}) ? local.activeId :
       (conversations.some(function(c){return c.id===remote.activeId;}) ? remote.activeId :
       (conversations[0] && conversations[0].id) || null);
     return {
       version: 4, schemaVersion: 4,
       revision: Math.max(Number(local.revision) || 0, Number(remote.revision) || 0),
+      historyEpoch: historyEpoch, clearedAt: clearedAt, noSave: noSave,
       activeId: activeId, conversations: conversations,
       deletedConversations: tombstones,
     };
@@ -334,6 +353,7 @@
     conversationGroup: conversationGroup,
     searchConversations: searchConversations,
     mergeConversationStores: mergeConversationStores,
+    clearUnverifiedResponseMetadata: clearUnverifiedResponseMetadata,
     createSseState: createSseState,
     applySseEvent: applySseEvent,
     finishSse: finishSse,

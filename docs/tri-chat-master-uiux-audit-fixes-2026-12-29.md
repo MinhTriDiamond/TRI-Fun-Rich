@@ -38,3 +38,13 @@ branches, archived conversations or inactive conversations.
 - npm run build: pass.
 - Behavior tests cover remembered branch, multi-tab merge with a new conversation in another tab, message union, deleted tombstone and search message ID.
 - Preview deployment and exact SHA are recorded in PR #3 metadata after push.
+
+## Final re-audit 276d3d5 - data integrity P0/P1
+
+- P0-01: received/stored message text and drafts are no longer truncated at 12,000 characters during normalize, merge or reload. Context selection remains separately bounded. User input over the existing 4,000-character server limit is blocked explicitly before send/edit, with the full text retained for shortening.
+- P0-02: legacy/V3 migration writes normalized V4, reads it back and verifies revision, epoch, conversation IDs and tombstones before writing the migration marker. Failure leaves legacy data readable for retry and reports honestly.
+- P0-03: history writes are queued and protected by Web Locks when available, with a single-writer localStorage lease fallback that fails closed on timeout. Read-merge-write happens inside the lock. Clear/delete/No-save advances a history epoch with clearedAt and tombstones; stale tabs cannot resurrect conversations created at or before the clear, including unknown IDs, and a stored No-save epoch overrides stale normal writes.
+- P0-04: exiting No-save discards the temporary conversation by default and starts a normal new conversation. Keeping it requires explicit user confirmation. Preference/store epoch sync discards temporary state in other tabs, deferred only until an in-flight request finishes.
+- P0-05: persistence returns success/failure. Delete one, delete all, enable No-save and exit No-save only report success after write plus read-back verification; failure restores local state and reports that deletion/state change was not verified.
+- P1: invalid/interrupted SSE clears settlement, settlementStatus, usageLabel, usageKind and responseSource so response details never present unverified metadata as verified.
+- Behavior tests cover 25,000-character message/draft preservation, explicit input limit, migration marker ordering, Web Lock/lease markers, stale-tab clear/No-save merge, explicit No-save exit, verified delete gating and metadata clearing.

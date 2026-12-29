@@ -532,7 +532,7 @@ assert.ok((await raceCore.snapshot()).audit.some((e: any) => e.reason === "emerg
 
 // Angel GPT Master UIUX audit fixes: tombstone, multi-tab merge, targeted
 // DOM finish, response details, remembered branch, search highlight.
-for (const marker of ["MIGRATION_MARKER_PREFIX", "writeMigrationMarker(\"deleted-or-no-save\")",
+for (const marker of ["MIGRATION_MARKER_PREFIX", "persistClearedHistory",
   "if (!parsed && !marker)", "mergeConversationStores(localStoreSnapshot(), remote)",
   "deletedConversations[c.id] = Date.now()", "updateMessageRow(assistant)",
   "Chi tiết phản hồi", "responseDetails(message)", "is-search-highlight",
@@ -574,5 +574,68 @@ assert.deepEqual(mergedTabs.conversations.find((c: any) => c.id === "c1").messag
 assert.equal(mergedTabs.activeId, "c1");
 const searchMessage = core.searchConversations([branchTree], "old follow");
 assert.equal(searchMessage[0].messageId, "u-old");
+
+// Angel GPT final re-audit 276d3d5: data integrity P0/P1.
+const longText = "x".repeat(25000);
+const longConversation = core.migrateConversation({ id: "long", title: "Long", updatedAt: now,
+  draft: longText, messages: [
+    { id: "long-a", role: "assistant", text: longText, ts: now, status: "completed" },
+  ] }, "p", now, () => "x");
+assert.equal(longConversation.messages[0].text.length, 25000);
+assert.equal(longConversation.draft.length, 25000);
+assert.ok(!chat.includes("slice(0, 12000)"));
+assert.ok(chat.includes("MAX_USER_MESSAGE_CHARS = 4000"));
+assert.ok(chat.includes("vượt giới hạn gửi"));
+assert.ok(chat.includes("Nội dung vẫn được giữ nguyên"));
+// Migration marker only after V4 write + read-back verification.
+assert.ok(chat.includes("if (!verifyStoredStore(expected)) throw new Error(\"history-write-unverified\")"));
+assert.ok(chat.indexOf("localStorage.setItem(CONVERSATIONS_PREFIX + historyPartition, serialized)") <
+  chat.indexOf("writeMigrationMarker(\"v4-verified\")"));
+assert.ok(chat.includes("Dữ liệu cũ vẫn được giữ để thử lại"));
+assert.ok(!chat.includes("writeMigrationMarker(\"legacy-migrated\")"));
+assert.ok(!chat.includes("writeMigrationMarker(\"v4-present\")"));
+// Atomic multi-tab write: Web Locks primary, lease fallback, queued writes.
+for (const marker of ["navigator.locks.request", "historyLeaseKey", "enqueueHistoryWrite",
+  "read-merge-write", "historyEpoch", "clearedAt", "adoptStoredNoSave"]) assert.ok(chat.includes(marker), marker);
+// Stale tab cannot resurrect cleared/no-save history, even unknown ids.
+const clearedStore = { revision: 10, historyEpoch: 3, clearedAt: now + 100, noSave: false,
+  activeId: "fresh", conversations: [{ id: "fresh", title: "Fresh", createdAt: now + 101, updatedAt: now + 101, revision: 1, messages: [] }],
+  deletedConversations: { known: now + 100 } };
+const staleStore = { revision: 9, historyEpoch: 2, clearedAt: 0, noSave: false, activeId: "unknown-old",
+  conversations: [
+    { id: "unknown-old", title: "Old", createdAt: now, updatedAt: now + 200, revision: 5, messages: [] },
+    { id: "known", title: "Known", createdAt: now, updatedAt: now + 200, revision: 5, messages: [] },
+    { id: "after-clear", title: "After", createdAt: now + 150, updatedAt: now + 150, revision: 1, messages: [] },
+  ], deletedConversations: {} };
+const clearedMerge = core.mergeConversationStores(staleStore, clearedStore);
+assert.deepEqual(clearedMerge.conversations.map((c: any) => c.id).sort(), ["after-clear", "fresh"]);
+assert.equal(clearedMerge.historyEpoch, 3);
+const noSaveMerge = core.mergeConversationStores(staleStore,
+  { ...clearedStore, noSave: true, conversations: [] });
+assert.equal(noSaveMerge.noSave, true);
+assert.equal(noSaveMerge.conversations.length, 0);
+const exitedMerge = core.mergeConversationStores(
+  { ...staleStore, historyEpoch: 4, clearedAt: now + 100, noSave: false,
+    conversations: [{ id: "kept-temp", title: "Temp", createdAt: now + 120, updatedAt: now + 120, revision: 1, messages: [] }] },
+  { ...clearedStore, noSave: true, conversations: [] });
+assert.equal(exitedMerge.noSave, false);
+assert.deepEqual(exitedMerge.conversations.map((c: any) => c.id), ["kept-temp"]);
+// No-save exit defaults to discard; explicit confirm is the only keep path.
+assert.ok(chat.includes("Giữ lại cuộc trò chuyện tạm thời này trong lịch sử?"));
+assert.ok(chat.includes("Nội dung tạm thời không được lưu lại"));
+assert.ok(chat.includes("pendingNoSaveExitSync"));
+// Persistence result gates delete success messages.
+assert.ok(chat.includes("persistClearedHistory(\"delete-all\").then(function (ok)"));
+assert.ok(chat.includes("Chưa xóa được toàn bộ lịch sử"));
+assert.ok(chat.includes("Chưa xóa được cuộc trò chuyện"));
+assert.ok(chat.indexOf("persistClearedHistory(\"delete-all\")") <
+  chat.indexOf("Đã xóa toàn bộ lịch sử chat trên thiết bị này."));
+// Invalid SSE clears every unverified response metadata field.
+const metadataMessage: any = { settlement: "SETTLED", settlementStatus: "SETTLED",
+  usageLabel: "estimated", usageKind: "estimated", responseSource: "angel-ai" };
+core.clearUnverifiedResponseMetadata(metadataMessage);
+assert.deepEqual(metadataMessage, { settlement: "", settlementStatus: "",
+  usageLabel: "", usageKind: "", responseSource: "" });
+assert.ok(chat.includes("core().clearUnverifiedResponseMetadata(assistant)"));
 
 console.log("tri-chat-uiux: ok");

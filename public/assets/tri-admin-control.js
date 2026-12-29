@@ -42,9 +42,30 @@
         return;
       }
       var c = state.control;
+      var angelProvider = c.providers.find(function (p) { return p.provider === "angel-ai"; });
+      var angelModel = c.models.find(function (m) {
+        return m.provider === "angel-ai" && m.model === "angel-ai";
+      });
+      var angelReady = Boolean(angelProvider && angelModel &&
+        angelProvider.configured && angelProvider.approved &&
+        angelModel.configured && angelModel.approved);
+      var angelActive = Boolean(angelReady && angelProvider.enabled &&
+        angelModel.enabled && angelModel.role === "primary");
       var html = "<h3>Bảng điều khiển bộ não TRI - TRI Brain Control</h3>" +
         "<p>Phiên bản cấu hình - Config version: <strong>" + c.version + "</strong> · " +
         "Phê duyệt - Approval: " + esc(c.approvalId) + "</p>" +
+        "<section><h4>ANGEL AI - Private Preview</h4><p>" +
+        (angelActive ?
+          "ANGEL AI đang là nguồn chính của TRI. ANGEL AI is TRI primary source." :
+          angelReady ?
+            "ANGEL AI đã cấu hình và được phê duyệt nhưng chưa là nguồn chính. Bấm nút dưới đây để bật an toàn, có phê duyệt, audit và rollback." :
+            "ANGEL AI chưa sẵn sàng. Kiểm tra khóa phía máy chủ và phê duyệt Preview.") +
+        "</p>" +
+        (state.emergency && state.emergency.stopped ?
+          "<p><strong>Dừng khẩn cấp đang bật.</strong> Bật ANGEL AI không tự mở Emergency Stop.</p>" : "") +
+        (angelReady && !angelActive ?
+          '<button type="button" id="triActivateAngelAi">Bật ANGEL AI cho TRI - Activate ANGEL AI</button>' : "") +
+        "</section>" +
         (state.layer2b ? "<section><h4>Layer 2B - TRI First Conversation</h4>" +
           "<p>" + (state.layer2b.activated ?
             "Đã kích hoạt Muse Spark 1.3 trên Private Preview. Activated." :
@@ -89,6 +110,8 @@
       root.innerHTML = html;
       var activateButton = document.getElementById("triActivateLayer2B");
       if (activateButton) activateButton.addEventListener("click", activateLayer2B);
+      var angelButton = document.getElementById("triActivateAngelAi");
+      if (angelButton) angelButton.addEventListener("click", activateAngelAi);
       document.getElementById("triControlSave").addEventListener("click", save);
       document.getElementById("triControlRollback").addEventListener("click", rollback);
       document.getElementById("triEmergencyStop").addEventListener("change", emergency);
@@ -151,7 +174,22 @@
           render("Không kết nối được API admin Preview.");
         });
     }
-    function save() {
+    function activateAngelAi() {
+      if (!window.confirm(
+        "Bật ANGEL AI làm nguồn chính cho TRI trên Private Preview? " +
+        "Hạn mức TRI 50 lượt/ngày và 1.000 lượt/tháng. " +
+        "Emergency Stop không tự thay đổi."
+      )) return;
+      root.querySelectorAll("input[data-kind]").forEach(function (input) {
+        input.checked = input.dataset.key === "angel-ai" ||
+          input.dataset.key === "angel-ai/angel-ai";
+      });
+      root.querySelectorAll("select[data-role]").forEach(function (select) {
+        select.value = select.dataset.role === "angel-ai/angel-ai" ? "primary" : "off";
+      });
+      save("ANGEL AI đã bật làm nguồn chính. Tri quay lại trò chuyện và gửi lời chào nhé.");
+    }
+    function save(successMessage) {
       var config = collect();
       createApproval("admin-control", state.control.version + 1, config)
         .then(function (approvalId) {
@@ -162,7 +200,8 @@
         }).then(function (result) {
           if (result.ok) {
             state.control = result.control;
-            render("Đã lưu phiên bản mới, phê duyệt gắn danh tính, có audit và rollback.");
+            render(successMessage ||
+              "Đã lưu phiên bản mới, phê duyệt gắn danh tính, có audit và rollback.");
           } else {
             render("Bị từ chối: " + (result.reason || "không rõ") +
               " - Rejected, cấu hình cũ giữ nguyên.");

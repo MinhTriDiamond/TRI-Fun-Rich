@@ -151,9 +151,15 @@ export function migrateAngelPreviewControl(
   // no such marker is stale legacy state, even if some system path
   // touched updatedAtUtc after Tri approved the Preview route; the
   // timestamp alone must not strand the approved ANGEL route.
+  const updatedMs = Date.parse(config.updatedAtUtc);
+  const deliberateOperatorChoice =
+    config.updatedBy.includes("@") &&
+    Number.isFinite(updatedMs) &&
+    updatedMs >= Date.parse("2026-12-28T17:00:00.000Z");
   const explicitOperatorDecision =
     /^admin-(control|rollback)-v\d+-/.test(config.approvalId) ||
     /^layer2b-admin-v\d+-/.test(config.approvalId) ||
+    deliberateOperatorChoice ||
     config.approvalId === "tri-angel-preview-approved-2026-12-29";
   const angelProvider = config.providers.find((p) => p.provider === "angel-ai");
   const angelAlreadyPrimary = Boolean(angelProvider?.enabled &&

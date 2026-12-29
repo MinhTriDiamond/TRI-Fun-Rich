@@ -21,10 +21,44 @@
         return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
       });
     }
-    function statusOf(item) {
+    function statusOf(item, draftEnabled) {
       if (!item.configured) return "Chưa cấu hình - Not configured";
       if (!item.approved) return "Chưa phê duyệt - Not approved";
-      return item.enabled ? "Đang bật - On" : "Đang tắt - Off";
+      if (typeof draftEnabled === "boolean" && draftEnabled !== item.enabled) {
+        return draftEnabled ?
+          "Bản nháp: bật, chưa lưu - Draft on, not saved" :
+          "Bản nháp: tắt, chưa lưu - Draft off, not saved";
+      }
+      return item.enabled ? "Đã lưu: đang bật - Saved: on" : "Đã lưu: đang tắt - Saved: off";
+    }
+    function savedItem(kind, key) {
+      if (!state.control) return null;
+      return kind === "provider" ?
+        state.control.providers.find(function (x) { return x.provider === key; }) :
+        state.control.models.find(function (x) {
+          return x.provider + "/" + x.model === key;
+        });
+    }
+    function refreshDraftState() {
+      var dirty = false;
+      root.querySelectorAll("input[data-kind]").forEach(function (input) {
+        var item = savedItem(input.dataset.kind, input.dataset.key);
+        if (!item) return;
+        if (input.checked !== item.enabled) dirty = true;
+        var label = input.closest(".tri-toggle");
+        var status = label && label.querySelector("[data-status]");
+        if (status) status.textContent = statusOf(item, input.checked);
+      });
+      root.querySelectorAll("select[data-role]").forEach(function (select) {
+        var item = savedItem("model", select.dataset.role);
+        if (item && select.value !== item.role) dirty = true;
+      });
+      var message = document.getElementById("triControlMessage");
+      if (message && dirty) {
+        message.textContent =
+          "Có thay đổi bản nháp chưa lưu. Bấm Lưu thay đổi có phê duyệt để áp dụng.";
+      }
+      return dirty;
     }
     function toggle(kind, key, item) {
       var locked = !item.configured || !item.approved;
@@ -33,7 +67,7 @@
         (item.enabled ? " checked" : "") + (locked ? " disabled" : "") + ">" +
         '<span class="tri-toggle-track" aria-hidden="true"></span>' +
         '<span>' + esc(item.labelVi) + " - " + esc(item.labelEn) +
-        '<small>' + esc(statusOf(item)) + "</small></span></label>";
+        '<small data-status>' + esc(statusOf(item)) + "</small></span></label>";
     }
     function render(message) {
       if (!state.control) {
@@ -64,7 +98,7 @@
         (state.emergency && state.emergency.stopped ?
           "<p><strong>Dừng khẩn cấp đang bật.</strong> Bật ANGEL AI không tự mở Emergency Stop.</p>" : "") +
         (angelReady && !angelActive ?
-          '<button type="button" id="triActivateAngelAi">Bật ANGEL AI cho TRI - Activate ANGEL AI</button>' : "") +
+          '<button type="button" class="tri-activate-angel">Bật ANGEL AI cho TRI - Activate ANGEL AI</button>' : "") +
         "</section>" +
         (state.layer2b ? "<section><h4>Layer 2B - TRI First Conversation</h4>" +
           "<p>" + (state.layer2b.activated ?
@@ -80,7 +114,12 @@
         state.budget.monthlyCapUsd + " USD/tháng - month · phiên bản - version " +
         state.budget.budgetVersion + "</p>" +
         "<h4>Nhà cung cấp - Providers</h4>" +
-        c.providers.map(function (p) { return toggle("provider", p.provider, p); }).join("") +
+        c.providers.map(function (p) {
+          return toggle("provider", p.provider, p) +
+            (p.provider === "angel-ai" && angelReady && !angelActive ?
+              '<button type="button" class="tri-activate-angel tri-activate-angel-inline">' +
+              "Bật ANGEL AI làm nguồn chính - Activate as primary</button>" : "");
+        }).join("") +
         "<h4>Mô hình và định tuyến - Models and routing</h4>" +
         c.models.map(function (m) {
           var key = m.provider + "/" + m.model;
@@ -110,8 +149,23 @@
       root.innerHTML = html;
       var activateButton = document.getElementById("triActivateLayer2B");
       if (activateButton) activateButton.addEventListener("click", activateLayer2B);
-      var angelButton = document.getElementById("triActivateAngelAi");
-      if (angelButton) angelButton.addEventListener("click", activateAngelAi);
+      root.querySelectorAll(".tri-activate-angel").forEach(function (button) {
+        button.addEventListener("click", function () { activateAngelAi(); });
+      });
+      root.querySelectorAll("input[data-kind]").forEach(function (input) {
+        input.addEventListener("change", function () {
+          var isAngel = input.dataset.key === "angel-ai" ||
+            input.dataset.key === "angel-ai/angel-ai";
+          if (isAngel && input.checked && !angelActive) {
+            activateAngelAi(input);
+            return;
+          }
+          refreshDraftState();
+        });
+      });
+      root.querySelectorAll("select[data-role]").forEach(function (select) {
+        select.addEventListener("change", refreshDraftState);
+      });
       document.getElementById("triControlSave").addEventListener("click", save);
       document.getElementById("triControlRollback").addEventListener("click", rollback);
       document.getElementById("triEmergencyStop").addEventListener("change", emergency);
@@ -174,12 +228,16 @@
           render("Không kết nối được API admin Preview.");
         });
     }
-    function activateAngelAi() {
+    function activateAngelAi(sourceInput) {
       if (!window.confirm(
         "Bật ANGEL AI làm nguồn chính cho TRI trên Private Preview? " +
         "Hạn mức TRI 50 lượt/ngày và 1.000 lượt/tháng. " +
         "Emergency Stop không tự thay đổi."
-      )) return;
+      )) {
+        if (sourceInput) sourceInput.checked = false;
+        refreshDraftState();
+        return;
+      }
       root.querySelectorAll("input[data-kind]").forEach(function (input) {
         input.checked = input.dataset.key === "angel-ai" ||
           input.dataset.key === "angel-ai/angel-ai";
@@ -187,6 +245,7 @@
       root.querySelectorAll("select[data-role]").forEach(function (select) {
         select.value = select.dataset.role === "angel-ai/angel-ai" ? "primary" : "off";
       });
+      refreshDraftState();
       save("ANGEL AI đã bật làm nguồn chính. Tri quay lại trò chuyện và gửi lời chào nhé.");
     }
     function save(successMessage) {

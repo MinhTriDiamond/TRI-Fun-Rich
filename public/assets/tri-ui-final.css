@@ -339,7 +339,9 @@ body.tri-page main{height:calc(100svh - 64px);min-height:0}
 .tri-toggle small{display:block;color:#5b6b82}
 .tri-model-row{display:flex;flex-wrap:wrap;align-items:center;gap:1rem;border-top:1px solid #eadfba}
 .tri-admin-actions{display:flex;flex-wrap:wrap;gap:.7rem;margin-top:1rem}
-.tri-admin-actions button{border:1px solid #c9a227;background:#17365f;color:#fff;border-radius:999px;padding:.55rem 1rem;cursor:pointer}
+.tri-admin-actions button,.tri-activate-angel{border:1px solid #c9a227;background:#17365f;color:#fff;border-radius:999px;padding:.55rem 1rem;cursor:pointer}
+.tri-activate-angel{display:block;width:100%;min-height:48px;margin:.65rem 0 1rem;font-weight:700;font-size:1rem}
+.tri-activate-angel-inline{margin:.25rem 0 .9rem}
 @media (max-width:640px){.tri-model-row{display:block}.tri-toggle{align-items:flex-start}}
 
 /* TRI conversation UI/UX - Tri 28/12/2026. Preview chat thread with

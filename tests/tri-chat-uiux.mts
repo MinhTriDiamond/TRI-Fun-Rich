@@ -893,4 +893,11 @@ for (const marker of ["persistClearedHistory(\"no-save\")",
   "persistClearedHistory(\"delete-all\")", "saveMessagesNow({ migration: true })",
   "pendingLegacyCleanup"]) assert.ok(chat.includes(marker), marker);
 
+// Admin truthfulness: draft toggle labels cannot contradict saved state,
+// and turning ANGEL on enters the approved one-tap activation flow.
+const adminControl = read("public/assets/tri-admin-control.js");
+for (const marker of ["Bản nháp: bật, chưa lưu", "Đã lưu: đang tắt",
+  "refreshDraftState", "activateAngelAi(input)", "tri-activate-angel-inline",
+  "sourceInput.checked = false"]) assert.ok(adminControl.includes(marker), marker);
+
 console.log("tri-chat-uiux: ok");

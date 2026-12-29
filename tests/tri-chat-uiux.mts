@@ -629,7 +629,7 @@ assert.ok(chat.includes("Giữ lại cuộc trò chuyện tạm thời này tron
 assert.ok(chat.includes("Nội dung tạm thời không được lưu lại"));
 assert.ok(chat.includes("pendingNoSaveExitSync"));
 // Persistence result gates delete success messages.
-assert.ok(chat.includes("persistClearedHistory(\"delete-all\").then(function (outcome)"));
+assert.ok(chat.includes("persistClearedHistory(\"delete-all\").then(sessionCallback(callbackBinding, function (outcome)"));
 assert.ok(chat.includes("Chưa xóa được toàn bộ lịch sử"));
 assert.ok(chat.includes("Chưa xóa được cuộc trò chuyện"));
 assert.ok(chat.indexOf("persistClearedHistory(\"delete-all\")") <
@@ -731,5 +731,77 @@ assert.ok(chat.includes("finishMigrationAndCleanup(binding, expected)"));
 assert.ok(chat.includes("pendingLegacyCleanup"));
 assert.ok(chat.includes("không khôi phục giả"));
 assert.ok(chat.includes("outcome.partial"));
+
+// Angel GPT 52cfb79 acceptance conditions.
+// 1: IndexedDB transaction failure after the task wrote localStorage must
+// preserve the task outcome and reconcile actual storage, never fake rollback.
+class AbortingIndexedDb {
+  open() {
+    const request: any = { result: null, onsuccess: null, onerror: null, onupgradeneeded: null, onblocked: null };
+    const tx: any = { oncomplete: null, onerror: null, onabort: null };
+    let getRequest: any = null;
+    tx.objectStore = () => ({
+      get: (_key: string) => { getRequest = { onsuccess: null, onerror: null }; return getRequest; },
+      put: (_value: any, _key: string) => {
+        queueMicrotask(() => tx.onabort && tx.onabort());
+        return {};
+      },
+    });
+    tx.abort = () => queueMicrotask(() => tx.onabort && tx.onabort());
+    request.result = { objectStoreNames: { contains: () => true }, close() {},
+      transaction: () => {
+        queueMicrotask(() => getRequest && getRequest.onsuccess && getRequest.onsuccess());
+        return tx;
+      } };
+    queueMicrotask(() => request.onsuccess && request.onsuccess());
+    return request;
+  }
+}
+let actualDeviceStore: any = null;
+const lockFailureOutcome: any = await core.withIndexedDbHistoryLock(
+  new AbortingIndexedDb(), "tri-chat-history-lock-abort", () => {
+    actualDeviceStore = JSON.parse(JSON.stringify(fullExpected));
+    return true;
+  });
+assert.equal(lockFailureOutcome.ok, false);
+assert.equal(lockFailureOutcome.partial, true);
+assert.equal(lockFailureOutcome.lockFailed, true);
+assert.equal(lockFailureOutcome.taskRan, true);
+assert.equal(lockFailureOutcome.taskResult, true);
+assert.equal(actualDeviceStore.conversations[0].messages[0].text.length, 25000);
+const lockReconciled = core.reconcilePersistenceOutcome(
+  fullExpected, actualDeviceStore, "post-write");
+assert.equal(lockReconciled.state, "stored-verified-partial");
+assert.equal(lockReconciled.storedIsAuthoritative, true);
+assert.equal(lockReconciled.fakeRollbackAllowed, false);
+for (const marker of ["reconcileLockFailure", "binding.wroteStore",
+  "binding.expectedStore", "không khôi phục giả"]) assert.ok(chat.includes(marker), marker);
+// 2: success/failure/restore callbacks are bound to session generation.
+// A stale callback cannot restore the prior session snapshot.
+let callbackCurrent: any = { historyPartition: "p-old", sessionGeneration: 7 };
+let restored = false; let staleStatus = "";
+const staleRestore = core.createSessionBoundCallback(
+  { ...callbackCurrent }, () => callbackCurrent,
+  (outcome: any) => { restored = true; staleStatus = String(outcome); });
+callbackCurrent = { historyPartition: "p-new", sessionGeneration: 8 };
+assert.deepEqual(staleRestore(false),
+  { ok: false, cancelled: true, reason: "stale-session-callback" });
+assert.equal(restored, false);
+assert.equal(staleStatus, "");
+const currentRestore = core.createSessionBoundCallback(
+  { ...callbackCurrent }, () => callbackCurrent,
+  () => { restored = true; return true; });
+assert.equal(currentRestore(), true);
+assert.equal(restored, true);
+assert.equal(core.sessionBindingValid(
+  { historyPartition: "p-new", sessionGeneration: 7 }, callbackCurrent), false);
+for (const marker of ["createSessionBoundCallback", "sessionCallback(callbackBinding",
+  "sessionCallback(exitCallbackBinding", "core().sessionBindingValid(snapshot",
+  "bootstrapGeneration !== sessionGeneration"]) assert.ok(chat.includes(marker), marker);
+// 3: two-tab fallback, No-save/delete/migration/long-content behavior is
+// covered above; assert the acceptance paths remain wired together.
+for (const marker of ["persistClearedHistory(\"no-save\")",
+  "persistClearedHistory(\"delete-all\")", "saveMessagesNow({ migration: true })",
+  "pendingLegacyCleanup"]) assert.ok(chat.includes(marker), marker);
 
 console.log("tri-chat-uiux: ok");

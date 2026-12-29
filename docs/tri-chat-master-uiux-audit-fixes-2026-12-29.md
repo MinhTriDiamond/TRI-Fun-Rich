@@ -74,3 +74,24 @@ branches, archived conversations or inactive conversations.
   identity switch with a queued write, epoch invalidation, full-snapshot
   tampering, post-write reconciliation, long content, No-save and stale-tab
   delete/clear merge.
+
+## Final data integrity re-audit 52cfb79 - acceptance conditions
+
+- IndexedDB is only the cross-tab mutex and cannot roll back localStorage.
+  If its transaction errors/aborts after the synchronous history task ran,
+  the lock returns a structured partial outcome preserving the task result.
+  The write binding records whether localStorage was written and the exact
+  expected V4 snapshot; the caller then reconciles UI from actual device
+  storage, reports partial completion honestly, and never restores the
+  pre-write snapshot as a fake rollback. The same reconciliation applies if
+  Web Locks/IndexedDB rejects after a recorded device write.
+- Success, failure and restore callbacks for migration, No-save enable/exit,
+  delete one, delete all and archive/restore are bound to historyPartition
+  plus sessionGeneration. `restoreLocalHistory` itself rejects snapshots
+  from another partition/generation. Stale bootstrap responses also cannot
+  replace a newer session.
+- Behavior tests simulate two-tab IndexedDB fallback writes, transaction
+  abort after a 25,000-character store was written, actual-storage
+  reconciliation, stale-session callback/restore rejection, current-session
+  callback execution, No-save/delete/migration wiring and long-content
+  preservation. Features remain frozen; no Phase D.

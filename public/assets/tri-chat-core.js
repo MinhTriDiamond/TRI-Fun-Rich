@@ -319,6 +319,19 @@
     if (Number(binding.baseRevision) > Number(current.revision)) return false;
     return true;
   }
+  function sessionBindingValid(binding, current) {
+    if (!binding || !current) return false;
+    if (!binding.historyPartition || binding.historyPartition !== current.historyPartition) return false;
+    return Number(binding.sessionGeneration) === Number(current.sessionGeneration);
+  }
+  function createSessionBoundCallback(binding, getCurrentBinding, callback) {
+    return function() {
+      if (!sessionBindingValid(binding, getCurrentBinding())) {
+        return { ok: false, cancelled: true, reason: "stale-session-callback" };
+      }
+      return callback.apply(null, arguments);
+    };
+  }
   function createBoundHistoryWriteQueue(getCurrentBinding, lockFn) {
     var queue = Promise.resolve();
     return {
@@ -342,8 +355,18 @@
   function withIndexedDbHistoryLock(indexedDb, lockName, task) {
     return new Promise(function(resolve) {
       if (!indexedDb || typeof indexedDb.open !== "function") { resolve(false); return; }
-      var settled = false, result = false;
+      var settled = false, result = false, taskRan = false;
       function finish(value) { if (!settled) { settled = true; resolve(value); } }
+      function finishLockFailure() {
+        // IndexedDB is only the mutex; it cannot roll back a localStorage
+        // write the task already completed. Preserve the task outcome so
+        // the caller reconciles actual device storage instead of treating
+        // transaction abort/error as proof that nothing was stored.
+        if (taskRan) {
+          finish({ ok: false, partial: true, lockFailed: true, taskRan: true,
+            taskResult: result, reason: "indexeddb-transaction-failed-after-task" });
+        } else finish(false);
+      }
       var request;
       try { request = indexedDb.open("tri-chat-history-locks-v1", 1); }
       catch (e) { finish(false); return; }
@@ -358,8 +381,8 @@
         try { tx = db.transaction("locks", "readwrite"); }
         catch (e) { try { db.close(); } catch (_) {} finish(false); return; }
         tx.oncomplete = function() { try { db.close(); } catch (_) {} finish(result); };
-        tx.onerror = function() { try { db.close(); } catch (_) {} finish(false); };
-        tx.onabort = function() { try { db.close(); } catch (_) {} finish(false); };
+        tx.onerror = function() { try { db.close(); } catch (_) {} finishLockFailure(); };
+        tx.onabort = function() { try { db.close(); } catch (_) {} finishLockFailure(); };
         var store = tx.objectStore("locks");
         var get = store.get(lockName);
         get.onerror = function() { try { tx.abort(); } catch (_) {} };
@@ -368,6 +391,7 @@
           // request pending in this same transaction while the synchronous
           // read-merge-write runs prevents another tab's transaction from
           // interleaving. No lease record is trusted as a lock.
+          taskRan = true;
           try { result = task(); }
           catch (e) { result = false; }
           try { store.put({ completedAt: Date.now() }, lockName); }
@@ -465,6 +489,8 @@
     withSnapshotChecksum: withSnapshotChecksum,
     verifyFullStoreSnapshot: verifyFullStoreSnapshot,
     historyWriteBindingValid: historyWriteBindingValid,
+    sessionBindingValid: sessionBindingValid,
+    createSessionBoundCallback: createSessionBoundCallback,
     createBoundHistoryWriteQueue: createBoundHistoryWriteQueue,
     withIndexedDbHistoryLock: withIndexedDbHistoryLock,
     reconcilePersistenceOutcome: reconcilePersistenceOutcome,

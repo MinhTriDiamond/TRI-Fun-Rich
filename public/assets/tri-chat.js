@@ -140,6 +140,7 @@
         historyEpoch: historyEpoch, writerId: writerId, baseRevision: storeRevision,
         revision: storeRevision, storageKey: storageKey, preferenceKey: preferenceKey,
         control: options.storeControl === true || options.control === true,
+        wroteStore: false, expectedStore: null,
         snapshot: snapshot || null };
     }
     function withHistoryLock(binding, task) {
@@ -155,10 +156,39 @@
     }
     var historyWriteQueue = core().createBoundHistoryWriteQueue(
       currentHistoryBinding, withHistoryLock);
+    function currentSessionBinding() {
+      return { historyPartition: historyPartition, sessionGeneration: sessionGeneration };
+    }
+    function sessionCallback(binding, callback) {
+      return core().createSessionBoundCallback(binding, currentSessionBinding, callback);
+    }
+    function reconcileLockFailure(binding, outcome) {
+      if (binding.wroteStore && binding.expectedStore) {
+        var reconciled = reconcileActualStoredStore(binding, binding.expectedStore, "post-write");
+        if (core().sessionBindingValid(binding, currentSessionBinding())) {
+          setStatus("Khóa lưu lịch sử gặp lỗi sau khi dữ liệu đã ghi trên thiết bị; TRI đã đối chiếu dữ liệu thực tế và không khôi phục giả.", true);
+        }
+        return { ok: false, partial: true, reconciled: true, lockFailed: true,
+          state: reconciled.state, taskResult: outcome && outcome.taskResult };
+      }
+      if (outcome && outcome.taskRan) {
+        return { ok: false, partial: !!(outcome.taskResult && outcome.taskResult.partial),
+          lockFailed: true, taskResult: outcome.taskResult };
+      }
+      return outcome;
+    }
     function enqueueHistoryWrite(task, options, snapshot) {
       var binding = captureHistoryBinding(options, snapshot);
       return historyWriteQueue.enqueue(binding, function (bound) {
         return task(bound);
+      }).then(function (outcome) {
+        if (outcome && outcome.lockFailed) return reconcileLockFailure(binding, outcome);
+        return outcome;
+      }, function () {
+        // Web Locks/IndexedDB can reject after the synchronous task wrote
+        // localStorage. That rejection is not a rollback of device data.
+        return reconcileLockFailure(binding,
+          { lockFailed: true, taskRan: binding.wroteStore, taskResult: null });
       });
     }
     function persistenceOutcomeOk(outcome) {
@@ -203,6 +233,7 @@
       input.value = ""; refreshMessages(); render(true); updateComposer();
     }
     function loadConversations() {
+      var callbackBinding = currentSessionBinding();
       conversations = []; activeConversationId = null; messages = [];
       pendingMigration = false;
       if (!bootstrapped || !storageKey) return;
@@ -222,11 +253,11 @@
         var fresh = newConversation(); conversations = [fresh]; activeConversationId = fresh.id; refreshMessages();
         // Upgrade path: an older stored history must be cleared and
         // verified, not merely hidden behind the No-save preference.
-        persistClearedHistory("no-save").then(function (outcome) {
+        persistClearedHistory("no-save").then(sessionCallback(callbackBinding, function (outcome) {
           if (!persistenceOutcomeOk(outcome) && !(outcome && outcome.partial)) {
             setStatus("Chưa xóa và xác minh được bản lưu cũ khi bật không lưu lịch sử.", true);
           } else { render(true); updateComposer(); }
-        });
+        }));
         return;
       }
       if (!parsed && !marker) {
@@ -265,9 +296,9 @@
       refreshMessages();
       input.value = active.draft || "";
       if (pendingMigration) {
-        saveMessagesNow({ migration: true }).then(function (ok) {
+        saveMessagesNow({ migration: true }).then(sessionCallback(callbackBinding, function (ok) {
           if (!persistenceOutcomeOk(ok) && !(ok && ok.partial)) setStatus("Chưa chuyển đổi xong lịch sử cũ vì chưa lưu được bản mới. Dữ liệu cũ vẫn được giữ để thử lại.", true);
-        });
+        }));
       }
     }
     function serializedStore() {
@@ -353,7 +384,7 @@
         expected = core().withSnapshotChecksum(localStoreSnapshot());
         var serialized = JSON.stringify(expected);
         localStorage.setItem(CONVERSATIONS_PREFIX + binding.historyPartition, serialized);
-        wrote = true;
+        wrote = true; binding.wroteStore = true; binding.expectedStore = expected;
         if (!verifyStoredStore(expected, binding.historyPartition)) {
           throw new Error("history-write-unverified");
         }
@@ -415,7 +446,7 @@
           });
           localStorage.setItem(CONVERSATIONS_PREFIX + binding.historyPartition,
             JSON.stringify(expected));
-          wrote = true;
+          wrote = true; binding.wroteStore = true; binding.expectedStore = expected;
           if (!verifyStoredStore(expected, binding.historyPartition)) {
             throw new Error("history-clear-unverified");
           }
@@ -568,15 +599,18 @@
     }
     function bootstrapSession() {
       sessionGeneration += 1;
+      var bootstrapGeneration = sessionGeneration;
       bootstrapped = false; conversations = []; messages = []; editingId = null;
       storageKey = null; preferenceKey = null; historyPartition = null;
       setComposerEnabled(false); render(true); cleanupHistory();
       return fetch("/api/chat/session", { method: "GET", headers: { accept: "application/json" } })
         .then(function (response) {
+          if (bootstrapGeneration !== sessionGeneration) throw new Error("stale-session-bootstrap");
           var type = response.headers.get("content-type") || "";
           if (!response.ok || type.indexOf("application/json") < 0) throw new Error("session-bootstrap-failed");
           return response.json();
         }).then(function (session) {
+          if (bootstrapGeneration !== sessionGeneration) return;
           if (!session.ok || !session.authenticated || !/^[a-f0-9]{16,64}$/.test(session.historyPartition || "")) {
             throw new Error("session-bootstrap-invalid");
           }
@@ -586,6 +620,7 @@
           loadPreference(); bootstrapped = true; loadConversations();
           setComposerEnabled(true); render(true); setStatus("", false); warnIfStorageNearLimit();
         }).catch(function () {
+          if (bootstrapGeneration !== sessionGeneration) return;
           bootstrapped = false; conversations = []; messages = []; render(true);
           setStatus("Chưa xác thực được phiên riêng tư. Hãy tải lại trang và đăng nhập Cloudflare Access.", true);
         });
@@ -640,6 +675,7 @@
     });
     function snapshotLocalHistory() {
       return {
+        historyPartition: historyPartition, sessionGeneration: sessionGeneration,
         conversations: conversations, activeConversationId: activeConversationId,
         deletedConversations: Object.assign({}, deletedConversations),
         historyEpoch: historyEpoch, clearedAt: clearedAt, storeRevision: storeRevision,
@@ -647,18 +683,21 @@
       };
     }
     function restoreLocalHistory(snapshot) {
+      if (!snapshot || !core().sessionBindingValid(snapshot, currentSessionBinding())) return false;
       conversations = snapshot.conversations;
       activeConversationId = snapshot.activeConversationId;
       deletedConversations = snapshot.deletedConversations;
       historyEpoch = snapshot.historyEpoch; clearedAt = snapshot.clearedAt;
       storeRevision = snapshot.storeRevision; input.value = snapshot.inputValue;
       refreshMessages(); render(true); updateComposer();
+      return true;
     }
     if (noSave) noSave.addEventListener("change", function () {
       if (!bootstrapped || loading) return;
       if (noSave.checked) {
         var beforeEnable = snapshotLocalHistory();
-        persistClearedHistory("no-save").then(function (outcome) {
+        var callbackBinding = currentSessionBinding();
+        persistClearedHistory("no-save").then(sessionCallback(callbackBinding, function (outcome) {
           if (!persistenceOutcomeOk(outcome)) {
             if (outcome && outcome.partial) {
               savePreference(); render(true); updateComposer(); return;
@@ -671,7 +710,7 @@
           savePreference();
           render(true); updateComposer();
           setStatus("Đã bật không lưu lịch sử và xóa bản lưu trên thiết bị này.", false);
-        });
+        }));
         return;
       }
       var hasTemporary = conversations.some(function (c) {
@@ -686,7 +725,8 @@
         conversations = [fresh]; activeConversationId = fresh.id; editingId = null;
         input.value = ""; refreshMessages();
       }
-      saveMessagesNow({ exitingNoSave: true, storeControl: true }).then(function (ok) {
+      var exitCallbackBinding = currentSessionBinding();
+      saveMessagesNow({ exitingNoSave: true, storeControl: true }).then(sessionCallback(exitCallbackBinding, function (ok) {
         if (!persistenceOutcomeOk(ok)) {
           if (ok && ok.partial) { render(true); updateComposer(); return; }
           noSave.checked = true;
@@ -699,7 +739,7 @@
         setStatus(keepTemporary
           ? "Đã giữ lại cuộc trò chuyện tạm thời theo xác nhận của bạn."
           : "Lịch sử sẽ được giữ trên thiết bị này tới khi bạn xóa. Nội dung tạm thời không được lưu lại.", false);
-      });
+      }));
     });
 
     function exportHistory() {
@@ -722,7 +762,8 @@
       closeMenus();
       if (!window.confirm("Xóa toàn bộ lịch sử chat trên thiết bị này? Cuộc trò chuyện đã lưu trữ cũng bị xóa. Việc này không xóa dữ liệu ở nhà cung cấp hoặc nhật ký kiểm toán.")) return;
       var beforeDelete = snapshotLocalHistory();
-      persistClearedHistory("delete-all").then(function (outcome) {
+      var callbackBinding = currentSessionBinding();
+      persistClearedHistory("delete-all").then(sessionCallback(callbackBinding, function (outcome) {
         if (!persistenceOutcomeOk(outcome)) {
           if (outcome && outcome.partial) { render(true); updateComposer(); return; }
           restoreLocalHistory(beforeDelete);
@@ -731,7 +772,7 @@
         }
         render(true); updateComposer();
         setStatus("Đã xóa toàn bộ lịch sử chat trên thiết bị này.", false);
-      });
+      }));
     }
     if (exportHistoryButton) exportHistoryButton.addEventListener("click", exportHistory);
     if (deleteAllHistoryButton) deleteAllHistoryButton.addEventListener("click", deleteAllHistory);
@@ -880,9 +921,10 @@
     function setArchived(c, archived) {
       if (loading || !c) return;
       c.archived = archived; ensureActiveAfterRemoval(); render(true); updateComposer();
-      saveMessagesNow().then(function (ok) {
+      var callbackBinding = currentSessionBinding();
+      saveMessagesNow().then(sessionCallback(callbackBinding, function (ok) {
         if (persistenceOutcomeOk(ok)) setStatus(archived ? "Đã lưu trữ cuộc trò chuyện." : "Đã khôi phục cuộc trò chuyện.", false);
-      });
+      }));
     }
     function deleteConversation(c) {
       if (loading || !c) return;
@@ -890,7 +932,8 @@
       var beforeDelete = snapshotLocalHistory();
       deletedConversations[c.id] = Date.now(); conversations = conversations.filter(function (item) { return item.id !== c.id; });
       ensureActiveAfterRemoval(); editingId = null; render(true); updateComposer();
-      saveMessagesNow().then(function (ok) {
+      var callbackBinding = currentSessionBinding();
+      saveMessagesNow().then(sessionCallback(callbackBinding, function (ok) {
         if (!persistenceOutcomeOk(ok)) {
           if (ok && ok.partial) { render(true); updateComposer(); return; }
           restoreLocalHistory(beforeDelete);
@@ -898,7 +941,7 @@
           return;
         }
         setStatus("Đã xóa cuộc trò chuyện trên thiết bị này.", false);
-      });
+      }));
     }
     if (newButton) newButton.addEventListener("click", function () { closeMenus(); createNewConversation(); });
     if (sidebarNew) sidebarNew.addEventListener("click", createNewConversation);

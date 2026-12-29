@@ -898,6 +898,11 @@ for (const marker of ["persistClearedHistory(\"no-save\")",
 const adminControl = read("public/assets/tri-admin-control.js");
 for (const marker of ["Bản nháp: bật, chưa lưu", "Đã lưu: đang tắt",
   "refreshDraftState", "activateAngelAi(input)", "tri-activate-angel-inline",
-  "sourceInput.checked = false"]) assert.ok(adminControl.includes(marker), marker);
+  "sourceInput.checked = false", "confirmModal({",
+  'role="dialog" aria-modal="true"', "tri-confirm-ok", "tri-confirm-cancel",
+  "OK - Bật ANGEL AI", "Hạn mức TRI 50 lượt/ngày và 1.000 lượt/tháng",
+  "state.angelAi.quota.dailyCap"]) assert.ok(adminControl.includes(marker), marker);
+assert.ok(!adminControl.includes("window.confirm"),
+  "Admin activation must not use native confirm");
 
 console.log("tri-chat-uiux: ok");

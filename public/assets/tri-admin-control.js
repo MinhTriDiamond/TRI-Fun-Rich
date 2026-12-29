@@ -21,6 +21,53 @@
         return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
       });
     }
+    // In-page confirmation: native confirm() can be auto-cancelled by
+    // browser automation and some embedded clients, which made the
+    // one-tap ANGEL activation silently do nothing.
+    function confirmModal(options) {
+      return new Promise(function (resolve) {
+        var previousFocus = document.activeElement;
+        var overlay = document.createElement("div");
+        overlay.className = "tri-confirm-overlay";
+        overlay.innerHTML =
+          '<div class="tri-confirm-dialog" role="dialog" aria-modal="true" ' +
+          'aria-labelledby="triConfirmTitle" aria-describedby="triConfirmBody">' +
+          '<h3 id="triConfirmTitle">' + esc(options.title) + "</h3>" +
+          '<p id="triConfirmBody">' + esc(options.body) + "</p>" +
+          '<div class="tri-confirm-actions">' +
+          '<button type="button" class="tri-confirm-cancel">' +
+          esc(options.cancelLabel || "Hủy - Cancel") + "</button>" +
+          '<button type="button" class="tri-confirm-ok">' +
+          esc(options.okLabel || "OK") + "</button></div></div>";
+        document.body.appendChild(overlay);
+        var ok = overlay.querySelector(".tri-confirm-ok");
+        var cancel = overlay.querySelector(".tri-confirm-cancel");
+        function finish(value) {
+          document.removeEventListener("keydown", onKey, true);
+          overlay.remove();
+          if (previousFocus && previousFocus.focus) previousFocus.focus();
+          resolve(value);
+        }
+        function onKey(event) {
+          if (event.key === "Escape") { event.preventDefault(); finish(false); }
+          if (event.key === "Tab") {
+            var first = cancel, last = ok;
+            if (event.shiftKey && document.activeElement === first) {
+              event.preventDefault(); last.focus();
+            } else if (!event.shiftKey && document.activeElement === last) {
+              event.preventDefault(); first.focus();
+            }
+          }
+        }
+        ok.addEventListener("click", function () { finish(true); });
+        cancel.addEventListener("click", function () { finish(false); });
+        overlay.addEventListener("click", function (event) {
+          if (event.target === overlay) finish(false);
+        });
+        document.addEventListener("keydown", onKey, true);
+        ok.focus();
+      });
+    }
     function statusOf(item, draftEnabled) {
       if (!item.configured) return "Chưa cấu hình - Not configured";
       if (!item.approved) return "Chưa phê duyệt - Not approved";
@@ -95,6 +142,11 @@
             "ANGEL AI đã cấu hình và được phê duyệt nhưng chưa là nguồn chính. Bấm nút dưới đây để bật an toàn, có phê duyệt, audit và rollback." :
             "ANGEL AI chưa sẵn sàng. Kiểm tra khóa phía máy chủ và phê duyệt Preview.") +
         "</p>" +
+        (state.angelAi && state.angelAi.quota ?
+          "<p>Hạn mức TRI - TRI quota: <strong>" +
+          state.angelAi.quota.dailyUsed + "/" + state.angelAi.quota.dailyCap +
+          " lượt hôm nay - today · " + state.angelAi.quota.monthlyUsed + "/" +
+          state.angelAi.quota.monthlyCap + " lượt tháng này - this month</strong></p>" : "") +
         (state.emergency && state.emergency.stopped ?
           "<p><strong>Dừng khẩn cấp đang bật.</strong> Bật ANGEL AI không tự mở Emergency Stop.</p>" : "") +
         (angelReady && !angelActive ?
@@ -209,10 +261,12 @@
         return approvalId;
       });
     }
-    function activateLayer2B() {
-      if (!window.confirm(
-        "Kích hoạt Layer 2B? Muse Spark 1.3, ngân sách 0,50 USD/ngày và 10 USD/tháng, chỉ Private Preview. Activate Layer 2B?"
-      )) return;
+    async function activateLayer2B() {
+      if (!await confirmModal({
+        title: "Kích hoạt Layer 2B? - Activate Layer 2B?",
+        body: "Muse Spark 1.3, ngân sách 0,50 USD/ngày và 10 USD/tháng, chỉ Private Preview.",
+        okLabel: "OK - Kích hoạt",
+      })) return;
       post({ action: "activate-layer2b", confirmLayer2B: true })
         .then(function (result) {
           if (result.ok) {
@@ -228,12 +282,14 @@
           render("Không kết nối được API admin Preview.");
         });
     }
-    function activateAngelAi(sourceInput) {
-      if (!window.confirm(
-        "Bật ANGEL AI làm nguồn chính cho TRI trên Private Preview? " +
-        "Hạn mức TRI 50 lượt/ngày và 1.000 lượt/tháng. " +
-        "Emergency Stop không tự thay đổi."
-      )) {
+    async function activateAngelAi(sourceInput) {
+      if (!await confirmModal({
+        title: "Bật ANGEL AI cho TRI? - Activate ANGEL AI?",
+        body: "ANGEL AI sẽ là nguồn chính trên Private Preview, Simulation sẽ tắt. " +
+          "Hạn mức TRI 50 lượt/ngày và 1.000 lượt/tháng. " +
+          "Emergency Stop không tự thay đổi.",
+        okLabel: "OK - Bật ANGEL AI",
+      })) {
         if (sourceInput) sourceInput.checked = false;
         refreshDraftState();
         return;
@@ -293,11 +349,14 @@
           confirmResume: !stopped,
         });
       };
-      var work = stopped ? send() : (
-        window.confirm("Mở lại TRI Brain? Resume TRI Brain?") ?
-          createApproval("emergency-resume", state.control.version).then(send) :
-          Promise.reject(new Error("resume-cancelled"))
-      );
+      var work = stopped ? send() : confirmModal({
+        title: "Mở lại TRI Brain? - Resume TRI Brain?",
+        body: "Emergency Stop sẽ được mở lại theo phê duyệt của Tri.",
+        okLabel: "OK - Mở lại",
+      }).then(function (confirmed) {
+        if (!confirmed) throw new Error("resume-cancelled");
+        return createApproval("emergency-resume", state.control.version).then(send);
+      });
       work.then(function (result) {
         state.emergency = result.emergency || state.emergency;
         render(result.ok ? "Emergency Stop đã cập nhật." : "Emergency Stop bị từ chối.");

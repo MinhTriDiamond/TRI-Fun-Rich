@@ -865,25 +865,15 @@ export class IntegratedTriGateway {
           await finishAudit("deny", "integrated-chat-denied");
           throw new Error("provider-start-not-authorized");
         }
-        if (angelQuotaReserved) {
-          const startedUpstream = await markQuota("upstream-started");
-          if (!startedUpstream) {
-            const emergencyNow = await authority.emergency().catch(() => null);
-            if (!emergencyNow || emergencyNow.stopped ||
-                emergencyNow.state !== "RUNNING") {
-              // Atomic authorization denied before upstream. Durable
-              // core already released only the reserved
-              // slot; do not mark budget uncertain or call ANGEL.
-              await authority.release(requestId).catch(() => undefined);
-              await setState("FAILED", "SETTLED");
-              await finishAudit("deny", "integrated-chat-denied");
-              throw new Error("emergency-stop-before-provider");
-            }
-            await authority.markUncertain(requestId).catch(() => undefined);
-            await setState("FAILED", "PENDING_RECONCILIATION");
-            await finishAudit("error", "integrated-chat-failed");
-            throw new Error("angel-ai-quota-transition-failed");
-          }
+        // ANGEL quota reserved -> upstream-started was transitioned
+        // atomically inside authorizeProviderStart. No second Durable
+        // mutation may authorize or revalidate upstream dispatch.
+        if (internal.signal.aborted) {
+          await authority.markUncertain(requestId, "uncertain-dispatch").catch(() => undefined);
+          quotaOutcome = "uncertain";
+          await setState("CANCELLED", "PENDING_RECONCILIATION");
+          await finishAudit("cancelled", "integrated-chat-cancelled");
+          return;
         }
         const iterator = routingAdapter.streamEvents({
           requestId,
@@ -996,7 +986,9 @@ export class IntegratedTriGateway {
         self.step("settlement");
         if (!validUsage(usage) || usage.settlement !== "SETTLED") {
           if (usage) self.usages.set(requestId, usage);
-          await authority.markUncertain(requestId).catch(() => undefined);
+          await authority.markUncertain(requestId,
+            (usage?.unclassifiedBillableTokens ?? 0) > 0
+              ? "unpriced-billable" : "uncertain-dispatch").catch(() => undefined);
           quotaOutcome = "consumed"; await setState("COMPLETED", "PENDING_RECONCILIATION");
           await finishAudit("allow", "integrated-chat-completed");
           return;
@@ -1005,7 +997,9 @@ export class IntegratedTriGateway {
         const actualUsd = estimateUsageCostUsd(route.priceModel, usage);
         if (!Number.isFinite(actualUsd) || actualUsd < 0 ||
             actualUsd > estimateUsd) {
-          await authority.markUncertain(requestId).catch(() => undefined);
+          await authority.markUncertain(requestId,
+            Number.isFinite(actualUsd) && actualUsd > estimateUsd
+              ? "reservation-overrun" : "unpriced-billable").catch(() => undefined);
           quotaOutcome = "consumed"; await setState("COMPLETED", "PENDING_RECONCILIATION");
           await finishAudit("allow", "integrated-chat-completed");
           return;

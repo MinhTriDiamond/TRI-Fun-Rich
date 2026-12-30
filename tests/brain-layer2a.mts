@@ -101,7 +101,9 @@ class SimulationStorage implements DurableStorage {
     dailyCapUsd: 0.5, monthlyCapUsd: 10,
   });
   assert.ok(await core.reserve("r1", "tri", 0.4));
-  const settled = await core.settle("r1", 0.75); // actual over daily cap
+  const overrun = await core.settle("r1", 0.75); // actual over reservation
+  assert.equal(overrun?.state, "uncertain");
+  const settled = await core.reconcile("r1", 0.75); // billing evidence
   assert.equal(settled?.state, "settled");
   assert.equal(settled?.actualUsd, 0.75);
   assert.equal(settled?.overCap, true);
@@ -131,7 +133,7 @@ class SimulationStorage implements DurableStorage {
     false,
   );
   assert.equal(
-    (await restarted.snapshot()).audit[1].reason,
+    (await restarted.snapshot()).audit.find((e) => e.requestId === "req-2")?.reason,
     "redacted-unsafe-metadata",
   );
 

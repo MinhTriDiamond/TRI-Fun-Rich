@@ -468,6 +468,15 @@ function safeProviderCode(payload: unknown): string {
     .replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 48);
   return /^[a-z0-9][a-z0-9_-]*$/.test(code) ? code : "";
 }
+export type FinishReasonClass = "completed" | "length" | "safety" | "protocol" | "unknown";
+export function classifyFinishReason(value: unknown): FinishReasonClass {
+  const reason = safeFinishReason(value);
+  if (["stop", "end_turn", "stop_sequence", "identity-response"].includes(reason)) return "completed";
+  if (["length", "max_tokens", "max_output_tokens", "max-token", "token-limit"].includes(reason)) return "length";
+  if (["safety", "content_filter", "content-filter", "blocked", "prohibited_content", "recitation", "blocklist", "spii"].includes(reason)) return "safety";
+  if (["usage-missing", "protocol", "protocol-error", "error", "incomplete", "cancelled", "canceled"].includes(reason)) return "protocol";
+  return "unknown";
+}
 export function safeFinishReason(value: unknown): string {
   if (typeof value !== "string" || !value.trim()) return "unknown";
   const normalized = value.toLowerCase().replace(/[^a-z0-9_-]/g, "-")

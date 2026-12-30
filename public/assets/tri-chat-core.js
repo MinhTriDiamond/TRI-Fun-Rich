@@ -10,7 +10,7 @@
     for (var i = 0; i + 1 < messages.length; i++) {
       var user = messages[i], assistant = messages[i + 1];
       if (user.role === "user" && assistant.role === "assistant" &&
-          user.status === "completed" && (assistant.status === "completed" || assistant.status === "truncated") &&
+          user.status === "completed" && (assistant.status === "completed" || assistant.status === "truncated" || assistant.status === "incomplete") &&
           user.text.trim() && assistant.text.trim()) {
         pairs.push("Tri: " + user.text + "\n\nTRI: " + assistant.text);
         i++;
@@ -203,7 +203,7 @@
   }
 
   function messageRank(message) {
-    var statusRank = { streaming: 1, interrupted: 2, failed: 2, cancelled: 2, truncated: 3, completed: 4 };
+    var statusRank = { streaming: 1, interrupted: 2, failed: 2, cancelled: 2, incomplete: 3, truncated: 3, completed: 4 };
     return [Number(message && message.updatedAt || message && message.ts) || 0,
       statusRank[message && message.status] || 0, String(message && message.text || "").length];
   }
@@ -443,7 +443,7 @@
       if (state.terminal || state.settlement || parsed.requestId !== state.requestId) {
         state.invalid = "invalid-terminal"; return state;
       }
-      if (eventName === "done" && parsed.state !== "completed" && parsed.state !== "truncated") {
+      if (eventName === "done" && parsed.state !== "completed" && parsed.state !== "truncated" && parsed.state !== "incomplete") {
         state.invalid = "invalid-done"; return state;
       }
       if (eventName === "done" && parsed.finishReason !== undefined &&
@@ -475,10 +475,14 @@
       var finishReason = state.terminalPayload.finishReason ||
         (state.settlementPayload && state.settlementPayload.usage &&
          state.settlementPayload.usage.finishReason) || "unknown";
-      var truncated = state.terminalPayload.state === "truncated" ||
-        state.terminalPayload.truncated === true ||
-        (finishReason !== "stop" && finishReason !== "identity-response");
-      return { status: truncated ? "truncated" : "completed", finishReason: finishReason,
+      var lengthReasons = ["length", "max_tokens", "max_output_tokens", "max-token", "token-limit"];
+      var completedReasons = ["stop", "end_turn", "stop_sequence", "identity-response"];
+      var truncated = lengthReasons.indexOf(finishReason) >= 0;
+      var completed = completedReasons.indexOf(finishReason) >= 0;
+      return { status: truncated ? "truncated" : completed ? "completed" : "incomplete", finishReason: finishReason,
+        finishReasonClass: truncated ? "length" : completed ? "completed" :
+          (["safety", "content_filter", "content-filter", "blocked", "prohibited_content", "recitation", "blocklist", "spii"].indexOf(finishReason) >= 0 ? "safety" :
+          ["usage-missing", "protocol", "protocol-error", "error", "incomplete", "cancelled", "canceled"].indexOf(finishReason) >= 0 ? "protocol" : "unknown"),
         truncated: truncated, settlement: state.settlement || "PENDING_RECONCILIATION",
         settlementMissing: !state.settlement };
     }

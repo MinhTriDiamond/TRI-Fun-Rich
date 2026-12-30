@@ -1173,10 +1173,12 @@
             var error = document.createElement("p"); error.className = "tri-message-error"; error.textContent = message.error;
             bubble.appendChild(error);
           }
-          if (message.role === "assistant" && message.status === "truncated") {
+          if (message.role === "assistant" && (message.status === "truncated" || message.status === "incomplete")) {
             var warning = document.createElement("p");
             warning.className = "tri-message-error";
-            warning.textContent = "Phản hồi đã bị cắt vì chạm giới hạn độ dài. Nội dung phía trên chưa hoàn chỉnh.";
+            warning.textContent = message.status === "truncated"
+              ? "Phản hồi đã bị cắt vì chạm giới hạn độ dài. Nội dung phía trên chưa hoàn chỉnh."
+              : "Phản hồi chưa hoàn chỉnh hoặc lý do kết thúc chưa xác minh. TRI không tự tiếp tục lượt này.";
             bubble.appendChild(warning);
           }
           row.appendChild(bubble);
@@ -1192,7 +1194,8 @@
           if (message.status === "failed" || message.status === "cancelled" || message.status === "interrupted") {
             actions.appendChild(actionButton("Thử lại", "retry", message.id));
           }
-          if (message.role === "assistant" && message.status === "truncated") {
+          if (message.role === "assistant" && message.status === "truncated" &&
+              ["length", "max_tokens", "max_output_tokens"].indexOf(message.finishReason) >= 0) {
             actions.appendChild(actionButton("Tiếp tục", "continue", message.id));
           }
           if (message.role === "assistant") actions.appendChild(actionButton("Chi tiết phản hồi", "details", message.id));
@@ -1420,11 +1423,13 @@
           var outcome = core().finishSse(sse);
           assistant.status = outcome.status;
           if (outcome.finishReason) assistant.finishReason = outcome.finishReason;
-          if (outcome.status === "truncated") {
+          if (outcome.status === "truncated" || outcome.status === "incomplete") {
             assistant.settlement = outcome.settlement || "PENDING_RECONCILIATION";
             assistant.settlementStatus = assistant.settlement;
             assistant.error = "";
-            setStatus("Phản hồi chưa hoàn chỉnh hoặc lý do kết thúc chưa xác minh. Bạn có thể bấm Tiếp tục.", true);
+            setStatus(outcome.status === "truncated"
+              ? "Phản hồi bị cắt vì giới hạn độ dài. Bạn có thể bấm Tiếp tục."
+              : "Phản hồi chưa hoàn chỉnh hoặc lý do kết thúc chưa xác minh.", true);
           } else if (outcome.status === "completed") {
             assistant.settlement = outcome.settlement || "PENDING_RECONCILIATION";
             assistant.settlementStatus = assistant.settlement;
@@ -1551,7 +1556,7 @@
         setStatus("Đã tạo nhánh mới từ câu hỏi đã sửa.", false);
         sendTurn(revisedUser);
       } else if (button.dataset.action === "continue") {
-        if (message.role !== "assistant" || message.status !== "truncated") return;
+        if (message.role !== "assistant" || message.status !== "truncated" || ["length", "max_tokens", "max_output_tokens"].indexOf(message.finishReason) < 0) return;
         if (!window.confirm("Tiếp tục là một lượt gọi mới và có thể tiêu hao hạn mức. Nội dung đã bị cắt vẫn được giữ. Tri có chắc không?")) return;
         var continuation = addMessage("user",
           "Hãy tiếp tục đúng phần còn lại của phản hồi vừa bị cắt, không lặp lại phần đã viết.",

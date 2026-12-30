@@ -236,7 +236,9 @@ interface DurableReservation {
   userId: string;
   estimateUsd: number;
   actualUsd: number | null;
-  state: "held" | "settled" | "uncertain" | "released";
+  state: "held" | "upstream-authorized" | "settled" | "uncertain" | "released";
+  upstreamAuthorizedAtUtc?: string;
+  reconciliationLockReason?: "reservation-overrun" | "unpriced-billable";
   dayKey: string;
   monthKey: string;
   overCap: boolean;
@@ -266,6 +268,8 @@ export interface ProviderBudgetState {
   dailyCapUsd: number;
   monthlyCapUsd: number;
   capBreached: boolean;
+  reconciliationLocked?: boolean;
+  reconciliationLockReason?: string;
   periods: Record<string, { heldUsd: number; spentUsd: number }>;
 }
 interface DurableAuditEntry {
@@ -370,6 +374,7 @@ const AUDIT_REASONS = new Set([
   "integrated-chat-completed", "integrated-chat-cancelled",
   "integrated-chat-failed", "integrated-chat-denied", "integrated-chat-started",
   "emergency-stop", "emergency-stop-before-upstream", "operator-stop", "budget-update-approved", "admin-control-updated", "admin-control-rollback",
+  "provider-start-authorized", "provider-start-replay-denied", "reservation-overrun", "unpriced-billable", "provider-reconciliation-lock", "provider-reconciliation-unlock",
   "redacted-unsafe-metadata",
 ]);
 const safeFrom = (allowed: Set<string>) => (v: string) =>
@@ -518,6 +523,7 @@ export class TriBrainDurableStateCore {
           providerBudget.capBreached ||
           providerBudget.dailyCapUsd !== PROVIDER_PACKAGE.dailyCapUsd ||
           providerBudget.monthlyCapUsd !== PROVIDER_PACKAGE.monthlyCapUsd)) return null;
+      if (provider && state.providerBudgets?.[provider]?.reconciliationLocked) return null;
       const { dayKey, monthKey } = periodKeys(nowMs);
       const day = this.period(state, `d:${dayKey}`);
       const month = this.period(state, `m:${monthKey}`);
@@ -549,12 +555,35 @@ export class TriBrainDurableStateCore {
     });
   }
 
+  private lockProviderForReconciliation(
+    state: DurableState,
+    r: DurableReservation,
+    reason: "reservation-overrun" | "unpriced-billable",
+  ) {
+    r.state = "uncertain";
+    r.reconciliationLockReason = reason;
+    if (r.provider && state.providerBudgets?.[r.provider]) {
+      state.providerBudgets[r.provider].reconciliationLocked = true;
+      state.providerBudgets[r.provider].reconciliationLockReason = reason;
+    }
+    this.appendAuditState(state, {
+      requestId: r.id, userId: r.userId, action: "chat",
+      model: r.model ?? "unknown", decision: "error", reason,
+    });
+    this.appendAuditState(state, {
+      requestId: r.id, userId: r.userId, action: "chat",
+      model: r.model ?? "unknown", decision: "deny",
+      reason: "provider-reconciliation-lock",
+    });
+  }
+
   settle(id: string, actualUsd: number) {
     return this.run((state) => {
       const r = state.reservations[id];
-      if (!r || (r.state !== "held" && r.state !== "uncertain")) return null;
-      if (!validAmount(actualUsd)) {
-        r.state = "uncertain";
+      if (!r || (r.state !== "held" && r.state !== "upstream-authorized" && r.state !== "uncertain")) return null;
+      if (!validAmount(actualUsd) || actualUsd > r.estimateUsd) {
+        this.lockProviderForReconciliation(state, r,
+          validAmount(actualUsd) ? "reservation-overrun" : "unpriced-billable");
         return { ...r };
       }
       const day = this.period(state, `d:${r.dayKey}`);
@@ -856,11 +885,18 @@ export class TriBrainDurableStateCore {
     });
   }
 
-  markUncertain(id: string) {
+  markUncertain(
+    id: string,
+    reason?: "reservation-overrun" | "unpriced-billable" | "uncertain-dispatch",
+  ) {
     return this.run((state) => {
       const r = state.reservations[id];
-      if (!r || r.state !== "held") return false;
-      r.state = "uncertain";
+      if (!r || (r.state !== "held" && r.state !== "upstream-authorized")) return false;
+      if (reason === "reservation-overrun" || reason === "unpriced-billable") {
+        this.lockProviderForReconciliation(state, r, reason);
+      } else {
+        r.state = "uncertain";
+      }
       return true;
     });
   }
@@ -868,7 +904,7 @@ export class TriBrainDurableStateCore {
   reconcile(id: string, actualUsd: number) {
     return this.run((state) => {
       const r = state.reservations[id];
-      if (!r || (r.state !== "uncertain" && r.state !== "held")) return null;
+      if (!r || (r.state !== "uncertain" && r.state !== "held" && r.state !== "upstream-authorized")) return null;
       if (!validAmount(actualUsd)) return null;
       const day = this.period(state, `d:${r.dayKey}`);
       const month = this.period(state, `m:${r.monthKey}`);
@@ -896,6 +932,18 @@ export class TriBrainDurableStateCore {
       r.overCap = over || providerOverCap;
       r.state = "settled";
       if (over) state.capBreached = true;
+      if (r.provider && providerBudget?.reconciliationLocked &&
+          !Object.values(state.reservations).some((item) =>
+            item.provider === r.provider && item.state === "uncertain" &&
+            item.reconciliationLockReason)) {
+        providerBudget.reconciliationLocked = false;
+        delete providerBudget.reconciliationLockReason;
+        this.appendAuditState(state, {
+          requestId: r.id, userId: r.userId, action: "chat",
+          model: r.model ?? "unknown", decision: "allow",
+          reason: "provider-reconciliation-unlock",
+        });
+      }
       return { ...r };
     });
   }
@@ -931,13 +979,26 @@ export class TriBrainDurableStateCore {
     return this.run((state) => {
       const deny = (reason: string) => ({ authorized: false, reason });
       if (state.emergency.stopped || state.emergency.state !== "RUNNING") {
+        this.appendAuditState(state, {
+          requestId: input.requestId, userId: input.userId, action: "chat",
+          model: input.model, decision: "deny",
+          reason: "emergency-stop-before-upstream",
+        });
         return deny("emergency-stop");
       }
       if (state.activeRequestId && state.activeRequestId !== input.requestId) {
         return deny("execution-slot-held");
       }
       const reservation = state.reservations[input.requestId];
-      if (!reservation || reservation.state !== "held" ||
+      if (reservation && reservation.state !== "held") {
+        this.appendAuditState(state, {
+          requestId: input.requestId, userId: input.userId, action: "chat",
+          model: input.model, decision: "deny",
+          reason: "provider-start-replay-denied",
+        });
+        return deny("provider-start-already-authorized");
+      }
+      if (!reservation ||
           reservation.userId !== input.userId ||
           reservation.provider !== input.provider ||
           reservation.model !== input.model ||
@@ -1010,7 +1071,29 @@ export class TriBrainDurableStateCore {
           return deny("provider-budget-not-approved");
         }
       }
+      if (state.providerBudgets?.[input.provider]?.reconciliationLocked) {
+        return deny("provider-reconciliation-locked");
+      }
+      let angelQuota: AngelQuotaReservation | undefined;
+      if (input.provider === "angel-ai" && !input.deterministicIdentity) {
+        angelQuota = state.angelQuota?.reservations[input.requestId];
+        if (!angelQuota || angelQuota.state !== "reserved" ||
+            angelQuota.userId !== input.userId ||
+            angelQuota.provider !== "angel-ai") {
+          return deny("angel-quota-binding-mismatch");
+        }
+      }
+      // START-ONCE: consume the held reservation and, for ANGEL AI,
+      // transition quota in this same serialized Durable mutation.
+      reservation.state = "upstream-authorized";
+      reservation.upstreamAuthorizedAtUtc = new Date(nowMs).toISOString();
+      if (angelQuota) angelQuota.state = "upstream-started";
       state.activeRequestId = input.requestId;
+      this.appendAuditState(state, {
+        requestId: input.requestId, userId: input.userId, action: "chat",
+        model: input.model, decision: "allow",
+        reason: "provider-start-authorized",
+      });
       return { authorized: true, reason: "authorized" };
     });
   }
@@ -1658,30 +1741,9 @@ export class TriBrainDurableStateCore {
       if (reservation.state === next) return true;
       if (reservation.state === "released-before-upstream") return false;
       if (next === "upstream-started") {
-        if (reservation.state !== "reserved") return false;
-        // Atomic upstream authorization point: Emergency Stop is
-        // rechecked in the same serialized Durable mutation that
-        // transitions reserved -> upstream-started. STOPPED/RESUMING
-        // therefore cannot slip between reserve and provider call.
-        // The still-reserved slot is released and audited here; no
-        // upstream call has started, so this is not a quota refund
-        // for consumed/uncertain work.
-        if (state.emergency.stopped || state.emergency.state !== "RUNNING") {
-          state.angelQuota.periods[`d:${reservation.dayKey}`] =
-            Math.max(0, (state.angelQuota.periods[`d:${reservation.dayKey}`] ?? 1) - 1);
-          state.angelQuota.periods[`m:${reservation.monthKey}`] =
-            Math.max(0, (state.angelQuota.periods[`m:${reservation.monthKey}`] ?? 1) - 1);
-          reservation.state = "released-before-upstream";
-          this.appendAuditState(state, {
-            requestId: reservation.id,
-            userId: reservation.userId,
-            action: "chat",
-            model: "angel-ai",
-            decision: "deny",
-            reason: "emergency-stop-before-upstream",
-          });
-          return false;
-        }
+        // Only authorizeProviderStart may make this transition, in
+        // the same mutation as final Admin/approval/budget checks.
+        return false;
       }
       if (next === "consumed" && reservation.state !== "upstream-started") return false;
       if (reservation.state === "consumed") return false;
@@ -1754,7 +1816,7 @@ export interface DurableAuthority {
     binding?: ProviderStartBinding): Promise<unknown>;
   settle(id: string, actualUsd: number): Promise<unknown>;
   release(id: string): Promise<boolean>;
-  markUncertain(id: string): Promise<boolean>;
+  markUncertain(id: string, reason?: "reservation-overrun" | "unpriced-billable" | "uncertain-dispatch"): Promise<boolean>;
   reconcile(id: string, actualUsd: number): Promise<unknown>;
   appendAudit(input: {
     requestId: string; userId: string; action: string; model: string;
@@ -1892,7 +1954,7 @@ export class TriBrainStateDurableObject {
           body.binding && typeof body.binding === "object" ? body.binding : undefined));
       case "/settle": return json(await this.core.settle(String(body.id), Number(body.actualUsd)));
       case "/release": return json(await this.core.release(String(body.id)));
-      case "/mark-uncertain": return json(await this.core.markUncertain(String(body.id)));
+      case "/mark-uncertain": return json(await this.core.markUncertain(String(body.id), body.reason));
       case "/reconcile": return json(await this.core.reconcile(String(body.id), Number(body.actualUsd)));
       case "/audit": return json(await this.core.appendAudit(body as Parameters<TriBrainDurableStateCore["appendAudit"]>[0]));
       case "/audit-checkpoint": return json(await this.core.auditCheckpoint(String(body.secret ?? "")));
@@ -2059,7 +2121,7 @@ export class DurableStateClient implements DurableAuthority {
   }
   settle(id: string, actualUsd: number) { return this.call("/settle", { id, actualUsd }); }
   release(id: string) { return this.call<boolean>("/release", { id }); }
-  markUncertain(id: string) { return this.call<boolean>("/mark-uncertain", { id }); }
+  markUncertain(id: string, reason?: "reservation-overrun" | "unpriced-billable" | "uncertain-dispatch") { return this.call<boolean>("/mark-uncertain", { id, reason }); }
   reconcile(id: string, actualUsd: number) {
     return this.call("/reconcile", { id, actualUsd });
   }

@@ -181,7 +181,12 @@ assert.equal((await authority.authorizeProviderStart({
   ...binding, facts: approvedFacts,
 })).authorized, true);
 await authority.releaseExecution("safety-openai-1");
-await authority.release("safety-openai-1");
+assert.equal(await authority.release("safety-openai-1"), false);
+assert.equal((await authority.authorizeProviderStart({
+  requestId: "safety-openai-1", userId: "access-tri-1",
+  provider: "openai", model: "gpt-6-luna", estimateUsd,
+  ...binding, facts: approvedFacts,
+})).authorized, false);
 
 // Wrong user/model/budget/approval bindings fail before upstream.
 assert.ok(await authority.reserve(
@@ -235,7 +240,7 @@ assert.ok(chat.includes("Quyết toán nội bộ TRI"));
 assert.ok(chat.includes("Đối soát hóa đơn nhà cung cấp"));
 assert.ok(chat.includes("previousRoute: previousRoute"));
 assert.ok(chat.includes("continuationModel"));
-assert.ok(core.includes('finishReason !== "stop"'));
+assert.ok(core.includes('"length", "max_tokens"'));
 assert.ok(!core.includes('|| "stop"'));
 const coreApi = ((await import("../public/assets/tri-chat-core.js" as any)).default) as any;
 const unknownSse = coreApi.createSseState();
@@ -247,7 +252,7 @@ coreApi.applySseEvent(unknownSse, "settlement", JSON.stringify({
   requestId: "r-unknown", settlement: "PENDING_RECONCILIATION",
   usage: { finishReason: "unknown", usageVerification: "unverified" },
 }));
-assert.equal(coreApi.finishSse(unknownSse).status, "truncated");
+assert.equal(coreApi.finishSse(unknownSse).status, "incomplete");
 const duplicateReload = coreApi.migrateConversation({
   id: "dup", updatedAt: 3, messages: [
     { id: "u1", role: "user", text: "Q", ts: 1, status: "completed" },

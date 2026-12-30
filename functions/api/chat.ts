@@ -25,6 +25,7 @@ import {
 import {
   createAngelAiProvider,
   createCloudflareByokProvider,
+  classifyFinishReason,
   createSimulationProvider,
 } from "../../src/brain/provider";
 import {
@@ -527,11 +528,13 @@ async function serveChat(
       const settlement = state?.settlement ?? "PENDING_RECONCILIATION";
       if (!failed && state?.request === "COMPLETED") {
         const finishReason = usage?.finishReason ?? "unknown";
-        const truncated = !["stop", "identity-response"].includes(finishReason);
+        const finishReasonClass = classifyFinishReason(finishReason);
+        const truncated = finishReasonClass === "length";
         send("done", {
           requestId: result.requestId,
-          state: truncated ? "truncated" : "completed",
+          state: truncated ? "truncated" : finishReasonClass === "completed" ? "completed" : "incomplete",
           finishReason,
+          finishReasonClass,
           truncated,
           usage: usage ?? null,
           routing: result.routing ?? null,

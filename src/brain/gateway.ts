@@ -384,7 +384,7 @@ export interface Reservation {
   id: string;
   userId: string;
   estimateUsd: number;
-  state: "held" | "settled" | "uncertain" | "released";
+  state: "held" | "upstream-authorized" | "settled" | "uncertain" | "released";
   dayKey: string;
   monthKey: string;
   actualUsd: number | null;
@@ -463,10 +463,16 @@ export class CostGovernor {
     return true;
   }
 
-  settle(id: string, actualUsd: number): boolean {
+  authorizeStart(id: string): boolean {
     const r = this.reservations.get(id);
     if (!r || r.state !== "held") return false;
-    if (!validAmount(actualUsd)) {
+    r.state = "upstream-authorized";
+    return true;
+  }
+  settle(id: string, actualUsd: number): boolean {
+    const r = this.reservations.get(id);
+    if (!r || (r.state !== "held" && r.state !== "upstream-authorized")) return false;
+    if (!validAmount(actualUsd) || actualUsd > r.estimateUsd) {
       r.state = "uncertain"; // invalid settlement: hold kept for reconcile
       return false;
     }
@@ -481,7 +487,7 @@ export class CostGovernor {
   // settled only with verified actual usage from billing evidence.
   reconcile(id: string, actualUsd: number): boolean {
     const r = this.reservations.get(id);
-    if (!r || (r.state !== "uncertain" && r.state !== "held")) return false;
+    if (!r || (r.state !== "uncertain" && r.state !== "held" && r.state !== "upstream-authorized")) return false;
     if (!validAmount(actualUsd)) return false;
     return this.commit(r, actualUsd);
   }
@@ -497,7 +503,7 @@ export class CostGovernor {
 
   markUncertain(id: string): boolean {
     const r = this.reservations.get(id);
-    if (!r || r.state !== "held") return false;
+    if (!r || (r.state !== "held" && r.state !== "upstream-authorized")) return false;
     r.state = "uncertain";
     return true;
   }

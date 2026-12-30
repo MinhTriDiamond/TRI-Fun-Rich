@@ -303,7 +303,8 @@ assert.equal((await quotaCore.authorizeProviderStart({ requestId: "q4", userId: 
 await quotaCore.releaseExecution("q4");
 assert.equal(await quotaCore.markAngelQuota("q4", "released-before-upstream"), false);
 assert.equal(await quotaCore.markAngelQuota("q4", "consumed"), true);
-assert.equal(await quotaCore.reserveAngelQuota({ id: "q5", userId: "u1", dailyCap: 2, monthlyCap: 3, provider: "angel-ai", environment: "production", scope: "chat" }, Date.UTC(2026,11,30)), null);
+assert.equal(await quotaCore.reserveAngelQuota({ id: "q5", userId: "u1", dailyCap: 2, monthlyCap: 3, provider: "angel-ai", environment: "staging", scope: "chat" }, Date.UTC(2026,11,30)), null);
+assert.ok(await quotaCore.reserveAngelQuota({ id: "q5-production", userId: "u1", dailyCap: 2, monthlyCap: 3, provider: "angel-ai", environment: "production", scope: "chat" }, Date.UTC(2026,11,30)));
 // Emergency Stop race: STOP after reserve, before upstream-started.
 // Atomic mark must deny, release only reserved slot, and audit.
 assert.ok(await quotaCore.reserveAngelQuota({ id: "q-stop", userId: "u1", dailyCap: 5, monthlyCap: 10 }, Date.UTC(2026,11,30)));
@@ -377,7 +378,8 @@ assert.ok(chat.includes("Nguồn trí tuệ đã chọn đang tắt hoặc chưa
 const { angelQuotaCapsFromEnv, capabilityFactsFromEnv } = await import("../functions/api/chat.ts");
 assert.deepEqual(angelQuotaCapsFromEnv({}), { dailyCap: 50, monthlyCap: 1000, valid: true });
 assert.equal(capabilityFactsFromEnv({ TRI_BRAIN_ENVIRONMENT: "preview", TRI_BRAIN_PROVIDER: "angel-ai", TRI_ANGEL_AI_API_KEY: "x" }).providers["angel-ai"].approved, true);
-assert.equal(capabilityFactsFromEnv({ TRI_BRAIN_ENVIRONMENT: "production", TRI_BRAIN_PROVIDER: "angel-ai", TRI_ANGEL_AI_API_KEY: "x" }).providers["angel-ai"].configured, false);
+assert.equal(capabilityFactsFromEnv({ TRI_BRAIN_ENVIRONMENT: "production", TRI_BRAIN_PROVIDER: "angel-ai", TRI_ANGEL_AI_API_KEY: "x" }).providers["angel-ai"].configured, true);
+assert.equal(capabilityFactsFromEnv({ TRI_BRAIN_ENVIRONMENT: "staging", TRI_BRAIN_PROVIDER: "angel-ai", TRI_ANGEL_AI_API_KEY: "x" }).providers["angel-ai"].configured, false);
 // Legacy provider env must not block Tri-approved Preview ANGEL route.
 assert.equal(capabilityFactsFromEnv({ TRI_BRAIN_ENVIRONMENT: "preview", TRI_BRAIN_PROVIDER: "simulation", TRI_ANGEL_AI_API_KEY: "x" }).providers["angel-ai"].approved, true);
 assert.equal(capabilityFactsFromEnv({ TRI_BRAIN_ENVIRONMENT: "preview", TRI_ANGEL_AI_API_KEY: "x" }).providers["angel-ai"].approved, true);

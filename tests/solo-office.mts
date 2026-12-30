@@ -178,7 +178,7 @@ console.log('TRI office redesign regression checks passed');
 // GATE 2 audit remediation TRI-AUD-001..004 - 27/12/2026
 const configJs=read('public/assets/config.js');
 const headers=read('public/_headers');
-assert.ok(!previewGuard.includes('tri.fun.rich')&&!previewGuard.includes('lumiel999'),'guard has no production-host exception');
+assert.ok(previewGuard.includes('tri.fun.rich')&&!previewGuard.includes('lumiel999'),'guard allows exact TRI production host only');
 assert.ok(previewGuard.includes('window.TRI_UI_ONLY = true'),'guard marks UI ONLY on every hostname');
 assert.ok(previewGuard.includes('/api/')&&previewGuard.includes('sendBeacon'),'guard blocks business network calls at runtime');
 assert.ok(configJs.includes('window.LUMIEL_CONFIG = null'),'config disabled on every hostname');

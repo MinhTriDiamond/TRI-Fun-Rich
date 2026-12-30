@@ -6,9 +6,9 @@
 // Usage Settlement -> Durable Audit + external checkpoint.
 // Simulation remains the deployed Preview state until Tri pastes
 // server secrets and confirms the one-touch Layer 2B activation.
-// Production
-// tri.fun.rich stays UI ONLY: no Preview bindings, no Access config,
-// no Durable Object binding, and the environment guard refuses it.
+// Production uses separate Access, Durable namespaces, gateway and
+// secrets. Preview bindings/secrets are never copied to production;
+// hostname, environment and deployment must match exactly.
 // Agent Run and MCP stay hard-locked 503.
 
 import {
@@ -77,6 +77,17 @@ export interface ChatEnv {
   TRI_PROVIDER_MODEL_ALLOWLIST?: string;
   TRI_PROVIDER_DAILY_BUDGET_USD?: string;
   TRI_PROVIDER_MONTHLY_BUDGET_USD?: string;
+}
+
+export function brainEnvironment(env: ChatEnv): "preview" | "production" | null {
+  return env.TRI_BRAIN_ENVIRONMENT === "preview" ||
+    env.TRI_BRAIN_ENVIRONMENT === "production"
+    ? env.TRI_BRAIN_ENVIRONMENT : null;
+}
+export function gatewaySlugForEnvironment(env: ChatEnv): string | null {
+  const environment = brainEnvironment(env);
+  return environment === "preview" ? "tri-brain-private-preview"
+    : environment === "production" ? "tri-brain-production" : null;
 }
 
 // Server-side capability facts. Configured means exact server-only
@@ -163,15 +174,17 @@ export function providerPackageEnvReadiness(
   env: ChatEnv,
 ): ProviderPackageEnvReadiness {
   const blockers: string[] = [];
-  if (env.TRI_BRAIN_ENVIRONMENT !== "preview") blockers.push("preview-only");
+  if (!brainEnvironment(env)) blockers.push("environment-invalid");
   if (!env.TRI_ANGEL_AI_API_KEY || !angelQuotaCapsFromEnv(env).valid) {
     blockers.push("angel-ai-not-ready");
   }
   if (!env.TRI_AI_GATEWAY_AUTH_TOKEN) blockers.push("gateway-token-missing");
   const base = env.TRI_AI_GATEWAY_BASE_URL ?? "";
-  if (!/^https:\/\/gateway\.ai\.cloudflare\.com\/v1\/[a-f0-9]{32}\/tri-brain-private-preview$/.test(base)) {
-    blockers.push("gateway-base-url-mismatch");
-  }
+  const gatewaySlug = gatewaySlugForEnvironment(env);
+  const gatewayBaseOk = gatewaySlug !== null && new RegExp(
+    `^https://gateway\\.ai\\.cloudflare\\.com/v1/[a-f0-9]{32}/${gatewaySlug}$`,
+  ).test(base);
+  if (!gatewayBaseOk) blockers.push("gateway-base-url-mismatch");
   const expectedModels = PROVIDER_PACKAGE.routes.map((route) => route.model);
   const allowlist = (env.TRI_PROVIDER_MODEL_ALLOWLIST ?? "")
     .split(",").map((value) => value.trim()).filter(Boolean);
@@ -188,8 +201,7 @@ export function providerPackageEnvReadiness(
   if (env.TRI_MODEL_API_KEY || env.TRI_MODEL_ENDPOINT) {
     blockers.push("direct-provider-key-or-endpoint-not-approved");
   }
-  const configured = Boolean(env.TRI_AI_GATEWAY_AUTH_TOKEN &&
-    /^https:\/\/gateway\.ai\.cloudflare\.com\/v1\/[a-f0-9]{32}\/tri-brain-private-preview$/.test(base));
+  const configured = Boolean(env.TRI_AI_GATEWAY_AUTH_TOKEN && gatewayBaseOk);
   return { ready: blockers.length === 0, blockers, configured };
 }
 
@@ -213,7 +225,7 @@ export function providerPackageApprovalValid(
       verifySystemInstructionsApproval(
         status.systemInstructionsApprovals[`${route.provider}/${route.model}`],
         {
-          environment: "preview",
+          environment: brainEnvironment(env) ?? "",
           provider: route.provider,
           model: route.model,
           dailyCapUsd: PROVIDER_PACKAGE.dailyCapUsd,
@@ -245,7 +257,7 @@ export function capabilityFactsFromEnv(
   const packageReadiness = providerPackageEnvReadiness(env);
   const packageApproved = providerPackageApprovalValid(env, providerStatus);
   const packageConfigured = packageReadiness.configured;
-  const angelConfigured = env.TRI_BRAIN_ENVIRONMENT === "preview" &&
+  const angelConfigured = brainEnvironment(env) !== null &&
     Boolean(env.TRI_ANGEL_AI_API_KEY);
   // Tri approved the Private Preview ANGEL route 28-29/12/2026 with
   // hard maximum quota 50/day and 1000/month. Lower env caps are
@@ -253,8 +265,8 @@ export function capabilityFactsFromEnv(
   // only makes ANGEL configured/approved as a capability: stored
   // Admin control still decides routing, and migration applies only
   // to positively identified legacy pre-approval config, never over
-  // a deliberate new Admin Simulation choice. Production never
-  // approves: angelConfigured requires preview.
+  // a deliberate new Admin Simulation choice. Production requires its
+  // own ANGEL key and exact production environment binding.
   const angelApproved = angelConfigured && angelQuotaCapsFromEnv(env).valid;
   return {
     providers: {
@@ -359,7 +371,7 @@ async function gatewayFromEnv(env: ChatEnv): Promise<IntegratedTriGateway | null
   // and valid quota, ANGEL is primary even if the legacy provider env
   // still says simulation. Meta stays explicit-only (Layer 2B parked).
   const effectiveProvider =
-    env.TRI_BRAIN_ENVIRONMENT === "preview" && env.TRI_ANGEL_AI_API_KEY &&
+    brainEnvironment(env) !== null && env.TRI_ANGEL_AI_API_KEY &&
     angelQuotaCapsFromEnv(env).valid && providerName !== "meta-model-api"
       ? "angel-ai" : providerName;
   if (effectiveProvider === "simulation") {
@@ -371,7 +383,7 @@ async function gatewayFromEnv(env: ChatEnv): Promise<IntegratedTriGateway | null
     });
   }
   if (effectiveProvider === "angel-ai") {
-    if (env.TRI_BRAIN_ENVIRONMENT !== "preview" || !env.TRI_ANGEL_AI_API_KEY) return null;
+    if (!brainEnvironment(env) || !env.TRI_ANGEL_AI_API_KEY) return null;
     if (!angelQuotaCapsFromEnv(env).valid) return null;
     const adapter = createAngelAiProvider({ apiKey: env.TRI_ANGEL_AI_API_KEY });
     const byok = (provider: "google-gemini" | "openai" | "meta-model-api") =>
@@ -606,8 +618,7 @@ export async function handleChat(
 ): Promise<Response> {
   const gateway = await gatewayFromEnv(env);
   if (!gateway) {
-    // Fail closed: integrated bindings are not provisioned in this
-    // round, and production must never carry them in Layer 2A.
+    // Fail closed until exact environment bindings/secrets exist.
     return Response.json(
       {
         ok: false,

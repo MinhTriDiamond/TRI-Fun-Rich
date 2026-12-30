@@ -891,7 +891,12 @@ export class TriBrainDurableStateCore {
   ) {
     return this.run((state) => {
       const r = state.reservations[id];
-      if (!r || (r.state !== "held" && r.state !== "upstream-authorized")) return false;
+      if (!r || (r.state !== "held" && r.state !== "upstream-authorized" &&
+          r.state !== "uncertain")) return false;
+      if (r.state === "uncertain" && r.reconciliationLockReason &&
+          reason !== "reservation-overrun" && reason !== "unpriced-billable") {
+        return true;
+      }
       if (reason === "reservation-overrun" || reason === "unpriced-billable") {
         this.lockProviderForReconciliation(state, r, reason);
       } else {
@@ -1317,7 +1322,7 @@ export class TriBrainDurableStateCore {
         control: structuredClone(state.control),
         systemInstructionsApprovals: structuredClone(state.systemInstructionsApprovals ?? {}),
       });
-      if (input.environment !== "preview") return fail("provider-package-preview-only");
+      if (input.environment !== "preview" && input.environment !== "production") return fail("provider-package-environment-invalid");
       if (!input.approvedBySubject || !input.approvedByEmail) {
         return fail("provider-package-operator-required");
       }
@@ -1710,7 +1715,7 @@ export class TriBrainDurableStateCore {
       if (existing) return existing.state === "released-before-upstream" ? null : { ...existing };
       if (!input.id || !input.userId ||
           (input.provider !== undefined && input.provider !== "angel-ai") ||
-          (input.environment !== undefined && input.environment !== "preview") ||
+          (input.environment !== undefined && input.environment !== "preview" && input.environment !== "production") ||
           (input.scope !== undefined && input.scope !== "chat") ||
           !Number.isInteger(input.dailyCap) || input.dailyCap < 1 || input.dailyCap > 1000 ||
           !Number.isInteger(input.monthlyCap) || input.monthlyCap < 1 || input.monthlyCap > 10000 ||

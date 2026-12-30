@@ -513,7 +513,7 @@ export class IntegratedTriGateway {
       // explicit Admin disable is never overridden (see admin-control).
       const effectiveControl =
         this.deps.route.provider === "angel-ai" &&
-        (this.deps.environment ?? context.environment) === "preview"
+        ["preview", "production"].includes(this.deps.environment ?? context.environment ?? "")
           ? migrateAngelPreviewControl(control, this.deps.controlFacts) ?? control
           : control;
       const manual = requestedModel === "auto" ? null : manualTriRoute(requestedModel);
@@ -842,25 +842,65 @@ export class IntegratedTriGateway {
             }
           },
         };
-        const startAuthorization = await authority.authorizeProviderStart({
-          requestId,
-          userId,
-          provider: route.provider,
-          model: route.model,
-          estimateUsd,
-          controlVersion,
-          budgetVersion,
-          budgetApprovalId,
-          approvalId,
-          approvalExpiresAtUtc,
-          environment: deps.environment ?? context.environment,
-          facts: deps.controlFacts,
-          deterministicIdentity,
-          requireAdminControl: Boolean(deps.controlFacts),
-        }).catch(() => ({ authorized: false, reason: "durable-state-unreadable" }));
+        let startAuthorization: { authorized: boolean; reason: string };
+        try {
+          startAuthorization = await authority.authorizeProviderStart({
+            requestId,
+            userId,
+            provider: route.provider,
+            model: route.model,
+            estimateUsd,
+            controlVersion,
+            budgetVersion,
+            budgetApprovalId,
+            approvalId,
+            approvalExpiresAtUtc,
+            environment: deps.environment ?? context.environment,
+            facts: deps.controlFacts,
+            deterministicIdentity,
+            requireAdminControl: Boolean(deps.controlFacts),
+          });
+        } catch {
+          // A transport failure is not an explicit denial: Durable
+          // State may already have consumed HELD -> UPSTREAM_AUTHORIZED
+          // and only the response was lost. Read authoritative state;
+          // never dispatch, release or report SETTLED on a guess.
+          let reservationState: string | undefined;
+          try {
+            const snapshot = await authority.snapshot() as unknown as {
+              reservations?: Record<string, { state?: string }>;
+            };
+            reservationState = snapshot.reservations?.[requestId]?.state;
+          } catch { reservationState = undefined; }
+          if (reservationState !== "held") {
+            if (reservationState === "upstream-authorized") {
+              await authority.markUncertain(requestId, "uncertain-dispatch")
+                .catch(() => undefined);
+            }
+            quotaOutcome = "uncertain";
+            await setState("FAILED", "PENDING_RECONCILIATION");
+            await finishAudit("error", "provider-start-authorization-unknown")
+              .catch(() => undefined);
+            throw new Error("provider-start-authorization-unknown");
+          }
+          // Authoritative HELD proves authorization did not commit.
+          startAuthorization = {
+            authorized: false, reason: "durable-state-unreadable",
+          };
+        }
         if (!startAuthorization.authorized) {
+          const released = await authority.release(requestId)
+            .catch(() => false);
+          if (!released) {
+            await authority.markUncertain(requestId, "uncertain-dispatch")
+              .catch(() => undefined);
+            quotaOutcome = "uncertain";
+            await setState("FAILED", "PENDING_RECONCILIATION");
+            await finishAudit("error", "provider-start-authorization-unknown")
+              .catch(() => undefined);
+            throw new Error("provider-start-authorization-unknown");
+          }
           if (angelQuotaReserved) await markQuota("released-before-upstream");
-          await authority.release(requestId).catch(() => undefined);
           await setState("FAILED", "SETTLED");
           await finishAudit("deny", "integrated-chat-denied");
           throw new Error("provider-start-not-authorized");
@@ -984,9 +1024,12 @@ export class IntegratedTriGateway {
 
         // 8. Usage Settlement. Missing/invalid usage never settles 0.
         self.step("settlement");
-        if (!validUsage(usage) || usage.settlement !== "SETTLED") {
+        if (!validUsage(usage) || usage.settlement !== "SETTLED" ||
+            usage.reconciliationReason !== undefined ||
+            (usage.unclassifiedBillableTokens ?? 0) > 0) {
           if (usage) self.usages.set(requestId, usage);
           await authority.markUncertain(requestId,
+            usage?.reconciliationReason === "unpriced-billable" ||
             (usage?.unclassifiedBillableTokens ?? 0) > 0
               ? "unpriced-billable" : "uncertain-dispatch").catch(() => undefined);
           quotaOutcome = "consumed"; await setState("COMPLETED", "PENDING_RECONCILIATION");

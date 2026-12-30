@@ -14,6 +14,7 @@ export interface ProviderUsage {
   providerRequestId: string;
   finishReason: string;
   settlement: "SETTLED" | "PENDING_RECONCILIATION";
+  reconciliationReason?: "unpriced-billable" | "usage-unverified";
   usageKind?: "provider-reported" | "estimated";
   usageVerification?: "provider-reported" | "unverified";
   billingReconciliation?: "pending-provider-billing" | "not-applicable";
@@ -132,6 +133,12 @@ export function validUsage(usage: ProviderUsage | undefined): usage is ProviderU
       !["pending-provider-billing", "not-applicable"].includes(usage.billingReconciliation)) return false;
   if (usage.quotaStatus !== undefined &&
       !["provider-reported", "unverified-estimated", "not-applicable"].includes(usage.quotaStatus)) return false;
+  if (usage.reconciliationReason !== undefined &&
+      !["unpriced-billable", "usage-unverified"].includes(usage.reconciliationReason)) return false;
+  if (usage.reconciliationReason === "unpriced-billable" &&
+      (usage.unclassifiedBillableTokens ?? 0) <= 0) return false;
+  if (usage.reconciliationReason !== undefined &&
+      usage.settlement !== "PENDING_RECONCILIATION") return false;
   if (usage.providerRequestIdKind !== undefined &&
       !["provider", "tri-internal"].includes(usage.providerRequestIdKind)) return false;
   if (usage.responseSource !== undefined &&
@@ -504,7 +511,7 @@ export function createCloudflareByokProvider(options: {
       }
       if (!options.gatewayAuthToken) throw new Error("provider-gateway-token-missing");
       const base = (options.gatewayBaseUrl ?? "").replace(/\/$/, "");
-      if (!/^https:\/\/gateway\.ai\.cloudflare\.com\/v1\/[a-f0-9]{32}\/tri-brain-private-preview$/.test(base)) {
+      if (!/^https:\/\/gateway\.ai\.cloudflare\.com\/v1\/[a-f0-9]{32}\/(?:tri-brain-private-preview|tri-brain-production)$/.test(base)) {
         throw new Error("provider-gateway-url-invalid");
       }
       if (!validTokenLimit(request.maxInputTokens, PILOT_MAX_INPUT_TOKENS) ||
@@ -598,6 +605,7 @@ export function createCloudflareByokProvider(options: {
       if (!payload) throw new Error("provider-empty-response");
       let text = "";
       let usage: ProviderUsage | undefined;
+      let rejectedUnclassifiedBillableTokens = 0;
       const headerRequestId = response.headers.get("x-request-id") ??
         response.headers.get("request-id") ?? "";
       if (options.provider === "google-gemini") {
@@ -627,10 +635,30 @@ export function createCloudflareByokProvider(options: {
             quotaStatus: "provider-reported", providerRequestIdKind: "provider",
             responseSource: "cloudflare-byok",
           };
-          if (validUsage(candidate) && candidate.outputTokens > 0 &&
-              candidate.unclassifiedBillableTokens === 0 &&
-              candidate.providerRequestId !== `unverified-${request.requestId}`) {
-            usage = candidate;
+          if (validUsage(candidate)) {
+            const unverifiedId =
+              candidate.providerRequestId === `unverified-${request.requestId}`;
+            if (candidate.outputTokens > 0 &&
+                (candidate as ProviderUsage).unclassifiedBillableTokens === 0 && !unverifiedId) {
+              usage = candidate;
+            } else {
+              // Preserve structured reconciliation evidence instead of
+              // discarding the candidate. Gateway must see unpriced
+              // billable tokens so Durable State can lock this provider.
+              usage = {
+                ...candidate,
+                settlement: "PENDING_RECONCILIATION",
+                reconciliationReason:
+                  ((candidate as ProviderUsage).unclassifiedBillableTokens ?? 0) > 0
+                    ? "unpriced-billable" : "usage-unverified",
+                usageVerification: "unverified",
+                providerRequestIdKind: unverifiedId ? "tri-internal" : "provider",
+              };
+            }
+          } else if (Number.isInteger((candidate as ProviderUsage).unclassifiedBillableTokens) &&
+              ((candidate as ProviderUsage).unclassifiedBillableTokens ?? 0) > 0) {
+            rejectedUnclassifiedBillableTokens =
+              (candidate as ProviderUsage).unclassifiedBillableTokens ?? 0;
           }
         }
       } else {
@@ -671,10 +699,30 @@ export function createCloudflareByokProvider(options: {
             quotaStatus: "provider-reported", providerRequestIdKind: "provider",
             responseSource: "cloudflare-byok",
           };
-          if (validUsage(candidate) && candidate.outputTokens > 0 &&
-              candidate.unclassifiedBillableTokens === 0 &&
-              candidate.providerRequestId !== `unverified-${request.requestId}`) {
-            usage = candidate;
+          if (validUsage(candidate)) {
+            const unverifiedId =
+              candidate.providerRequestId === `unverified-${request.requestId}`;
+            if (candidate.outputTokens > 0 &&
+                (candidate as ProviderUsage).unclassifiedBillableTokens === 0 && !unverifiedId) {
+              usage = candidate;
+            } else {
+              // Preserve structured reconciliation evidence instead of
+              // discarding the candidate. Gateway must see unpriced
+              // billable tokens so Durable State can lock this provider.
+              usage = {
+                ...candidate,
+                settlement: "PENDING_RECONCILIATION",
+                reconciliationReason:
+                  ((candidate as ProviderUsage).unclassifiedBillableTokens ?? 0) > 0
+                    ? "unpriced-billable" : "usage-unverified",
+                usageVerification: "unverified",
+                providerRequestIdKind: unverifiedId ? "tri-internal" : "provider",
+              };
+            }
+          } else if (Number.isInteger((candidate as ProviderUsage).unclassifiedBillableTokens) &&
+              ((candidate as ProviderUsage).unclassifiedBillableTokens ?? 0) > 0) {
+            rejectedUnclassifiedBillableTokens =
+              (candidate as ProviderUsage).unclassifiedBillableTokens ?? 0;
           }
         }
       }
@@ -695,10 +743,17 @@ export function createCloudflareByokProvider(options: {
         usage: usage ?? {
           inputTokens: estimatedInput,
           outputTokens: 0,
-          billableTokens: estimatedInput,
           providerRequestId: `unverified-${request.requestId}`,
           finishReason: actualFinishReason === "stop" ? "usage-missing" : actualFinishReason,
           settlement: "PENDING_RECONCILIATION",
+          ...(rejectedUnclassifiedBillableTokens > 0 ? {
+            unclassifiedBillableTokens: rejectedUnclassifiedBillableTokens,
+            billableTokens: estimatedInput + rejectedUnclassifiedBillableTokens,
+            reconciliationReason: "unpriced-billable" as const,
+          } : {
+            billableTokens: estimatedInput,
+            reconciliationReason: "usage-unverified" as const,
+          }),
           usageKind: "estimated",
           usageVerification: "unverified",
           billingReconciliation: "pending-provider-billing",

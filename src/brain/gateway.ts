@@ -231,6 +231,8 @@ export interface GatewayContext {
 
 export const PREVIEW_ENVIRONMENT = "preview";
 export const PREVIEW_DEPLOYMENT = "tri-fun-rich-preview";
+export const PRODUCTION_ENVIRONMENT = "production";
+export const PRODUCTION_DEPLOYMENT = "tri-fun-rich-production";
 
 export function isPreviewHostname(hostname: string): boolean {
   const h = hostname.toLowerCase();
@@ -245,6 +247,12 @@ export function environmentGuard(
   ctx: GatewayContext,
 ): { ok: boolean; reason: string } {
   const h = hostname.toLowerCase();
+  if (h === "tri.fun.rich" || h === "tri-fun-rich.pages.dev") {
+    return ctx.environment === PRODUCTION_ENVIRONMENT &&
+      ctx.deployment === PRODUCTION_DEPLOYMENT
+      ? { ok: true, reason: "production-bound" }
+      : { ok: false, reason: "environment-guard-denied" };
+  }
   if (!isPreviewHostname(h)) return { ok: false, reason: "ui-only-production-locked" };
   if (h === "localhost" || h === "127.0.0.1") {
     if (ctx.environment === "test" && ctx.deployment === "local-test") {

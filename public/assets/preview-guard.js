@@ -16,12 +16,12 @@
     try{
       var u=new URL(url,location.href);
       if(u.origin!==location.origin) return true;
-      // Layer 2A Integration: exact POST /api/chat is allowed only on
-      // private Preview hostnames; the server still fails closed on
-      // Access auth, environment bindings and budget. Production and
-      // every other /api/ path stay locked on every hostname.
+      // Exact chat/Admin paths are allowed only on TRI Preview or
+      // production hostnames; server Access auth, exact environment
+      // bindings and Durable budget still fail closed. Every other
+      // /api/ path stays locked.
       var host=location.hostname.toLowerCase();
-      var isPreview=/^[a-z0-9-]+\.tri-fun-rich\.pages\.dev$/.test(host)||host==="localhost"||host==="127.0.0.1";
+      var isPreview=/^[a-z0-9-]+\.tri-fun-rich\.pages\.dev$/.test(host)||host==="tri.fun.rich"||host==="tri-fun-rich.pages.dev"||host==="localhost"||host==="127.0.0.1";
       if(isPreview&&((u.pathname==="/api/chat"&&method==="POST")||(u.pathname==="/api/chat/session"&&method==="GET")||(u.pathname==="/api/brain/admin-control"&&(method==="GET"||method==="POST"))||(u.pathname==="/api/brain/emergency-stop"&&method==="POST"))) return false;
       return u.pathname.indexOf("/api/")===0;
     }catch(e){ return true; }
@@ -54,8 +54,8 @@
       document.body.prepend(b);
     }
     document.querySelectorAll("form").forEach(function(f){
-      f.addEventListener("submit",function(e){var host=location.hostname.toLowerCase();var isPreview=/^[a-z0-9-]+\.tri-fun-rich\.pages\.dev$/.test(host)||host==="localhost"||host==="127.0.0.1";if(isPreview&&f.classList&&f.classList.contains("tri-chat-box"))return;e.preventDefault();var s=f.querySelector(".form-status");if(s&&isAdminPage)s.textContent="Biểu mẫu đang tạm khóa, chưa ghi nhận thông tin.";else if(s&&!s.textContent.trim())s.textContent="Cảm ơn bạn đã quan tâm và đồng hành cùng TRI.";});
-      var host2=location.hostname.toLowerCase();var isPreview2=/^[a-z0-9-]+\.tri-fun-rich\.pages\.dev$/.test(host2)||host2==="localhost"||host2==="127.0.0.1";
+      f.addEventListener("submit",function(e){var host=location.hostname.toLowerCase();var isPreview=/^[a-z0-9-]+\.tri-fun-rich\.pages\.dev$/.test(host)||host==="tri.fun.rich"||host==="tri-fun-rich.pages.dev"||host==="localhost"||host==="127.0.0.1";if(isPreview&&f.classList&&f.classList.contains("tri-chat-box"))return;e.preventDefault();var s=f.querySelector(".form-status");if(s&&isAdminPage)s.textContent="Biểu mẫu đang tạm khóa, chưa ghi nhận thông tin.";else if(s&&!s.textContent.trim())s.textContent="Cảm ơn bạn đã quan tâm và đồng hành cùng TRI.";});
+      var host2=location.hostname.toLowerCase();var isPreview2=/^[a-z0-9-]+\.tri-fun-rich\.pages\.dev$/.test(host2)||host2==="tri.fun.rich"||host2==="tri-fun-rich.pages.dev"||host2==="localhost"||host2==="127.0.0.1";
       if(!(isPreview2&&f.classList&&f.classList.contains("tri-chat-box"))){
         f.querySelectorAll("button[type=submit],input[type=submit]").forEach(function(x){x.disabled=true;x.setAttribute("aria-disabled","true");});
       }

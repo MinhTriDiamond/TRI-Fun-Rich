@@ -491,7 +491,9 @@ export class TriBrainDurableStateCore {
       // provider package, with its own 0.50/day and 10/month ledger.
       // ANGEL AI and deterministic identity reserve 0 USD and do not
       // need a paid-provider budget.
-      if (estimateUsd > 0 && (!paidRoute || !providerBudget ||
+      const legacyPricedRoute = (!provider && !model) ||
+        (provider === "meta-model-api" && model === "muse-spark-1.3");
+      if (estimateUsd > 0 && !legacyPricedRoute && (!paidRoute || !providerBudget ||
           providerBudget.capBreached ||
           providerBudget.dailyCapUsd !== PROVIDER_PACKAGE.dailyCapUsd ||
           providerBudget.monthlyCapUsd !== PROVIDER_PACKAGE.monthlyCapUsd)) return null;

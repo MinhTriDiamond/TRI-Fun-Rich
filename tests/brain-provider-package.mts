@@ -286,7 +286,7 @@ for (const [index, item] of sequence.entries()) {
 // reasoning_effort=max, and prior context plus current prompt must be
 // one user message (not consecutive user turns or a duplicated old turn).
 const museWritingCall = calls[7];
-assert.equal(museWritingCall.body.reasoning_effort, "low");
+assert.equal(museWritingCall.body.reasoning_effort, "minimal");
 assert.equal(museWritingCall.body.max_completion_tokens, 256);
 assert.equal(museWritingCall.body.messages.length, 2);
 assert.equal(museWritingCall.body.messages[1].role, "user");
@@ -360,3 +360,38 @@ assert.equal(SYSTEM_INSTRUCTIONS_VERSION, "tri-system-instructions-v4-2026-12-28
 assert.match(SYSTEM_INSTRUCTIONS_SHA256, /^[a-f0-9]{64}$/);
 
 console.log("brain-provider-package: BYOK headers, exact models, separate caps, usage settlement, Admin disable and Emergency Stop tests passed");
+
+
+// Muse truncation regression: short creative normal chat (2,000 cap)
+// uses minimal reasoning; a long/complex Muse turn stays low. A
+// length finish with visible text propagates as finishReason length.
+const museDirectCalls: any[] = [];
+const museDirect = createCloudflareByokProvider({
+  provider: "meta-model-api", gatewayBaseUrl: gatewayBase,
+  gatewayAuthToken: "test-gateway-token-not-real",
+  fetchImpl: (async (_url: string, init: any) => {
+    const body = JSON.parse(init.body); museDirectCalls.push(body);
+    return Response.json({
+      id: "muse-truncated-test",
+      choices: [{ message: { content: "Một ý tưởng về bình an" }, finish_reason: "length" }],
+      usage: { prompt_tokens: 100, completion_tokens: 2000, total_tokens: 2100 },
+    });
+  }) as typeof fetch,
+});
+async function collectMuse(message: string) {
+  const events: any[] = [];
+  for await (const event of museDirect.streamEvents({
+    requestId: "muse-truncation-regression", provider: "meta-model-api",
+    model: "muse-ember-1.1", systemInstructions: "TRI",
+    systemInstructionsVersion: "test", systemInstructionsSha256: "0".repeat(64),
+    userMessage: message, context: "", maxInputTokens: 8000,
+    maxOutputTokens: 2000,
+  })) events.push(event);
+  return events;
+}
+const shortCreativeEvents = await collectMuse("Gợi ý một ý tưởng viết bài về sự bình an, một câu.");
+assert.equal(museDirectCalls[0].reasoning_effort, "minimal");
+assert.equal(shortCreativeEvents[0].text, "Một ý tưởng về bình an");
+assert.equal(shortCreativeEvents[1].usage.finishReason, "length");
+await collectMuse("Phân tích sâu ".repeat(80));
+assert.equal(museDirectCalls[1].reasoning_effort, "low");

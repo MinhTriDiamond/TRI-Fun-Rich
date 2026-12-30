@@ -10,7 +10,7 @@
     for (var i = 0; i + 1 < messages.length; i++) {
       var user = messages[i], assistant = messages[i + 1];
       if (user.role === "user" && assistant.role === "assistant" &&
-          user.status === "completed" && assistant.status === "completed" &&
+          user.status === "completed" && (assistant.status === "completed" || assistant.status === "truncated") &&
           user.text.trim() && assistant.text.trim()) {
         pairs.push("Tri: " + user.text + "\n\nTRI: " + assistant.text);
         i++;
@@ -78,7 +78,7 @@
       settlement: message.settlement || "", settlementStatus: message.settlementStatus || message.settlement || "",
       error: message.error || "", usageLabel: message.usageLabel || "",
       usageKind: message.usageKind || "", responseSource: message.responseSource || "",
-      requestId: message.requestId || "", feedback: message.feedback === "up" || message.feedback === "down" ? message.feedback : "",
+      requestId: message.requestId || "", finishReason: /^[a-z][a-z0-9_-]{0,63}$/.test(message.finishReason || "") ? message.finishReason : "", feedback: message.feedback === "up" || message.feedback === "down" ? message.feedback : "",
       routing: message.routing && typeof message.routing === "object" ? {
         mode: String(message.routing.mode || ""), provider: String(message.routing.provider || ""),
         model: String(message.routing.model || ""), label: String(message.routing.label || ""),
@@ -202,7 +202,7 @@
   }
 
   function messageRank(message) {
-    var statusRank = { streaming: 1, interrupted: 2, failed: 2, cancelled: 2, completed: 3 };
+    var statusRank = { streaming: 1, interrupted: 2, failed: 2, cancelled: 2, truncated: 3, completed: 4 };
     return [Number(message && message.updatedAt || message && message.ts) || 0,
       statusRank[message && message.status] || 0, String(message && message.text || "").length];
   }
@@ -239,7 +239,7 @@
   function clearUnverifiedResponseMetadata(message) {
     if (!message) return message;
     message.settlement = ""; message.settlementStatus = "";
-    message.usageLabel = ""; message.usageKind = ""; message.responseSource = ""; message.routing = null;
+    message.usageLabel = ""; message.usageKind = ""; message.responseSource = ""; message.finishReason = ""; message.routing = null;
     return message;
   }
   function mergeConversationStores(local, remote) {
@@ -442,8 +442,12 @@
       if (state.terminal || state.settlement || parsed.requestId !== state.requestId) {
         state.invalid = "invalid-terminal"; return state;
       }
-      if (eventName === "done" && parsed.state !== "completed") {
+      if (eventName === "done" && parsed.state !== "completed" && parsed.state !== "truncated") {
         state.invalid = "invalid-done"; return state;
+      }
+      if (eventName === "done" && parsed.finishReason !== undefined &&
+          !/^[a-z][a-z0-9_-]{0,63}$/.test(parsed.finishReason)) {
+        state.invalid = "invalid-finish-reason"; return state;
       }
       if (eventName === "cancelled" && parsed.state !== "stopped") {
         state.invalid = "invalid-cancelled"; return state;
@@ -467,7 +471,14 @@
     if (state.invalid) return { status: "interrupted", reason: state.invalid, settlement: null };
     if (!state.terminal) return { status: "interrupted", reason: "missing-terminal" };
     if (state.terminal === "done") {
-      return { status: "completed", settlement: state.settlement || "PENDING_RECONCILIATION",
+      var finishReason = state.terminalPayload.finishReason ||
+        (state.settlementPayload && state.settlementPayload.usage &&
+         state.settlementPayload.usage.finishReason) || "stop";
+      var truncated = state.terminalPayload.state === "truncated" ||
+        state.terminalPayload.truncated === true ||
+        finishReason === "length" || finishReason === "max_tokens";
+      return { status: truncated ? "truncated" : "completed", finishReason: finishReason,
+        truncated: truncated, settlement: state.settlement || "PENDING_RECONCILIATION",
         settlementMissing: !state.settlement };
     }
     if (state.terminal === "cancelled") return { status: "cancelled", settlement: state.settlement };

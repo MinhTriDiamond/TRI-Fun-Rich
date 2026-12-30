@@ -524,9 +524,13 @@ async function serveChat(
       const usage = result.getUsage?.();
       const settlement = state?.settlement ?? "PENDING_RECONCILIATION";
       if (!failed && state?.request === "COMPLETED") {
+        const finishReason = usage?.finishReason ?? "stop";
+        const truncated = finishReason === "length" || finishReason === "max_tokens";
         send("done", {
           requestId: result.requestId,
-          state: "completed",
+          state: truncated ? "truncated" : "completed",
+          finishReason,
+          truncated,
           usage: usage ?? null,
           routing: result.routing ?? null,
         });

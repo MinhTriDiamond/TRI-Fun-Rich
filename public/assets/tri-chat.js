@@ -1072,7 +1072,7 @@
       if (!container.childNodes.length) container.textContent = text || "";
     }
 
-    var ACTION_ICONS = { copy: "❐", edit: "✎", regenerate: "⟳", retry: "↩", "save-edit": "✓", "cancel-edit": "×", "feedback-up": "👍", "feedback-down": "👎", details: "…" };
+    var ACTION_ICONS = { copy: "❐", edit: "✎", regenerate: "⟳", retry: "↩", continue: "→", "save-edit": "✓", "cancel-edit": "×", "feedback-up": "👍", "feedback-down": "👎", details: "…" };
     function actionButton(label, action, id, pressed) {
       var button = document.createElement("button");
       button.type = "button"; button.textContent = ACTION_ICONS[action] || label;
@@ -1115,6 +1115,7 @@
         (message.usageKind ? message.usageKind : "Chưa có dữ liệu usage từ máy chủ"));
       var settlement = message.settlementStatus || message.settlement || "Chưa được xác nhận";
       [["Nguồn phản hồi", source], ["Model", model], ["Lý do chọn nguồn", routingReason], ["Usage", usage], ["Quyết toán", settlement],
+       ["Lý do kết thúc", message.finishReason || "Chưa có dữ liệu từ máy chủ"],
        ["Trạng thái", message.status || "Chưa rõ"],
        ["Mã yêu cầu TRI", message.requestId || "Chưa có"]].forEach(function (pair) {
         var row = document.createElement("p");
@@ -1166,6 +1167,12 @@
             var error = document.createElement("p"); error.className = "tri-message-error"; error.textContent = message.error;
             bubble.appendChild(error);
           }
+          if (message.role === "assistant" && message.status === "truncated") {
+            var warning = document.createElement("p");
+            warning.className = "tri-message-error";
+            warning.textContent = "Phản hồi đã bị cắt vì chạm giới hạn độ dài. Nội dung phía trên chưa hoàn chỉnh.";
+            bubble.appendChild(warning);
+          }
           row.appendChild(bubble);
           var actions = document.createElement("div"); actions.className = "tri-message-actions";
           var nav = branchNavigator(message); if (nav) actions.appendChild(nav);
@@ -1178,6 +1185,9 @@
           }
           if (message.status === "failed" || message.status === "cancelled" || message.status === "interrupted") {
             actions.appendChild(actionButton("Thử lại", "retry", message.id));
+          }
+          if (message.role === "assistant" && message.status === "truncated") {
+            actions.appendChild(actionButton("Tiếp tục", "continue", message.id));
           }
           if (message.role === "assistant") actions.appendChild(actionButton("Chi tiết phản hồi", "details", message.id));
           row.appendChild(actions);
@@ -1294,7 +1304,7 @@
         id: uid(), conversationId: active.id, parentMessageId: parentMessageId || null,
         role: role, text: text, ts: Date.now(), createdAt: Date.now(), updatedAt: Date.now(),
         status: statusValue || "completed", settlement: "", settlementStatus: "", error: "",
-        usageLabel: "", usageKind: "", responseSource: "", requestId: "", feedback: "", routing: null,
+        usageLabel: "", usageKind: "", responseSource: "", requestId: "", finishReason: "", feedback: "", routing: null,
       };
       active.messages.push(message); active.activeLeafId = message.id; active.updatedAt = Date.now();
       active.revision = (Number(active.revision) || 0) + 1;
@@ -1303,7 +1313,7 @@
       if (!active.customTitle) active.title = titleFromMessages(active.messages);
       refreshMessages(); return message;
     }
-    function sendTurn(user) {
+    function sendTurn(user, modelOverride) {
       var active = activeConversation();
       if (!bootstrapped || !active || !user || loading) return Promise.resolve();
       var context = contextBefore(user);
@@ -1316,7 +1326,7 @@
       return fetch("/api/chat", {
         method: "POST", signal: controller.signal,
         headers: { "content-type": "application/json", "idempotency-key": idempotencyKey },
-        body: JSON.stringify({ message: user.text, context: context, historyPartition: historyPartition, model: selectedModel }),
+        body: JSON.stringify({ message: user.text, context: context, historyPartition: historyPartition, model: modelOverride || selectedModel }),
       }).then(function (response) {
         var contentType = response.headers.get("content-type") || "";
         if (response.ok && contentType.indexOf("text/event-stream") < 0) {
@@ -1366,6 +1376,7 @@
             assistant.settlementStatus = sse.settlement;
             var usage = sse.settlementPayload && sse.settlementPayload.usage;
             if (usage) {
+              assistant.finishReason = usage.finishReason || assistant.finishReason || "";
               assistant.usageKind = usage.usageKind || ""; assistant.responseSource = usage.responseSource || "";
               assistant.usageLabel = usage.responseSource === "tri-identity" ? "Danh tính TRI, không gọi ANGEL AI" :
                 (usage.usageKind === "estimated" ? "Token ước tính, quota ANGEL AI chưa đối soát" : "");
@@ -1376,7 +1387,13 @@
         function finishStream() {
           var outcome = core().finishSse(sse);
           assistant.status = outcome.status;
-          if (outcome.status === "completed") {
+          if (outcome.finishReason) assistant.finishReason = outcome.finishReason;
+          if (outcome.status === "truncated") {
+            assistant.settlement = outcome.settlement || "PENDING_RECONCILIATION";
+            assistant.settlementStatus = assistant.settlement;
+            assistant.error = "";
+            setStatus("Phản hồi đã bị cắt vì chạm giới hạn độ dài. Bạn có thể bấm Tiếp tục.", true);
+          } else if (outcome.status === "completed") {
             assistant.settlement = outcome.settlement || "PENDING_RECONCILIATION";
             assistant.settlementStatus = assistant.settlement;
             setStatus(outcome.settlementMissing ? "Hoàn thành, nhưng quyết toán chưa được xác nhận." : "Hoàn thành.", false);
@@ -1403,7 +1420,9 @@
           assistant.status = "cancelled";
           setStatus("Đã yêu cầu dừng. Nguồn tri thức có thể đã xử lý và tiêu hao hạn mức.", false);
         } else if (activeSse && activeSse.terminal === "done" && !activeSse.invalid) {
-          assistant.status = "completed";
+          var terminalOutcome = core().finishSse(activeSse);
+          assistant.status = terminalOutcome.status;
+          if (terminalOutcome.finishReason) assistant.finishReason = terminalOutcome.finishReason;
           assistant.settlement = activeSse.settlement || "PENDING_RECONCILIATION";
           assistant.settlementStatus = assistant.settlement;
           setStatus(activeSse.settlement ? "Hoàn thành." : "Hoàn thành, nhưng quyết toán chưa được xác nhận.", false);
@@ -1499,6 +1518,14 @@
         var revisedUser = addMessage("user", revised, message.parentMessageId, "completed");
         setStatus("Đã tạo nhánh mới từ câu hỏi đã sửa.", false);
         sendTurn(revisedUser);
+      } else if (button.dataset.action === "continue") {
+        if (message.role !== "assistant" || message.status !== "truncated") return;
+        if (!window.confirm("Tiếp tục là một lượt gọi mới và có thể tiêu hao hạn mức. Nội dung đã bị cắt vẫn được giữ. Tri có chắc không?")) return;
+        var continuation = addMessage("user",
+          "Hãy tiếp tục đúng phần còn lại của phản hồi vừa bị cắt, không lặp lại phần đã viết.",
+          message.id, "completed");
+        var continuationModel = message.routing && message.routing.model ? message.routing.model : selectedModel;
+        sendTurn(continuation, continuationModel);
       } else if (button.dataset.action === "regenerate" || button.dataset.action === "retry") {
         var user = active.messages.find(function (m) { return m.id === message.parentMessageId && m.role === "user"; });
         if (!user && message.role === "user") user = message;

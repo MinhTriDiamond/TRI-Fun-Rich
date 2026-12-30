@@ -507,6 +507,10 @@ export function createCloudflareByokProvider(options: {
         const userContent = context
           ? `${context}\n\nYêu cầu hiện tại:\n${request.userMessage}`
           : request.userMessage;
+        const prompt = request.userMessage.trim();
+        const shortSimpleCreative =
+          prompt.length <= 320 &&
+          /(một câu|một đoạn ngắn|ngắn gọn|ý tưởng|gợi ý|viết|sáng tạo|câu chuyện|bài thơ|one sentence|short|idea|suggest|write|creative|story|poem)/i.test(prompt);
         body = {
           model,
           stream: false,
@@ -514,9 +518,10 @@ export function createCloudflareByokProvider(options: {
           // Muse Ember defaults to reasoning_effort=max. Reasoning
           // tokens consume the same output cap and add latency, so a
           // normal writing turn can exhaust 2,000 tokens before any
-          // visible text. Low keeps TRI responsive within the cap.
+          // visible text. Short/simple creative turns use minimal;
+          // other Muse turns stay low to preserve visible output.
           ...(options.provider === "meta-model-api"
-            ? { reasoning_effort: "low" }
+            ? { reasoning_effort: shortSimpleCreative || request.maxOutputTokens <= 512 ? "minimal" : "low" }
             : {}),
           messages: [
             { role: "system", content: system },
@@ -624,12 +629,12 @@ export function createCloudflareByokProvider(options: {
           }
         }
       }
+      const actualFinishReason = options.provider === "google-gemini"
+        ? safeFinishReason(payload.candidates?.[0]?.finishReason)
+        : safeFinishReason(payload.choices?.[0]?.finish_reason);
       text = validateTriIdentityOutput(text);
       if (!text.trim()) {
-        const finish = options.provider === "google-gemini"
-          ? safeFinishReason(payload.candidates?.[0]?.finishReason)
-          : safeFinishReason(payload.choices?.[0]?.finish_reason);
-        throw new Error(finish === "length" || finish === "max_tokens"
+        throw new Error(actualFinishReason === "length" || actualFinishReason === "max_tokens"
           ? "provider-output-limit-exhausted"
           : "provider-empty-response");
       }
@@ -643,7 +648,7 @@ export function createCloudflareByokProvider(options: {
           outputTokens: 0,
           billableTokens: estimatedInput,
           providerRequestId: `unverified-${request.requestId}`,
-          finishReason: "usage-missing",
+          finishReason: actualFinishReason === "stop" ? "usage-missing" : actualFinishReason,
           settlement: "PENDING_RECONCILIATION",
           usageKind: "estimated",
           quotaStatus: "unverified-estimated",

@@ -95,7 +95,7 @@ assert.ok(chat.includes("loadConversations()"));
 // Bounded context through the existing server contract.
 assert.ok(chat.includes("MAX_CONTEXT_CHARS = 3500"));
 assert.ok(chat.includes("MAX_CONTEXT_MESSAGES = 12"));
-assert.ok(chat.includes("body: JSON.stringify({ message: user.text, context: context, historyPartition: historyPartition, model: selectedModel })"));
+assert.ok(chat.includes("body: JSON.stringify({ message: user.text, context: context, historyPartition: historyPartition, model: modelOverride || selectedModel })"));
 
 // Safe rendering: DOM text nodes, no raw model HTML except fixed typing dots.
 assert.ok(chat.includes("document.createTextNode"));
@@ -728,7 +728,7 @@ const metadataMessage: any = { settlement: "SETTLED", settlementStatus: "SETTLED
   usageLabel: "estimated", usageKind: "estimated", responseSource: "angel-ai" };
 core.clearUnverifiedResponseMetadata(metadataMessage);
 assert.deepEqual(metadataMessage, { settlement: "", settlementStatus: "",
-  usageLabel: "", usageKind: "", responseSource: "", routing: null });
+  usageLabel: "", usageKind: "", responseSource: "", finishReason: "", routing: null });
 assert.ok(chat.includes("core().clearUnverifiedResponseMetadata(assistant)"));
 
 // Angel GPT final data integrity 63244fa A/B/C behavior tests.
@@ -914,3 +914,34 @@ console.log("tri-chat-uiux: ok");
 assert.ok(chat.includes("__triChatInitialized"), "chat script initialization guard");
 assert.ok(index.includes("tri-chat.js?v=20261230-router-fix1"), "chat asset cache version");
 assert.ok(index.includes("tri-chat-core.js?v=20261230-router-fix1"), "chat core asset cache version");
+
+
+// Truncated provider output is not completed: finishReason persists,
+// warning and Continue are rendered, and context keeps the partial pair.
+const truncatedState = core.createSseState();
+core.applySseEvent(truncatedState, "meta", JSON.stringify({ requestId: "req-truncated" }));
+core.applySseEvent(truncatedState, "delta", JSON.stringify({ text: "Phần đầu" }));
+core.applySseEvent(truncatedState, "done", JSON.stringify({
+  requestId: "req-truncated", state: "truncated", truncated: true, finishReason: "length",
+  usage: { finishReason: "length" },
+}));
+core.applySseEvent(truncatedState, "settlement", JSON.stringify({
+  requestId: "req-truncated", settlement: "SETTLED", usage: { finishReason: "length" },
+}));
+assert.deepEqual(core.finishSse(truncatedState), {
+  status: "truncated", finishReason: "length", truncated: true,
+  settlement: "SETTLED", settlementMissing: false,
+});
+const truncatedConversation = core.migrateConversation({ id: "ct", messages: [
+  { id: "ut", role: "user", text: "Viết tiếp", status: "completed" },
+  { id: "at", role: "assistant", text: "Phần đầu", parentMessageId: "ut",
+    status: "truncated", finishReason: "max_tokens" },
+] }, "p", now, () => "x");
+assert.equal(truncatedConversation.messages[1].finishReason, "max_tokens");
+assert.ok(core.buildContext(truncatedConversation.messages, 4000, 10).includes("Phần đầu"));
+for (const marker of ["Phản hồi đã bị cắt vì chạm giới hạn độ dài",
+  "actionButton(\"Tiếp tục\", \"continue\", message.id)",
+  "[\"Lý do kết thúc\", message.finishReason",
+  "Hãy tiếp tục đúng phần còn lại của phản hồi vừa bị cắt"]) {
+  assert.ok(chat.includes(marker), marker);
+}

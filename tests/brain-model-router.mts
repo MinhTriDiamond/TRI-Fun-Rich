@@ -52,7 +52,7 @@ for (const label of ["Tự động - Auto", "ANGEL AI", "Gemini", "OpenAI", "Mus
   assert.ok(index.includes(label), label);
 }
 const chat = readFileSync(new URL("../public/assets/tri-chat.js", import.meta.url), "utf8");
-assert.ok(chat.includes("model: selectedModel"));
+assert.ok(chat.includes("model: modelOverride || selectedModel"));
 assert.ok(chat.includes("Lý do chọn nguồn"));
 assert.ok(chat.includes("TRI không tự chuyển sang nguồn khác"));
 console.log("brain-model-router: Vietnamese/English classifier, manual override mapping, identity and selector UI tests passed");

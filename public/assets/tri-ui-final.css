@@ -319,3 +319,487 @@ body.tri-page main{height:calc(100svh - 64px);min-height:0}
  .tri-panel-head{padding:10px 12px}
  .tri-panel-body{padding:14px 10px 30px}
 }
+
+/* Layer 2A Integration chat states (Preview only; production locked) */
+.tri-chat-status{margin:.5rem 0 0;font-size:.9rem;color:#31517d;min-height:1.2em}
+.tri-chat-output{margin:.5rem 0 0;white-space:pre-wrap;line-height:1.55;color:#17365f;max-width:42rem}
+.tri-chat-stop{margin-top:.5rem;border:1px solid #c9a227;background:#fff8e1;color:#17365f;border-radius:999px;padding:.4rem 1rem;cursor:pointer}
+
+/* Admin Control Panel - private Preview only */
+.tri-admin-control{margin:1rem 0;padding:1rem;border:1px solid #d8c58a;border-radius:16px;background:linear-gradient(180deg,#fffdf4,#fff7dd);color:#17365f}
+.tri-admin-control h3,.tri-admin-control h4{margin:.6rem 0 .4rem}
+.tri-toggle{display:flex;align-items:center;gap:.7rem;padding:.55rem 0;cursor:pointer}
+.tri-toggle input{position:absolute;opacity:0;width:1px;height:1px}
+.tri-toggle-track{flex:0 0 auto;width:52px;height:30px;border-radius:999px;background:#b9c4d6;position:relative;transition:background .2s}
+.tri-toggle-track::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25);transition:left .2s}
+.tri-toggle input:checked+.tri-toggle-track{background:#1d7a4f}
+.tri-toggle input:checked+.tri-toggle-track::after{left:25px}
+.tri-toggle input:disabled+.tri-toggle-track{opacity:.45}
+.tri-toggle input:focus-visible+.tri-toggle-track{outline:3px solid #c9a227;outline-offset:2px}
+.tri-toggle small{display:block;color:#5b6b82}
+.tri-model-row{display:flex;flex-wrap:wrap;align-items:center;gap:1rem;border-top:1px solid #eadfba}
+.tri-admin-actions{display:flex;flex-wrap:wrap;gap:.7rem;margin-top:1rem}
+.tri-admin-actions button,.tri-activate-angel{border:1px solid #c9a227;background:#17365f;color:#fff;border-radius:999px;padding:.55rem 1rem;cursor:pointer}
+.tri-activate-angel{display:block;width:100%;min-height:48px;margin:.65rem 0 1rem;font-weight:700;font-size:1rem}
+.tri-activate-angel-inline{margin:.25rem 0 .9rem}
+.tri-confirm-overlay{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:1rem;background:rgba(10,25,55,.55)}
+.tri-confirm-dialog{width:min(30rem,100%);max-height:calc(100dvh - 2rem);overflow:auto;border:1px solid #c9a227;border-radius:20px;padding:1.25rem;background:#fffdf4;color:#17365f;box-shadow:0 24px 70px rgba(0,0,0,.35)}
+.tri-confirm-dialog h3{margin:0 0 .65rem;font-size:1.2rem}
+.tri-confirm-dialog p{margin:0;line-height:1.55}
+.tri-confirm-actions{display:flex;gap:.75rem;margin-top:1.25rem}
+.tri-confirm-actions button{flex:1;min-height:52px;border-radius:999px;padding:.7rem 1rem;font:inherit;font-weight:800;cursor:pointer}
+.tri-confirm-cancel{border:1px solid #9db0cc;background:#fff;color:#17365f}
+.tri-confirm-ok{border:1px solid #c9a227;background:#17365f;color:#fff}
+.tri-confirm-actions button:focus-visible{outline:3px solid #c9a227;outline-offset:2px}
+@media (max-width:480px){.tri-confirm-actions{flex-direction:column-reverse}.tri-confirm-actions button{width:100%}}
+@media (max-width:640px){.tri-model-row{display:block}.tri-toggle{align-items:flex-start}}
+
+/* TRI conversation UI/UX - Tri 28/12/2026. Preview chat thread with
+   composer anchored to the bottom of the chat screen. */
+.tri-chat-main{display:flex;flex-direction:column;height:100%;min-height:0;width:min(860px,58vw);padding:24px 0 calc(14px + env(safe-area-inset-bottom))}
+.tri-chat-main h1{flex:none}
+.tri-chat-main.has-conversation h1 em{font-size:clamp(24px,2vw,34px)}
+.tri-chat-main.has-conversation h1 span{display:none}
+.tri-chat-main.has-conversation .tri-chat-rule{margin:8px 0 10px}
+.tri-chat-toolbar{flex:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}
+.tri-chat-toolbar button{border:1px solid rgba(212,175,99,.7);background:rgba(255,253,248,.9);color:#173f86;border-radius:999px;padding:8px 13px;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+.tri-chat-toolbar button:hover,.tri-chat-toolbar button:focus-visible{background:#fff3d2;outline:2px solid #d4af63;outline-offset:2px}
+.tri-chat-toolbar button:disabled{opacity:.55;cursor:not-allowed}
+.tri-chat-toolbar span{font-size:12.5px;color:#49658f;background:rgba(255,253,248,.72);padding:5px 9px;border-radius:999px}
+.tri-chat-thread{position:relative;flex:1;min-height:120px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:14px 8px 18px;border-radius:24px;background:linear-gradient(180deg,rgba(255,253,248,.58),rgba(255,253,248,.34));backdrop-filter:blur(10px);box-shadow:inset 0 0 0 1px rgba(212,175,99,.28)}
+.tri-chat-thread:focus-visible{outline:3px solid #d4af63;outline-offset:2px}
+.tri-chat-empty{max-width:560px;margin:12vh auto 0;text-align:center;color:#31517d;line-height:1.6;background:rgba(255,253,248,.82);border:1px solid rgba(212,175,99,.4);border-radius:20px;padding:18px}
+.tri-message{max-width:min(760px,92%);margin:0 0 16px}
+.tri-message-user{margin-left:auto}
+.tri-message-assistant{margin-right:auto}
+.tri-message-meta{font-size:12px;font-weight:800;color:#49658f;margin:0 6px 5px}
+.tri-message-user .tri-message-meta{text-align:right}
+.tri-message-bubble{padding:13px 16px;border-radius:20px;line-height:1.62;color:#17365f;box-shadow:0 10px 26px rgba(23,63,134,.1);overflow-wrap:anywhere}
+.tri-message-user .tri-message-bubble{background:linear-gradient(180deg,#fff3cf,#ffe7a8);border:1px solid rgba(212,175,99,.65);border-bottom-right-radius:6px}
+.tri-message-assistant .tri-message-bubble{background:rgba(255,253,248,.94);border:1px solid rgba(116,151,199,.35);border-bottom-left-radius:6px}
+.tri-message-bubble p{margin:0 0 .7em}.tri-message-bubble p:last-child{margin-bottom:0}
+.tri-message-bubble ul,.tri-message-bubble ol{margin:.35em 0 .8em;padding-left:1.35em}
+.tri-message-bubble code{background:#eef4ff;border-radius:6px;padding:.08em .35em}
+.tri-message-bubble a{color:#174ea6;text-underline-offset:2px}
+.tri-message-error{color:#8a2d1d;font-weight:750}
+.tri-message-actions{display:flex;gap:6px;flex-wrap:wrap;margin:6px 4px 0}
+.tri-message-user .tri-message-actions{justify-content:flex-end}
+.tri-message-actions button{border:0;background:rgba(255,253,248,.82);color:#31517d;border-radius:999px;padding:5px 10px;font:inherit;font-size:12.5px;font-weight:750;cursor:pointer}
+.tri-message-actions button:hover,.tri-message-actions button:focus-visible{background:#fff3d2;outline:2px solid #d4af63}
+.tri-message-actions button:disabled{opacity:.5;cursor:not-allowed}
+.tri-message-editor{width:100%;box-sizing:border-box;border:1px solid #d4af63;border-radius:16px;padding:12px;font:inherit;line-height:1.55;color:#17365f;background:#fffdf8}
+.tri-typing{display:inline-flex;gap:5px;align-items:center;min-height:24px}
+.tri-typing i{width:8px;height:8px;border-radius:50%;background:#c58b24;animation:triTyping 1s infinite ease-in-out}
+.tri-typing i:nth-child(2){animation-delay:.15s}.tri-typing i:nth-child(3){animation-delay:.3s}
+@keyframes triTyping{0%,100%{opacity:.35;transform:translateY(0)}50%{opacity:1;transform:translateY(-3px)}}
+.tri-chat-scroll-bottom{position:absolute;z-index:5;right:22px;bottom:118px;border:1px solid rgba(212,175,99,.75);background:#fffdf8;color:#173f86;border-radius:999px;padding:8px 13px;font:inherit;font-size:13px;font-weight:850;box-shadow:0 10px 24px rgba(23,63,134,.18);cursor:pointer}
+.tri-chat-main .tri-chat-box{flex:none;position:sticky;bottom:0;z-index:6;margin-top:12px;border-radius:26px;align-items:flex-end;background:rgba(255,253,248,.94)}
+.tri-chat-box textarea{flex:1;min-width:0;max-height:160px;resize:none;border:none;background:transparent;font:inherit;font-size:16px;line-height:1.45;color:#173f86;padding:10px 0;outline:none}
+.tri-chat-box textarea::placeholder{color:#5d6f8d;opacity:1}
+.tri-chat-box:focus-within{box-shadow:0 14px 34px rgba(23,63,134,.14),inset 0 0 0 2px rgba(212,175,99,.8)}
+.tri-chat-send:not(:disabled){cursor:pointer}
+.tri-chat-send:disabled{opacity:.5}
+.tri-chat-main .tri-chat-stop{margin:0 0 4px;flex:none}
+.tri-chat-status{flex:none;min-height:1.25em}
+.tri-chat-chips{flex:none}
+@media(max-width:1100px) and (min-width:821px){.tri-chat-main{width:min(620px,62vw)}}
+@media(max-width:820px){
+ .tri-chat-main{width:calc(100% - 16px);margin:0 8px;padding:14px 0 calc(10px + env(safe-area-inset-bottom))}
+ .tri-chat-main h1{width:52%}
+ .tri-chat-toolbar{margin:6px 0}.tri-chat-toolbar span{display:none}
+ .tri-chat-thread{padding:10px 5px 14px;border-radius:18px}
+ .tri-message{max-width:96%}
+ .tri-chat-main .tri-chat-box{margin-top:8px;padding-left:12px}
+ .tri-chat-box textarea{font-size:15px}
+ .tri-chat-chips{display:none}
+ .tri-chat-scroll-bottom{right:16px;bottom:104px}
+}
+@media(prefers-reduced-motion:reduce){.tri-typing i{animation:none}}
+.tri-chat-nosave{display:inline-flex;align-items:center;gap:6px;min-height:44px}.tri-chat-nosave input{width:20px;height:20px}.tri-message-actions button,.tri-code-block button,.tri-chat-toolbar button{min-height:44px}.tri-message-bubble table{display:block;overflow-x:auto;border-collapse:collapse;max-width:100%}.tri-message-bubble th,.tri-message-bubble td{border:1px solid rgba(23,63,134,.25);padding:6px 8px;text-align:left}.tri-message-bubble blockquote{border-left:4px solid #d4af63;margin:.6em 0;padding:.2em .8em}.tri-code-block{background:#102a52;color:#fff;border-radius:12px;padding:10px;margin:.7em 0}.tri-code-block pre{overflow:auto;white-space:pre}.tri-code-block button{border-radius:999px;padding:6px 12px}.tri-message-bubble a{overflow-wrap:anywhere}:focus-visible{outline:3px solid #c58b24;outline-offset:2px}@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+.tri-table-wrap{overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch}.tri-table-wrap table{min-width:min(560px,100%)}.tri-message-bubble{min-width:0;overflow-wrap:anywhere}.tri-code-block{max-width:100%}.tri-code-block pre{max-width:100%}
+
+/* TRI Chat simple - Tri 29/12/2026: greeting only on empty chat, compact
+   icon actions, + menu, faint scrollbar, small TRI flush right, sidebar toggle. */
+#triSidebarToggle{flex:none;width:42px;height:42px;border:0;border-radius:50%;background:transparent;color:#173f86;font-size:20px;cursor:pointer}
+#triSidebarToggle:hover,#triSidebarToggle:focus-visible{background:#fff3d2;outline:2px solid #d4af63}
+body.tri-sidebar-hidden .tri-chat-hero{grid-template-columns:0 1fr}
+body.tri-sidebar-hidden .tri-sidebar{display:none}
+body.tri-sidebar-hidden .tri-panel{left:0;max-width:100vw}
+.tri-chat-art{inset:auto 0 0 auto;width:min(30vw,430px);height:min(78%,680px);object-fit:contain;object-position:right bottom;transform:none;-webkit-mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.45) 18%,#000 38%);mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.45) 18%,#000 38%)}
+.tri-chat-main{width:min(800px,calc(100% - min(24vw,340px)));margin:0 auto 0 clamp(18px,3vw,48px)}
+body.tri-sidebar-hidden .tri-chat-main{margin-inline:auto}
+.tri-chat-main.has-conversation h1,.tri-chat-main.has-conversation .tri-chat-rule{display:none}
+.tri-chat-thread{background:transparent;box-shadow:none;backdrop-filter:none;scrollbar-width:thin;scrollbar-color:transparent transparent}
+.tri-chat-thread::-webkit-scrollbar{width:6px}
+.tri-chat-thread::-webkit-scrollbar-thumb{background:transparent;border-radius:999px}
+.tri-chat-thread.is-scrolling,.tri-chat-thread:hover{scrollbar-color:rgba(23,63,134,.28) transparent}
+.tri-chat-thread.is-scrolling::-webkit-scrollbar-thumb,.tri-chat-thread:hover::-webkit-scrollbar-thumb{background:rgba(23,63,134,.28)}
+.tri-message-meta{font-size:11px;opacity:.75}
+.tri-message-actions{gap:2px;margin-top:2px}
+.tri-message-actions button{min-width:32px;min-height:32px;padding:4px 7px;font-size:15px;background:transparent;opacity:.72}
+.tri-message-actions button:hover,.tri-message-actions button:focus-visible{opacity:1;background:rgba(255,243,210,.9)}
+.tri-code-block button{min-height:32px}
+.tri-chat-box{position:relative}
+#triChatPlus{flex:none;width:40px;height:40px;border:0;border-radius:50%;background:transparent;color:#173f86;font-size:24px;line-height:1;cursor:pointer}
+#triChatPlus:hover,#triChatPlus:focus-visible{background:#fff3d2;outline:2px solid #d4af63}
+.tri-chat-menu{position:absolute;left:8px;bottom:calc(100% + 10px);z-index:20;display:flex;flex-direction:column;gap:2px;min-width:230px;padding:8px;border-radius:18px;background:rgba(255,253,248,.98);border:1px solid rgba(212,175,99,.55);box-shadow:0 18px 44px rgba(23,63,134,.2)}
+.tri-chat-menu[hidden]{display:none}
+.tri-chat-menu button,.tri-chat-menu label{display:flex;align-items:center;gap:10px;width:100%;box-sizing:border-box;padding:10px 12px;border:0;border-radius:12px;background:transparent;color:#173f86;font:inherit;font-size:14.5px;font-weight:700;text-align:left;cursor:pointer}
+.tri-chat-menu button:hover:not(:disabled),.tri-chat-menu label:hover{background:#fff3d2}
+.tri-chat-menu button:disabled{opacity:.45;cursor:not-allowed}
+.tri-chat-menu .tri-chat-nosave{min-height:0}
+.tri-chat-menu .tri-chat-nosave input{width:18px;height:18px}
+.tri-chat-status{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;margin:0;min-height:0}
+.tri-chat-status.is-alert{position:static;width:auto;height:auto;overflow:visible;clip:auto;white-space:normal;margin:.5rem 0 0;color:#8a2d1d;font-weight:750}
+.tri-chat-scroll-bottom{width:40px;height:40px;padding:0;border-radius:50%;font-size:18px}
+.tri-chat-stop{width:40px;height:40px;padding:0;border-radius:50%}
+@media(max-width:820px){
+ .tri-chat-art{width:34%;height:min(44svh,360px);inset:auto 0 0 auto;object-position:right bottom}
+ .tri-chat-main{width:calc(100% - 16px);margin:0 8px}
+ .tri-chat-main h1{width:62%}
+ body.tri-sidebar-hidden .tri-chat-hero{grid-template-columns:0 1fr}
+ .tri-chat-menu{min-width:210px}
+}
+
+/* TRI Chat UX 2 - one small TRI, clean sky, conversations, instant tooltips. */
+.tri-chat-hero::before{background:linear-gradient(180deg,#8fc7f2 0%,#cfeaff 42%,#eef8ff 68%,#fdf3da 100%)!important;filter:none!important}
+.tri-chat-hero::after{content:"";position:absolute;z-index:0;inset:auto 0 0;height:34%;background:radial-gradient(ellipse at 18% 100%,rgba(91,160,105,.42),transparent 58%),radial-gradient(ellipse at 72% 110%,rgba(64,138,92,.34),transparent 62%),linear-gradient(180deg,transparent,rgba(255,244,205,.55));pointer-events:none}
+.tri-chat-art{width:min(22vw,320px)!important;height:min(64%,560px)!important;right:0!important;bottom:0!important;object-position:right bottom!important}
+.tri-chat-main{width:min(800px,calc(100% - min(19vw,280px)))!important;margin-left:auto!important;margin-right:min(17vw,250px)!important}
+body.tri-sidebar-hidden .tri-chat-main{margin-right:min(17vw,250px)!important}
+.tri-chat-header{position:relative;flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:42px;margin-bottom:6px}
+.tri-chat-title{font-weight:850;color:#123a7d;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#triChatOptions{flex:none;width:40px;height:40px;border:0;border-radius:50%;background:transparent;color:#173f86;font-size:24px;line-height:1;cursor:pointer}
+#triChatOptions:hover,#triChatOptions:focus-visible{background:rgba(255,243,210,.92);outline:2px solid #d4af63}
+.tri-chat-options-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:30;display:flex;flex-direction:column;gap:2px;min-width:240px;padding:8px;border-radius:18px;background:rgba(255,253,248,.98);border:1px solid rgba(212,175,99,.55);box-shadow:0 18px 44px rgba(23,63,134,.2)}
+.tri-chat-options-menu[hidden]{display:none}
+.tri-chat-options-menu button,.tri-chat-options-menu label{display:flex;align-items:center;gap:10px;width:100%;box-sizing:border-box;padding:10px 12px;border:0;border-radius:12px;background:transparent;color:#173f86;font:inherit;font-size:14.5px;font-weight:700;text-align:left;cursor:pointer}
+.tri-chat-options-menu button:hover:not(:disabled),.tri-chat-options-menu label:hover{background:#fff3d2}
+.tri-chat-options-menu button:disabled{opacity:.45;cursor:not-allowed}
+.tri-conversations{margin-top:14px;padding-top:12px;border-top:1px solid rgba(212,175,99,.4);min-height:0}
+#triConversationSearch{width:100%;box-sizing:border-box;border:1px solid rgba(212,175,99,.55);border-radius:999px;background:rgba(255,253,248,.88);padding:9px 13px;font:inherit;font-size:14px;color:#173f86}
+#triConversationList{display:flex;flex-direction:column;gap:2px;margin-top:8px;max-height:38svh;overflow-y:auto;scrollbar-width:thin;scrollbar-color:transparent transparent}
+#triConversationList:hover{scrollbar-color:rgba(23,63,134,.28) transparent}
+.tri-conversation-item{width:100%;box-sizing:border-box;border:0;border-radius:12px;background:transparent;color:#173f86;font:inherit;font-size:14px;font-weight:650;text-align:left;padding:9px 11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.tri-conversation-item:hover:not(:disabled),.tri-conversation-item:focus-visible{background:rgba(255,243,210,.9)}
+.tri-conversation-item.is-active{background:rgba(243,214,138,.75)}
+[data-tooltip]{position:relative}
+[data-tooltip]::after{content:attr(data-tooltip);position:absolute;z-index:60;left:50%;bottom:calc(100% + 7px);transform:translateX(-50%);padding:5px 9px;border-radius:8px;background:#123a7d;color:#fff;font-size:12px;font-weight:700;line-height:1.2;white-space:nowrap;opacity:0;pointer-events:none;transition:none}
+[data-tooltip]:hover::after,[data-tooltip]:focus-visible::after{opacity:1}
+.tri-message-actions{opacity:0;transition:opacity .12s}
+.tri-message:hover .tri-message-actions,.tri-message:focus-within .tri-message-actions{opacity:1}
+@media(hover:none){.tri-message-actions{opacity:.85}}
+@media(max-width:820px){
+ .tri-chat-art{width:30%!important;height:min(38svh,320px)!important}
+ .tri-chat-main{width:calc(100% - 16px)!important;margin:0 8px!important}
+ body.tri-sidebar-hidden .tri-chat-main{margin:0 8px!important}
+ .tri-conversations{display:none}
+}
+
+
+/* TRI Chat Master UI/UX V1.0 - ChatGPT-class, TRI identity retained. */
+:root{--tri-bg:#fff;--tri-sidebar:#f7f7f8;--tri-hover:#eeeeF0;--tri-selected:#e9e9eb;--tri-user:#f4f4f4;--tri-text:#222;--tri-muted:#737373;--tri-border:#e5e5e5;--tri-primary:#173f86;--tri-accent:#b08d45}
+html,body{height:100dvh;overflow:hidden}
+body.tri-page{background:var(--tri-bg);color:var(--tri-text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+body.tri-page .tri-chat-topbar{display:none}
+body.tri-page main{height:100dvh;min-height:0;padding:0}
+.tri-chat-hero{height:100dvh;min-height:0;display:grid;grid-template-columns:272px minmax(0,1fr);background:var(--tri-bg);overflow:hidden}
+.tri-chat-hero::before,.tri-chat-hero::after{display:none!important}
+.tri-chat-art{position:absolute;z-index:1;right:0!important;bottom:0!important;width:min(15vw,210px)!important;height:min(52dvh,460px)!important;object-fit:contain;object-position:right bottom;opacity:.96;pointer-events:none;-webkit-mask-image:linear-gradient(90deg,transparent,#000 28%);mask-image:linear-gradient(90deg,transparent,#000 28%)}
+.tri-sidebar{position:relative;z-index:70;display:flex;flex-direction:column;min-height:0;padding:10px;background:var(--tri-sidebar);border-right:1px solid var(--tri-border);border-radius:0;box-shadow:none;backdrop-filter:none;overflow:hidden}
+.tri-sidebar-top{flex:none;display:flex;align-items:center;justify-content:space-between;padding:2px 4px 10px}
+.tri-sidebar-brand{display:flex;align-items:center;gap:9px;color:var(--tri-primary);text-decoration:none;font-family:Georgia,serif;letter-spacing:.12em}
+.tri-sidebar-brand img{width:34px;height:34px;border-radius:50%;object-fit:cover;border:1px solid #d9b86f}
+#triSidebarClose{width:36px;height:36px;border:0;border-radius:10px;background:transparent;color:#555;font-size:24px;cursor:pointer}
+#triSidebarClose:hover,#triSidebarClose:focus-visible{background:var(--tri-hover)}
+.tri-sidebar-primary{flex:none;display:flex;flex-direction:column;gap:2px}
+.tri-sidebar button.tri-side-item{display:flex;align-items:center;gap:11px;width:100%;min-height:40px;padding:8px 10px;border:0;border-radius:10px;background:transparent;color:var(--tri-text);font:inherit;font-size:14px;font-weight:550;text-align:left;cursor:pointer}
+.tri-sidebar button.tri-side-item span{width:20px;text-align:center;color:#444;flex:none}
+.tri-sidebar button.tri-side-item em{font-style:normal;flex:1}
+.tri-sidebar button.tri-side-item kbd{font:11px inherit;color:var(--tri-muted)}
+.tri-sidebar button.tri-side-item:hover:not(:disabled),.tri-sidebar button.tri-side-item:focus-visible{background:var(--tri-hover);outline:none}
+.tri-sidebar button.tri-side-item:disabled{opacity:.5;cursor:not-allowed}
+.tri-conversations{flex:1;min-height:0;display:flex;flex-direction:column;margin-top:12px;padding-top:10px;border-top:1px solid var(--tri-border)}
+#triConversationSearch{flex:none;width:100%;box-sizing:border-box;border:1px solid var(--tri-border);border-radius:10px;background:#fff;padding:9px 11px;font:inherit;font-size:14px;color:var(--tri-text)}
+#triConversationList{flex:1;min-height:0;overflow-y:auto;max-height:none;margin-top:8px;padding-right:2px;scrollbar-width:thin;scrollbar-color:transparent transparent}
+#triConversationList:hover{scrollbar-color:#c9c9c9 transparent}
+.tri-conversation-group{margin:16px 8px 5px;color:var(--tri-muted);font-size:12px;font-weight:650}
+.tri-conversation-empty{margin:10px 8px;color:var(--tri-muted);font-size:13px}
+.tri-conversation-row{position:relative;display:flex;align-items:center;border-radius:10px}
+.tri-conversation-row:hover,.tri-conversation-row:focus-within{background:var(--tri-hover)}
+.tri-conversation-row.is-active{background:var(--tri-selected)}
+.tri-conversation-item{flex:1;min-width:0;border:0;background:transparent;color:var(--tri-text);font:inherit;font-size:14px;text-align:left;padding:9px 8px 9px 10px;cursor:pointer}
+.tri-conversation-item span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tri-conversation-item small{display:block;margin-top:2px;color:var(--tri-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tri-conversation-item:disabled{opacity:.55;cursor:not-allowed}
+.tri-conversation-more{flex:none;width:32px;height:32px;border:0;border-radius:8px;background:transparent;color:#555;font-size:18px;cursor:pointer;opacity:0}
+.tri-conversation-row:hover .tri-conversation-more,.tri-conversation-row:focus-within .tri-conversation-more{opacity:1}
+@media(hover:none){.tri-conversation-more{opacity:.75}}
+.tri-conversation-menu{position:absolute;z-index:90;right:4px;top:calc(100% + 2px);min-width:180px;padding:6px;border:1px solid var(--tri-border);border-radius:14px;background:#fff;box-shadow:0 16px 44px rgba(0,0,0,.16)}
+.tri-conversation-menu[hidden]{display:none}
+.tri-conversation-menu button{display:block;width:100%;padding:9px 10px;border:0;border-radius:9px;background:transparent;color:var(--tri-text);font:inherit;font-size:14px;text-align:left;cursor:pointer}
+.tri-conversation-menu button:hover,.tri-conversation-menu button:focus-visible{background:var(--tri-hover)}
+.tri-archived-wrap{flex:none;border-top:1px solid var(--tri-border);padding-top:6px}
+#triArchivedToggle{width:100%;padding:8px 10px;border:0;border-radius:10px;background:transparent;color:#555;font:inherit;font-size:13px;font-weight:650;text-align:left;cursor:pointer}
+#triArchivedList{max-height:180px;overflow-y:auto}
+.tri-workspace-links{flex:none;border-top:1px solid var(--tri-border);padding-top:6px}
+.tri-workspace-links summary{display:flex;align-items:center;gap:11px;min-height:40px;padding:8px 10px;border-radius:10px;color:var(--tri-text);font-size:14px;font-weight:550;cursor:pointer;list-style:none}
+.tri-workspace-links summary::-webkit-details-marker{display:none}
+.tri-workspace-links summary em{font-style:normal}
+.tri-workspace-links summary:hover{background:var(--tri-hover)}
+.tri-workspace-links nav{max-height:240px;overflow-y:auto}
+.tri-account{position:relative;flex:none;border-top:1px solid var(--tri-border);padding-top:8px;margin-top:6px}
+#triAccountButton{display:flex;align-items:center;gap:10px;width:100%;padding:8px;border:0;border-radius:12px;background:transparent;color:var(--tri-text);font:inherit;text-align:left;cursor:pointer}
+#triAccountButton:hover,#triAccountButton:focus-visible{background:var(--tri-hover)}
+.tri-account-avatar{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--tri-primary);color:#fff;font-size:12px;font-weight:750;flex:none}
+.tri-account-copy{flex:1;min-width:0}.tri-account-copy strong,.tri-account-copy small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tri-account-copy strong{font-size:14px}.tri-account-copy small{color:var(--tri-muted);font-size:12px}
+.tri-account-menu{position:absolute;z-index:90;left:0;right:0;bottom:calc(100% + 6px);padding:6px;border:1px solid var(--tri-border);border-radius:14px;background:#fff;box-shadow:0 16px 44px rgba(0,0,0,.16)}
+.tri-account-menu[hidden]{display:none}
+.tri-account-menu button{display:block;width:100%;padding:9px 10px;border:0;border-radius:9px;background:transparent;color:var(--tri-text);font:inherit;font-size:14px;text-align:left;cursor:pointer}
+.tri-account-menu button:hover:not(:disabled){background:var(--tri-hover)}
+.tri-account-menu button:disabled{color:#999;cursor:not-allowed}
+body.tri-sidebar-hidden .tri-chat-hero{grid-template-columns:52px minmax(0,1fr)}
+body.tri-sidebar-hidden .tri-sidebar{display:flex;padding:10px 7px}
+body.tri-sidebar-hidden .tri-sidebar-brand strong,body.tri-sidebar-hidden .tri-sidebar button.tri-side-item em,body.tri-sidebar-hidden .tri-sidebar button.tri-side-item kbd,body.tri-sidebar-hidden .tri-conversations,body.tri-sidebar-hidden .tri-workspace-links,body.tri-sidebar-hidden .tri-account-copy{display:none}
+body.tri-sidebar-hidden .tri-sidebar-top{flex-direction:column;gap:6px}
+body.tri-sidebar-hidden .tri-sidebar button.tri-side-item{justify-content:center;padding:8px 4px}
+body.tri-sidebar-hidden #triAccountButton{justify-content:center;padding:6px 2px}
+body.tri-sidebar-hidden .tri-panel{left:52px;max-width:calc(100vw - 52px)}
+.tri-panel{top:0;left:272px;max-width:calc(100vw - 272px)}
+.tri-sidebar-backdrop{position:fixed;z-index:65;inset:0;background:rgba(0,0,0,.32)}
+.tri-sidebar-backdrop[hidden]{display:none}
+
+.tri-chat-main{position:relative;z-index:3;display:flex;flex-direction:column;height:100dvh;min-height:0;width:auto!important;margin:0!important;padding:0 24px calc(10px + env(safe-area-inset-bottom));background:var(--tri-bg)}
+.tri-chat-header{position:relative;flex:none;display:flex;align-items:center;gap:8px;min-height:56px;margin:0 -8px;padding:6px 8px;background:rgba(255,255,255,.94)}
+#triHeaderSidebar{display:none;width:40px;height:40px;border:0;border-radius:10px;background:transparent;color:#444;font-size:19px;cursor:pointer}
+body.tri-sidebar-hidden #triHeaderSidebar{display:block}
+.tri-chat-heading{display:flex;align-items:baseline;gap:8px;min-width:0;flex:1}
+.tri-chat-title{font-size:16px;font-weight:650;color:var(--tri-text);white-space:nowrap}
+.tri-chat-mode{color:var(--tri-muted);font-size:13px}
+#triChatOptions{flex:none;width:40px;height:40px;border:0;border-radius:10px;background:transparent;color:#444;font-size:22px;cursor:pointer}
+#triChatOptions:hover,#triChatOptions:focus-visible{background:var(--tri-hover)}
+.tri-chat-options-menu{right:8px;top:calc(100% - 2px);min-width:230px;border:1px solid var(--tri-border);border-radius:14px;background:#fff;box-shadow:0 16px 44px rgba(0,0,0,.16)}
+.tri-chat-options-menu button,.tri-chat-options-menu label{color:var(--tri-text);font-weight:550}
+.tri-chat-options-menu button:hover:not(:disabled),.tri-chat-options-menu label:hover{background:var(--tri-hover)}
+.tri-empty-chat{display:none;flex:none;width:min(800px,100%);margin:auto auto 22px;text-align:center}
+.tri-chat-main.is-empty .tri-empty-chat{display:block}
+.tri-empty-chat h1{margin:0;color:var(--tri-text);font:600 clamp(26px,3vw,34px)/1.25 Inter,ui-sans-serif,system-ui,sans-serif;letter-spacing:-.02em}
+.tri-chat-thread{position:relative;flex:1;min-height:0;width:min(800px,100%);margin:0 auto;overflow-y:auto;overscroll-behavior:contain;padding:24px 4px 28px;background:transparent;box-shadow:none;backdrop-filter:none;border-radius:0;scrollbar-width:thin;scrollbar-color:transparent transparent}
+.tri-chat-main.is-empty .tri-chat-thread{display:none}
+.tri-chat-thread::-webkit-scrollbar{width:6px}.tri-chat-thread::-webkit-scrollbar-thumb{background:transparent;border-radius:999px}
+.tri-chat-thread.is-scrolling,.tri-chat-thread:hover{scrollbar-color:#c9c9c9 transparent}
+.tri-chat-thread.is-scrolling::-webkit-scrollbar-thumb,.tri-chat-thread:hover::-webkit-scrollbar-thumb{background:#c9c9c9}
+.tri-message{max-width:100%;margin:0 0 28px;color:var(--tri-text);font-size:16px;line-height:1.65}
+.tri-message-user{display:flex;flex-direction:column;align-items:flex-end}
+.tri-message-assistant{display:block}
+.tri-message-bubble{max-width:min(70%,620px);padding:10px 16px;border:0;border-radius:22px;background:var(--tri-user);color:var(--tri-text);box-shadow:none;overflow-wrap:anywhere}
+.tri-assistant-content{max-width:100%;padding:2px 0;color:var(--tri-text);overflow-wrap:anywhere}
+.tri-assistant-content p,.tri-message-bubble p{margin:0 0 .85em}.tri-assistant-content p:last-child,.tri-message-bubble p:last-child{margin-bottom:0}
+.tri-assistant-content h1{font-size:28px}.tri-assistant-content h2{font-size:23px}.tri-assistant-content h3{font-size:19px}
+.tri-assistant-content h1,.tri-assistant-content h2,.tri-assistant-content h3,.tri-assistant-content h4,.tri-assistant-content h5,.tri-assistant-content h6{line-height:1.3;margin:1.1em 0 .55em}
+.tri-assistant-content ul,.tri-assistant-content ol{margin:.4em 0 1em;padding-left:1.45em}
+.tri-assistant-content blockquote{border-left:3px solid #d7d7d7;margin:.8em 0;padding:.15em 0 .15em 1em;color:#444}
+.tri-assistant-content hr{border:0;border-top:1px solid var(--tri-border);margin:1.4em 0}
+.tri-assistant-content code,.tri-message-bubble code{background:#f0f0f0;border-radius:6px;padding:.12em .35em;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em}
+.tri-assistant-content a{color:#174ea6;text-underline-offset:2px;overflow-wrap:anywhere}
+.tri-checklist-item{list-style:none;margin-left:-1.35em}.tri-checklist-item input{margin-right:.55em}
+.tri-message-error{color:#9b2c1f;font-weight:600}
+.tri-waiting{color:var(--tri-muted)}
+.tri-message-actions{display:flex;align-items:center;gap:2px;min-height:34px;margin-top:5px;opacity:0;transition:opacity .12s}
+.tri-message:hover .tri-message-actions,.tri-message:focus-within .tri-message-actions{opacity:1}
+@media(hover:none){.tri-message-actions{opacity:.82}}
+.tri-message-user .tri-message-actions{justify-content:flex-end}
+.tri-message-actions button{min-width:34px;min-height:34px;padding:5px 7px;border:0;border-radius:9px;background:transparent;color:#666;font:inherit;font-size:15px;cursor:pointer}
+.tri-message-actions button:hover:not(:disabled),.tri-message-actions button:focus-visible{background:var(--tri-hover);color:#222;opacity:1}
+.tri-message-actions button.is-selected{background:var(--tri-selected)}
+.tri-message-actions button:disabled{opacity:.4;cursor:not-allowed}
+.tri-branch-nav{display:inline-flex;align-items:center;gap:1px;color:#666;font-size:13px}
+.tri-branch-nav button{min-width:28px}
+.tri-message-editor{width:min(680px,100%);box-sizing:border-box;border:1px solid #cfcfcf;border-radius:18px;padding:13px 15px;font:inherit;line-height:1.55;color:var(--tri-text);background:#fff;resize:vertical}
+.tri-message-actions .tri-edit-send,.tri-message-actions .tri-edit-cancel{min-width:auto;padding:7px 14px;border-radius:999px;font-size:14px;font-weight:600}
+.tri-message-actions .tri-edit-send{background:#222;color:#fff}.tri-message-actions .tri-edit-cancel{background:var(--tri-hover)}
+.tri-code-block{max-width:100%;margin:.9em 0;border-radius:14px;background:#171717;color:#f5f5f5;overflow:hidden}
+.tri-code-head{display:flex;align-items:center;justify-content:space-between;padding:7px 10px 7px 14px;background:#242424;color:#d6d6d6;font-size:12px}
+.tri-code-head button{min-width:32px;min-height:32px;border:0;border-radius:8px;background:transparent;color:#fff;cursor:pointer}
+.tri-code-block pre{max-width:100%;margin:0;padding:14px;overflow:auto;white-space:pre}
+.tri-code-block code{background:transparent;color:inherit;padding:0}
+.tri-table-wrap{overflow-x:auto;max-width:100%;margin:.9em 0}
+.tri-table-wrap table{border-collapse:collapse;min-width:min(560px,100%)}
+.tri-table-wrap th,.tri-table-wrap td{border:1px solid var(--tri-border);padding:8px 10px;text-align:left;vertical-align:top}
+.tri-table-wrap th{background:#fafafa}
+.tri-chat-scroll-bottom{position:absolute;z-index:8;right:max(28px,calc((100% - 800px)/2));bottom:132px;width:40px;height:40px;padding:0;border:1px solid var(--tri-border);border-radius:50%;background:#fff;color:#444;font-size:18px;box-shadow:0 8px 24px rgba(0,0,0,.14);cursor:pointer}
+
+.tri-composer-wrap{flex:none;width:min(800px,100%);margin:0 auto}
+.tri-chat-main.is-empty .tri-composer-wrap{margin-bottom:auto}
+.tri-chat-box{position:relative;display:flex;flex-direction:column;align-items:stretch;gap:2px;width:100%;padding:10px 10px 8px 16px;border:1px solid #dedede;border-radius:26px;background:#fff;box-shadow:0 8px 28px rgba(0,0,0,.08)}
+.tri-chat-box:focus-within{box-shadow:0 8px 28px rgba(0,0,0,.1),inset 0 0 0 1px #c9c9c9}
+.tri-chat-box textarea{width:100%;max-height:200px;min-height:28px;resize:none;border:0;background:transparent;font:inherit;font-size:16px;line-height:1.5;color:var(--tri-text);padding:2px 4px 4px 0;outline:none}
+.tri-chat-box textarea::placeholder{color:#8a8a8a;opacity:1}
+.tri-composer-tools{display:flex;align-items:center;gap:6px;min-height:40px}
+#triChatPlus{flex:none;width:40px;height:40px;border:0;border-radius:50%;background:transparent;color:#444;font-size:25px;line-height:1;cursor:pointer}
+#triChatPlus:hover,#triChatPlus:focus-visible{background:var(--tri-hover)}
+.tri-composer-mode{padding:6px 9px;border-radius:999px;color:#666;font-size:13px}
+.tri-composer-spacer{flex:1}
+.tri-chat-menu{left:4px;bottom:calc(100% + 10px);min-width:230px;padding:6px;border:1px solid var(--tri-border);border-radius:16px;background:#fff;box-shadow:0 16px 44px rgba(0,0,0,.16)}
+.tri-chat-menu button{color:var(--tri-text);font-weight:550}
+.tri-chat-menu button:hover:not(:disabled){background:var(--tri-hover)}
+.tri-chat-send,.tri-chat-stop{flex:none;width:38px;height:38px;border:0;border-radius:50%;background:#222;color:#fff;font-size:19px;cursor:pointer}
+.tri-chat-send:disabled{background:#d7d7d7;color:#fff;cursor:not-allowed;opacity:1}
+.tri-chat-send[hidden],.tri-chat-stop[hidden]{display:none}
+.tri-chat-footer{margin:8px 0 0;text-align:center;color:var(--tri-muted);font-size:12px}
+.tri-chat-status{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;margin:0}
+.tri-chat-status.is-alert{position:static;width:auto;height:auto;overflow:visible;clip:auto;white-space:normal;margin:8px 0 0;color:#9b2c1f;font-size:13px;font-weight:600;text-align:center}
+[data-tooltip]{position:relative}
+[data-tooltip]::after{content:attr(data-tooltip);position:absolute;z-index:100;left:50%;bottom:calc(100% + 7px);transform:translateX(-50%);padding:5px 8px;border-radius:7px;background:#222;color:#fff;font-size:12px;font-weight:600;line-height:1.2;white-space:nowrap;opacity:0;pointer-events:none;transition:none}
+[data-tooltip]:hover::after,[data-tooltip]:focus-visible::after{opacity:1}
+:focus-visible{outline:2px solid var(--tri-primary);outline-offset:2px}
+
+@media(max-width:1100px){.tri-chat-art{display:none}}
+@media(max-width:820px){
+ .tri-chat-hero{grid-template-columns:minmax(0,1fr)}
+ .tri-sidebar{position:fixed;z-index:80;top:0;bottom:0;left:0;width:min(300px,86vw);transform:translateX(-105%);transition:transform .16s ease;box-shadow:18px 0 44px rgba(0,0,0,.18)}
+ body.tri-sidebar-open .tri-sidebar{transform:none}
+ body.tri-sidebar-hidden .tri-chat-hero{grid-template-columns:minmax(0,1fr)}
+ body.tri-sidebar-hidden .tri-sidebar{display:flex}
+ body.tri-sidebar-hidden .tri-sidebar-brand strong,body.tri-sidebar-hidden .tri-sidebar button.tri-side-item em,body.tri-sidebar-hidden .tri-conversations,body.tri-sidebar-hidden .tri-workspace-links,body.tri-sidebar-hidden .tri-account-copy{display:flex}
+ body.tri-sidebar-hidden .tri-conversations{display:flex}
+ body.tri-sidebar-hidden .tri-workspace-links{display:block}
+ #triHeaderSidebar{display:block}
+ .tri-panel{top:0;left:0;max-width:100vw}
+ .tri-chat-main{padding:0 14px calc(8px + env(safe-area-inset-bottom))}
+ .tri-chat-header{min-height:52px}
+ .tri-chat-thread{padding:18px 0 24px}
+ .tri-message{margin-bottom:24px}
+ .tri-message-bubble{max-width:86%}
+ .tri-chat-scroll-bottom{right:18px;bottom:126px}
+ .tri-empty-chat h1{font-size:27px}
+ .tri-chat-box{border-radius:24px;padding-left:13px}
+ .tri-chat-menu{min-width:214px}
+}
+@media(prefers-reduced-motion:reduce){.tri-sidebar{transition:none}.tri-message-actions{transition:none}}
+.tri-chat-main{background:transparent}
+.tri-chat-art{z-index:2}
+.tri-empty-chat h1{width:100%;max-width:800px}
+.tri-sidebar button.tri-side-item.is-active{background:var(--tri-selected);box-shadow:none}
+@media(max-width:820px){.tri-empty-chat h1{width:100%;max-width:none}}
+.tri-chat-art{width:190px!important;height:min(46dvh,390px)!important;object-fit:cover!important;object-position:88% center!important;-webkit-mask-image:linear-gradient(90deg,transparent,#000 24%);mask-image:linear-gradient(90deg,transparent,#000 24%)}
+@media(max-width:1100px){.tri-chat-art{display:none}}
+.tri-response-details{margin:6px 0 2px;padding:10px 12px;border:1px solid #e5e5e5;border-radius:12px;background:#fafafa;color:#444;font-size:13px;line-height:1.5}
+.tri-response-details p{margin:2px 0}
+.tri-message.is-search-highlight{border-radius:16px;outline:2px solid rgba(176,141,69,.55);outline-offset:6px;background:rgba(255,244,214,.55)}
+
+.tri-storage-info{margin:4px 10px 6px;color:var(--tri-muted);font-size:12px;line-height:1.4}
+
+/* Owner Acceptance sidebar refinement: expanded and mobile drawer always
+   show icon left + full label right. Desktop collapsed remains icon-only. */
+.tri-sidebar-brand{gap:10px;min-width:0;letter-spacing:0}
+.tri-sidebar-brand strong{font-size:15px;font-weight:700;white-space:nowrap}
+#triSidebarClose{display:grid;place-items:center;flex:none;width:40px;height:40px;padding:0}
+#triSidebarClose svg{width:20px;height:20px}
+.tri-sidebar button.tri-side-item,.tri-workspace-links summary{gap:10px;min-height:44px;padding:10px 12px;font-size:14px;line-height:1.3;text-align:left}
+.tri-sidebar .tri-side-icon{display:grid;place-items:center;width:20px;height:20px;flex:none;color:#444}
+.tri-sidebar .tri-side-icon svg,.tri-workspace-chevron svg,.tri-account-more svg{display:block;width:20px;height:20px}
+.tri-sidebar button.tri-side-item em,.tri-workspace-links summary em{flex:1;min-width:0;font-style:normal;white-space:normal;overflow:visible;text-overflow:clip}
+.tri-workspace-chevron{display:grid;place-items:center;width:18px;height:18px;flex:none;color:var(--tri-muted);transition:transform .15s ease}
+.tri-workspace-links[open] .tri-workspace-chevron{transform:rotate(180deg)}
+.tri-conversation-item{min-height:44px;padding:10px 8px 10px 14px;font-size:15px}
+.tri-conversation-more{width:44px;height:44px}
+#triArchivedToggle{min-height:44px;padding:10px 14px;font-size:14px}
+#triAccountButton{gap:11px;min-height:52px;padding:8px 12px}
+.tri-account-more{display:grid;place-items:center;width:20px;height:20px;flex:none;color:#555}
+body.tri-sidebar-hidden .tri-sidebar button.tri-side-item{justify-content:center;min-height:44px;padding:10px 4px}
+body.tri-sidebar-hidden .tri-account-more{display:none}
+body.tri-sidebar-hidden .tri-sidebar [data-tooltip]::after{left:calc(100% + 10px);bottom:auto;top:50%;transform:translateY(-50%)}
+@media(max-width:820px){
+ .tri-sidebar{width:min(300px,86vw);padding:10px}
+ body.tri-sidebar-hidden .tri-sidebar{padding:10px}
+ body.tri-sidebar-hidden .tri-sidebar-top{flex-direction:row;gap:8px}
+ body.tri-sidebar-hidden .tri-sidebar-brand strong{display:block}
+ body.tri-sidebar-hidden .tri-sidebar button.tri-side-item{justify-content:flex-start;gap:10px;min-height:44px;padding:10px 12px}
+ body.tri-sidebar-hidden .tri-sidebar button.tri-side-item em{display:block}
+ body.tri-sidebar-hidden .tri-sidebar button.tri-side-item kbd{display:none}
+ .tri-sidebar button.tri-side-item kbd{display:none}
+ body.tri-sidebar-hidden .tri-conversations{display:flex}
+ body.tri-sidebar-hidden .tri-workspace-links{display:block}
+ body.tri-sidebar-hidden .tri-account-copy{display:block}
+ body.tri-sidebar-hidden .tri-account-more{display:grid}
+ body.tri-sidebar-hidden #triAccountButton{justify-content:flex-start;padding:8px 12px}
+ body.tri-sidebar-hidden .tri-sidebar [data-tooltip]::after{left:50%;bottom:calc(100% + 7px);top:auto;transform:translateX(-50%)}
+}
+@media(prefers-reduced-motion:reduce){.tri-workspace-chevron{transition:none}}
+@media(max-width:820px){
+ body.tri-sidebar-hidden .tri-sidebar button.tri-side-item em{position:static;width:auto;height:auto;overflow:visible;clip:auto;white-space:normal}
+}
+
+/* Celestial Chat UI/UX Refinement V1.0 - presentation only.
+   TRI Brain, history, policy, quota and settlement behavior are unchanged. */
+.tri-chat-hero{--tri-character-space:0px;--tri-character-width:0px;background:linear-gradient(105deg,#fff 0%,#faf8f3 48%,#e4edfa 100%)}
+.tri-celestial-decoration{position:absolute;z-index:0;inset:0;pointer-events:none;overflow:hidden;background:
+ radial-gradient(ellipse 58% 34% at 88% 8%,rgba(228,237,250,.95),transparent 68%),
+ radial-gradient(ellipse 72% 30% at 72% 112%,rgba(245,232,205,.72),transparent 66%),
+ radial-gradient(ellipse 48% 22% at 18% 108%,rgba(255,255,255,.95),transparent 70%),
+ linear-gradient(112deg,#fff 0%,#faf8f3 52%,#e4edfa 100%)}
+.tri-celestial-decoration::before,.tri-celestial-decoration::after{content:"";position:absolute;left:-8%;right:-12%;pointer-events:none;border-radius:50%}
+.tri-celestial-decoration::before{bottom:-18%;height:34%;background:radial-gradient(ellipse at 50% 0,transparent 56%,rgba(212,175,55,.20) 57%,transparent 59%,rgba(255,255,255,.88) 64%,transparent 72%);transform:rotate(-3deg)}
+.tri-celestial-decoration::after{bottom:-24%;height:38%;background:radial-gradient(ellipse at 50% 0,transparent 58%,rgba(212,175,55,.14) 59%,transparent 61%,rgba(228,237,250,.72) 67%,transparent 76%);transform:rotate(2deg)}
+.tri-sidebar{background:linear-gradient(180deg,#faf8f3,#f7f3ea);border-right-color:rgba(212,175,55,.24)}
+.tri-chat-main{z-index:3;background:linear-gradient(90deg,rgba(255,255,255,.72),rgba(250,248,243,.42) 58%,rgba(228,237,250,.20));padding-right:calc(24px + var(--tri-character-space))}
+.tri-chat-header{width:calc(100% + var(--tri-character-space));background:linear-gradient(90deg,rgba(255,255,255,.88),rgba(250,248,243,.62),rgba(228,237,250,.28));backdrop-filter:blur(10px)}
+.tri-chat-heading{align-items:center}
+.tri-chat-heading-logo{width:34px;height:34px;flex:none;border-radius:50%;object-fit:cover;box-shadow:0 2px 10px rgba(23,63,134,.16)}
+.tri-chat-title{color:#173f86;font-weight:700;letter-spacing:0}
+.tri-chat-mode{color:#7a7f88;font-size:13px}
+.tri-chat-thread,.tri-composer-wrap,.tri-empty-chat{width:min(800px,100%);margin-inline:auto}
+.tri-chat-thread{scrollbar-gutter:stable}
+.tri-chat-box{border:1px solid rgba(23,63,134,.12)!important;border-radius:27px!important;background:rgba(255,255,255,.96)!important;box-shadow:0 10px 34px rgba(23,63,134,.10),0 2px 8px rgba(212,175,55,.10)}
+.tri-chat-send:not(:disabled){background:#173f86!important;color:#fff!important}
+.tri-chat-art{display:none}
+@media(min-width:1200px){
+ .tri-chat-hero{--tri-character-space:252px;--tri-character-width:232px}
+ .tri-chat-art{display:block;position:absolute;z-index:2;right:20px!important;bottom:auto!important;top:57%;transform:translateY(-50%);width:var(--tri-character-width)!important;height:min(56dvh,600px)!important;object-fit:cover!important;object-position:86% center!important;opacity:.98;pointer-events:none;
+  -webkit-mask-image:linear-gradient(90deg,transparent 0,#000 22%,#000 88%,transparent 100%),linear-gradient(180deg,transparent 0,#000 10%,#000 88%,transparent 100%);
+  -webkit-mask-composite:source-in;
+  mask-image:linear-gradient(90deg,transparent 0,#000 22%,#000 88%,transparent 100%),linear-gradient(180deg,transparent 0,#000 10%,#000 88%,transparent 100%);
+  mask-composite:intersect}
+}
+@media(min-width:1440px){
+ .tri-chat-hero{--tri-character-space:332px;--tri-character-width:300px}
+ .tri-chat-art{right:24px!important;height:min(58dvh,640px)!important}
+}
+@media(min-width:1024px) and (max-width:1199px){
+ body.tri-sidebar-hidden .tri-chat-hero{--tri-character-space:252px;--tri-character-width:232px}
+ body.tri-sidebar-hidden .tri-chat-art{display:block;position:absolute;z-index:2;right:20px!important;bottom:auto!important;top:57%;transform:translateY(-50%);width:232px!important;height:min(56dvh,600px)!important;object-fit:cover!important;object-position:86% center!important;pointer-events:none;-webkit-mask-image:linear-gradient(90deg,transparent,#000 22%,#000 88%,transparent),linear-gradient(180deg,transparent,#000 10%,#000 88%,transparent);-webkit-mask-composite:source-in;mask-image:linear-gradient(90deg,transparent,#000 22%,#000 88%,transparent),linear-gradient(180deg,transparent,#000 10%,#000 88%,transparent);mask-composite:intersect}
+}
+@media(max-width:1199px){.tri-chat-art{display:none!important}.tri-chat-main{padding-right:24px}.tri-chat-header{width:auto}}
+@media(max-width:820px){
+ .tri-chat-main{padding-right:14px;background:linear-gradient(180deg,rgba(255,255,255,.86),rgba(250,248,243,.72),rgba(228,237,250,.34))}
+ .tri-celestial-decoration{background:radial-gradient(ellipse 90% 28% at 100% 0,rgba(228,237,250,.82),transparent 70%),radial-gradient(ellipse 90% 24% at 50% 112%,rgba(245,232,205,.58),transparent 70%),linear-gradient(180deg,#fff,#faf8f3)}
+ .tri-chat-heading-logo{width:30px;height:30px}
+ .tri-chat-box{border-radius:25px!important}
+}
+
+/* Tri-provided Celestial background - presentation only. */
+.tri-chat-hero{background:#f7fbff url("/assets/tri-celestial-chat-desktop.svg?v=20261230-bg1-revert") center center/cover no-repeat}
+.tri-celestial-decoration{background:linear-gradient(90deg,rgba(255,255,255,.50) 0%,rgba(255,253,248,.34) 42%,rgba(255,255,255,.08) 68%,rgba(255,255,255,0) 82%)}
+.tri-celestial-decoration::before,.tri-celestial-decoration::after{display:none}
+.tri-chat-art{display:none!important}
+.tri-sidebar{background:linear-gradient(180deg,rgba(250,248,243,.86),rgba(247,243,234,.80));backdrop-filter:blur(14px) saturate(1.04);border-right-color:rgba(212,175,55,.28)}
+.tri-chat-main{background:linear-gradient(90deg,rgba(255,255,255,.34),rgba(255,253,248,.18) 62%,rgba(255,255,255,0))}
+.tri-chat-header{background:linear-gradient(90deg,rgba(255,255,255,.72),rgba(250,248,243,.46),rgba(228,237,250,.16));backdrop-filter:blur(10px)}
+.tri-assistant-content,.tri-empty-chat h1{text-shadow:0 1px 12px rgba(255,255,255,.92),0 0 2px rgba(255,255,255,.96)}
+@media(min-width:1200px){.tri-chat-hero{--tri-character-space:250px}.tri-chat-main{padding-right:calc(24px + var(--tri-character-space))}}
+@media(min-width:1440px){.tri-chat-hero{--tri-character-space:330px}}
+@media(max-width:1199px){.tri-chat-hero{background-position:72% center}.tri-chat-main{padding-right:24px;background:linear-gradient(90deg,rgba(255,255,255,.58),rgba(255,253,248,.38) 72%,rgba(255,255,255,.12))}}
+@media(max-width:820px){
+ .tri-chat-hero{background-image:url("/assets/tri-celestial-chat-mobile.svg?v=20261230-bg1-revert");background-position:center center}
+ .tri-celestial-decoration{background:linear-gradient(180deg,rgba(255,255,255,.42),rgba(255,253,248,.24) 58%,rgba(255,255,255,.08))}
+ .tri-sidebar{background:linear-gradient(180deg,rgba(250,248,243,.96),rgba(247,243,234,.94))}
+ .tri-chat-main{padding-right:14px;background:linear-gradient(180deg,rgba(255,255,255,.46),rgba(255,253,248,.28) 62%,rgba(255,255,255,.10))}
+}
+
+.tri-model-selector-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.tri-model-selector{max-width:190px;min-height:36px;padding:6px 30px 6px 10px;border:1px solid rgba(23,63,134,.16);border-radius:999px;background:rgba(255,255,255,.92);color:#173f86;font:600 13px Inter,ui-sans-serif,system-ui,sans-serif;cursor:pointer}
+.tri-model-selector:focus-visible{outline:2px solid #173f86;outline-offset:2px}
+@media(max-width:560px){.tri-model-selector{max-width:148px;font-size:12px}.tri-chat-mode{display:none}}

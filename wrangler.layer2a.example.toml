@@ -1,0 +1,36 @@
+# TRI Brain Layer 2A example only - DO NOT APPLY without Tri approval.
+# No paid resource, Durable Object namespace, Access application,
+# AI Gateway, secret, or production binding is created by this file.
+# Model budget remains 0 USD and provider remains Mock in Layer 2A.
+
+name = "tri-fun-rich-preview-layer2a-example"
+compatibility_date = "2026-12-28"
+
+# Preview-only variables. Production must never carry these values.
+[vars]
+TRI_BRAIN_ENVIRONMENT = "preview"
+TRI_BRAIN_DEPLOYMENT = "tri-fun-rich-preview"
+TRI_DAILY_BUDGET_USD = "0"
+TRI_MONTHLY_BUDGET_USD = "0"
+
+# Durable Object binding to review before any infrastructure approval.
+# [[durable_objects.bindings]]
+# name = "TRI_BRAIN_STATE"
+# class_name = "TriBrainStateDurableObject"
+#
+# [[migrations]]
+# tag = "tri-brain-layer2a-v1"
+# new_sqlite_classes = ["TriBrainStateDurableObject"]
+#
+# Secrets are set only through the secure provider flow, never in git:
+# TRI_PREVIEW_TEST_AUTH_SECRET, TRI_AUDIT_CHECKPOINT_SECRET.
+# Cloudflare Access team domain, audience, and allowlist are configured
+# in Cloudflare Zero Trust for the private Preview hostname only.
+
+# Layer 2A Integration bindings to review before infrastructure approval.
+# TRI_ACCESS_TEAM_DOMAIN, TRI_ACCESS_AUDIENCE, TRI_ACCESS_ALLOWED_EMAILS
+# TRI_BRAIN_INTERNAL_TOKEN and TRI_AUDIT_CHECKPOINT_SECRET are secrets.
+# TRI_BRAIN_PROVIDER = "simulation"  # default; real provider stays locked
+# [[kv_namespaces]]
+# binding = "TRI_BRAIN_CHECKPOINT"
+# id = "REPLACE_AFTER_APPROVAL"

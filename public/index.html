@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Công ty TRI - Văn phòng Ánh Sáng</title>
 <meta name="description" content="Văn phòng Ánh Sáng TRI - yêu thương, kết nối, sáng tạo và phụng sự con người.">
 <meta property="og:type" content="website">
@@ -19,49 +19,123 @@
 <link rel="stylesheet" href="/assets/style.css">
 <link rel="stylesheet" href="/assets/celestial.css">
 <link rel="stylesheet" href="/assets/living-palace.css?v=4">
-<link rel="stylesheet" href="/assets/tri-ui-final.css?v=20261228-sidebar2">
+<link rel="stylesheet" href="/assets/tri-ui-final.css?v=20261230-celestial-bg1-revert">
 <link rel="canonical" href="https://tri.fun.rich/">
 </head>
 <body class="tri-page tri-final">
 <header class="topbar tri-chat-topbar">
+  <button id="triSidebarToggle" type="button" aria-label="Ẩn hoặc hiện thanh bên" aria-expanded="true" data-tooltip="Thanh bên">☰</button>
   <a class="brand" href="#top"><img class="brand-logo" src="/assets/tri-logo-128.png" alt="Logo chính thức TRI"><span>TRI</span></a>
   <p class="tri-slogan"><span>TENACITY · RESILIENCE · INTELLIGENCE</span><span class="tri-slogan-vi">KIÊN TRÌ · BỀN BỈ · TRÍ TUỆ</span></p>
 </header>
 <main id="top">
   <section class="tri-chat-hero" aria-labelledby="heroTitle">
-    <img class="tri-chat-art" src="/assets/tri-hero-final.webp" width="1920" height="1088" fetchpriority="high" alt="TRI - Triumph toàn thân sát mép phải trong vương quốc thiên giới, lâu đài, hồ, thác và mây">
-    <div class="tri-chat-shade" aria-hidden="true"></div>
-    <aside class="tri-sidebar" aria-label="Điều hướng TRI">
-      <nav>
-        <button type="button" class="tri-side-item is-active" data-tri-panel="chat" aria-expanded="false" aria-label="Trò chuyện mới"><span aria-hidden="true">✎</span><em>Trò chuyện mới</em></button>
-        <button type="button" class="tri-side-item" data-tri-panel="tasks" aria-controls="triPanel-tasks" aria-expanded="false" aria-label="Nhiệm vụ"><span aria-hidden="true">✓</span><em>Nhiệm vụ</em></button>
-        <button type="button" class="tri-side-item" data-tri-panel="templates" aria-controls="triPanel-templates" aria-expanded="false" aria-label="Thư viện mẫu"><span aria-hidden="true">▦</span><em>Thư viện mẫu</em></button>
-        <button type="button" class="tri-side-item" data-tri-panel="workspace" aria-controls="triPanel-workspace" aria-expanded="false" aria-label="Không gian làm việc"><span aria-hidden="true">☰</span><em>Không gian làm việc</em></button>
-        <button type="button" class="tri-side-item" data-tri-panel="missions" aria-controls="triPanel-missions" aria-expanded="false" aria-label="Sáu sứ mệnh"><span aria-hidden="true">✦</span><em>Sáu sứ mệnh</em></button>
-        <button type="button" class="tri-side-item" data-tri-panel="office" aria-controls="triPanel-office" aria-expanded="false" aria-label="Văn phòng TRI"><span aria-hidden="true">⌂</span><em>Văn phòng TRI</em></button>
-        <button type="button" class="tri-side-item" data-tri-panel="rooms" aria-controls="triPanel-rooms" aria-expanded="false" aria-label="12 phòng"><span aria-hidden="true">⠿</span><em>12 phòng</em></button>
-        <button type="button" class="tri-side-item" data-tri-panel="services" aria-controls="triPanel-services" aria-expanded="false" aria-label="Dịch vụ"><span aria-hidden="true">⬡</span><em>Dịch vụ</em></button>
-        <button type="button" class="tri-side-item" data-tri-panel="connector" aria-controls="triPanel-connector" aria-expanded="false" aria-label="FUN Connector"><span aria-hidden="true">⚭</span><em>FUN Connector</em></button>
-        <button type="button" class="tri-side-item" data-tri-panel="partners" aria-controls="triPanel-partners" aria-expanded="false" aria-label="Đối tác"><span aria-hidden="true">🤝</span><em>Đối tác</em></button>
-        <button type="button" class="tri-side-item" data-tri-panel="private" aria-controls="triPanel-private" aria-expanded="false" aria-label="Khu vực riêng tư"><span aria-hidden="true">🔒</span><em>Khu vực riêng tư</em></button>
+    <div class="tri-celestial-decoration" aria-hidden="true"></div>
+    <img class="tri-chat-art" src="/assets/tri-hero-final.webp" width="1920" height="1088" fetchpriority="high" alt="" aria-hidden="true">
+    <div id="triSidebarBackdrop" class="tri-sidebar-backdrop" hidden></div>
+    <aside class="tri-sidebar" id="triSidebar" aria-label="Điều hướng TRI">
+      <div class="tri-sidebar-top">
+        <a class="tri-sidebar-brand" href="#top" aria-label="TRI - Triumph"><img src="/assets/tri-logo-128.png" alt=""><strong>TRI - Triumph</strong></a>
+        <button id="triSidebarClose" type="button" aria-label="Thu gọn thanh bên" data-tooltip="Thu gọn thanh bên"><span class="tri-side-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></span></button>
+      </div>
+      <nav class="tri-sidebar-primary" aria-label="Trò chuyện">
+        <button type="button" id="triSidebarNew" class="tri-side-item is-active" aria-label="Chat mới" data-tooltip="Chat mới" disabled><span class="tri-side-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span><em>Chat mới</em></button>
+        <button type="button" id="triSidebarSearch" class="tri-side-item" aria-label="Tìm kiếm cuộc trò chuyện" data-tooltip="Tìm kiếm cuộc trò chuyện" disabled><span class="tri-side-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg></span><em>Tìm kiếm cuộc trò chuyện</em><kbd>Ctrl K</kbd></button>
       </nav>
+      <div class="tri-conversations" aria-label="Danh sách cuộc trò chuyện">
+        <label class="sr-only" for="triConversationSearch">Tìm cuộc trò chuyện</label>
+        <input id="triConversationSearch" type="search" placeholder="Tìm kiếm cuộc trò chuyện" disabled>
+        <div id="triConversationList" role="list"></div>
+        <div id="triArchivedWrap" class="tri-archived-wrap" hidden>
+          <button id="triArchivedToggle" type="button" aria-expanded="false">Đã lưu trữ <span id="triArchivedCount"></span></button>
+          <div id="triArchivedList" role="list" hidden></div>
+        </div>
+      </div>
+      <details class="tri-workspace-links">
+        <summary aria-label="Không gian làm việc TRI" data-tooltip="Không gian làm việc TRI"><span class="tri-side-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span><em>Không gian làm việc TRI</em><span class="tri-workspace-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary>
+        <nav aria-label="Không gian làm việc TRI">
+          <button type="button" class="tri-side-item" data-tri-panel="tasks" aria-controls="triPanel-tasks" aria-expanded="false" aria-label="Nhiệm vụ" data-tooltip="Nhiệm vụ"><span class="tri-side-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m8 12 2.5 2.5L16 9"/></svg></span><em>Nhiệm vụ</em></button>
+          <button type="button" class="tri-side-item" data-tri-panel="templates" aria-controls="triPanel-templates" aria-expanded="false" aria-label="Thư viện mẫu" data-tooltip="Thư viện mẫu"><span class="tri-side-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg></span><em>Thư viện mẫu</em></button>
+          <button type="button" class="tri-side-item" data-tri-panel="workspace" aria-controls="triPanel-workspace" aria-expanded="false" aria-label="Không gian làm việc" data-tooltip="Không gian làm việc"><span class="tri-side-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg></span><em>Không gian làm việc</em></button>
+          <button type="button" class="tri-side-item" data-tri-panel="missions" aria-controls="triPanel-missions" aria-expanded="false" aria-label="Sáu sứ mệnh" data-tooltip="Sáu sứ mệnh"><span class="tri-side-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z"/><path d="M19 15v4M17 17h4"/></svg></span><em>Sáu sứ mệnh</em></button>
+          <button type="button" class="tri-side-item" data-tri-panel="office" aria-controls="triPanel-office" aria-expanded="false" aria-label="Văn phòng TRI" data-tooltip="Văn phòng TRI"><span class="tri-side-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/><path d="M16 9h3a1 1 0 0 1 1 1v11"/><path d="M2 21h20"/><path d="M8 7h2m-2 4h2m-2 4h2m4-8h0m0 4h0m0 4h0"/></svg></span><em>Văn phòng TRI</em></button>
+          <button type="button" class="tri-side-item" data-tri-panel="rooms" aria-controls="triPanel-rooms" aria-expanded="false" aria-label="12 phòng" data-tooltip="12 phòng"><span class="tri-side-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="5" cy="5" r="1.4"/><circle cx="12" cy="5" r="1.4"/><circle cx="19" cy="5" r="1.4"/><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/><circle cx="5" cy="19" r="1.4"/><circle cx="12" cy="19" r="1.4"/><circle cx="19" cy="19" r="1.4"/></svg></span><em>12 phòng</em></button>
+          <button type="button" class="tri-side-item" data-tri-panel="services" aria-controls="triPanel-services" aria-expanded="false" aria-label="Dịch vụ" data-tooltip="Dịch vụ"><span class="tri-side-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9Z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg></span><em>Dịch vụ</em></button>
+          <button type="button" class="tri-side-item" data-tri-panel="connector" aria-controls="triPanel-connector" aria-expanded="false" aria-label="FUN Connector" data-tooltip="FUN Connector"><span class="tri-side-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></span><em>FUN Connector</em></button>
+          <button type="button" class="tri-side-item" data-tri-panel="partners" aria-controls="triPanel-partners" aria-expanded="false" aria-label="Đối tác" data-tooltip="Đối tác"><span class="tri-side-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c.6-3.2 2.8-5 6-5s5.4 1.8 6 5"/><path d="M16 5.2a3.5 3.5 0 0 1 0 5.9M18.5 15.4c1.4.8 2.2 2.3 2.5 4.6"/></svg></span><em>Đối tác</em></button>
+          <button type="button" class="tri-side-item" data-tri-panel="private" aria-controls="triPanel-private" aria-expanded="false" aria-label="Khu vực riêng tư" data-tooltip="Khu vực riêng tư"><span class="tri-side-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.2"/></svg></span><em>Khu vực riêng tư</em></button>
+        </nav>
+      </details>
+      <div class="tri-account">
+        <button id="triAccountButton" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Minh Trí, Private Preview" data-tooltip="Minh Trí - Private Preview">
+          <span class="tri-account-avatar" aria-hidden="true">MT</span>
+          <span class="tri-account-copy"><strong>Minh Trí</strong><small>Private Preview</small></span>
+          <span class="tri-account-more" aria-hidden="true"><span class="tri-side-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg></span></span>
+        </button>
+        <div id="triAccountMenu" class="tri-account-menu" role="menu" hidden>
+          <button type="button" role="menuitem" disabled>Cài đặt - chưa kết nối</button>
+          <button type="button" role="menuitem" disabled>Ngôn ngữ - Tiếng Việt</button>
+          <button type="button" id="triPrivacyInfo" role="menuitem">Quyền riêng tư và dữ liệu</button>
+          <button type="button" id="triExportHistory" role="menuitem" disabled>Xuất lịch sử chat</button>
+          <button type="button" id="triDeleteAllHistory" role="menuitem" disabled>Xóa toàn bộ lịch sử trên thiết bị</button>
+          <p id="triStorageInfo" class="tri-storage-info">Lịch sử trên thiết bị: chưa xác thực</p>
+          <button type="button" role="menuitem" disabled>Đăng xuất - dùng Cloudflare Access</button>
+        </div>
+      </div>
     </aside>
-    <div class="tri-chat-main">
-      <h1 id="heroTitle"><em>Xin chào! Tôi là TRI - Triumph.</em><span>Hôm nay, bạn muốn TRI cùng kiến tạo điều gì?</span></h1>
-      <p class="tri-chat-rule" aria-hidden="true"><i>✦</i></p>
-      <form class="tri-chat-box" aria-label="Trò chuyện với TRI">
-        <label class="sr-only" for="triChatInput">Trò chuyện, đặt câu hỏi hoặc giao nhiệm vụ cho TRI</label>
-        <span class="tri-chat-spark" aria-hidden="true">✦</span>
-        <input id="triChatInput" type="text" disabled placeholder="Hỏi hoặc giao việc cho TRI...">
-        <button class="tri-chat-send" type="submit" disabled aria-label="Gửi cho TRI">➤</button>
-      </form>
-      <div class="tri-chat-chips" aria-label="Cách bắt đầu cùng TRI">
-        <button type="button" disabled>💬 Trò chuyện</button>
-        <button type="button" disabled>📖 Nghiên cứu</button>
-        <button type="button" disabled>✨ Sáng tạo</button>
-        <button type="button" disabled>✓ Giao nhiệm vụ</button>
-        <button type="button" disabled>📎 Tệp</button>
-        <button type="button" disabled>🖼 Hình ảnh</button>
+    <div class="tri-chat-main is-empty">
+      <div class="tri-chat-header">
+        <button id="triHeaderSidebar" type="button" aria-label="Mở thanh bên" data-tooltip="Thanh bên">☰</button>
+        <div class="tri-chat-heading">
+          <img class="tri-chat-heading-logo" src="/assets/tri-logo-128.png" alt="" aria-hidden="true">
+          <span id="triChatTitle" class="tri-chat-title">TRI - Triumph</span>
+          <span id="triChatMode" class="tri-chat-mode">Tự động - Auto</span>
+        </div>
+        <button id="triChatOptions" type="button" aria-label="Tùy chọn cuộc trò chuyện" aria-haspopup="menu" aria-expanded="false" data-tooltip="Tùy chọn">…</button>
+        <div id="triChatOptionsMenu" class="tri-chat-options-menu" role="menu" hidden>
+          <button id="triChatNew" type="button" role="menuitem" disabled>✎ Chat mới</button>
+          <button id="triChatRename" type="button" role="menuitem" disabled>✏ Đổi tên</button>
+          <button id="triChatPin" type="button" role="menuitem" disabled>📌 Ghim</button>
+          <button id="triChatArchive" type="button" role="menuitem" disabled>▣ Lưu trữ</button>
+          <button id="triChatDelete" type="button" role="menuitem" disabled>🗑 Xóa cuộc trò chuyện</button>
+          <label class="tri-chat-nosave"><input id="triChatNoSave" type="checkbox" disabled> Không lưu lịch sử</label>
+        </div>
+      </div>
+      <div class="tri-empty-chat">
+        <h1 id="heroTitle">Minh Trí, hôm nay chúng ta cùng kiến tạo điều gì?</h1>
+      </div>
+      <div id="triChatThread" class="tri-chat-thread" role="log" aria-label="Cuộc trò chuyện với TRI" aria-live="off" tabindex="0"></div>
+      <button id="triChatScrollBottom" type="button" class="tri-chat-scroll-bottom" hidden aria-label="Cuộn xuống tin nhắn mới nhất" data-tooltip="Tin mới nhất">↓</button>
+      <div class="tri-composer-wrap">
+        <form class="tri-chat-box" aria-label="Trò chuyện với TRI">
+          <label class="sr-only" for="triChatInput">Hỏi TRI bất cứ điều gì</label>
+          <textarea id="triChatInput" rows="1" disabled placeholder="Hỏi TRI bất cứ điều gì..."></textarea>
+          <div class="tri-composer-tools">
+            <button id="triChatPlus" type="button" aria-label="Thêm công cụ" aria-haspopup="menu" aria-expanded="false" data-tooltip="Thêm">＋</button>
+            <div id="triChatMenu" class="tri-chat-menu" role="menu" hidden>
+              <button type="button" role="menuitem" disabled title="Chưa kết nối">📎 Thêm tệp</button>
+              <button type="button" role="menuitem" disabled title="Chưa kết nối">🖼 Thêm hình ảnh</button>
+              <button type="button" role="menuitem" disabled title="Chưa kết nối">⌕ Tìm kiếm web</button>
+              <button type="button" role="menuitem" disabled title="Chưa kết nối">📖 Nghiên cứu sâu</button>
+              <button type="button" role="menuitem" disabled title="Chưa kết nối">✨ Tạo hình ảnh</button>
+              <button type="button" role="menuitem" disabled title="Chưa kết nối">⬡ Công cụ TRI</button>
+            </div>
+            <label class="tri-model-selector-label" for="triModelSelector">Nguồn trí tuệ</label>
+            <select id="triModelSelector" class="tri-model-selector" aria-label="Chọn nguồn trí tuệ cho TRI">
+              <option value="auto" selected>Tự động - Auto</option>
+              <option value="angel-ai">ANGEL AI</option>
+              <option value="gemini-3.5-flash-lite">Gemini</option>
+              <option value="gpt-6-luna">OpenAI</option>
+              <option value="muse-ember-1.1">Muse</option>
+            </select>
+            <span class="tri-composer-spacer"></span>
+            <button id="triChatStop" type="button" class="tri-chat-stop" hidden aria-label="Dừng" data-tooltip="Dừng">■</button>
+            <button class="tri-chat-send" type="submit" disabled aria-label="Gửi cho TRI" data-tooltip="Gửi">↑</button>
+          </div>
+        </form>
+        <p class="tri-chat-footer">TRI có thể mắc lỗi. Hãy kiểm tra thông tin quan trọng.</p>
+        <p id="triChatStatus" class="tri-chat-status" role="status" aria-live="polite"></p>
+        <div id="triChatOutput" class="tri-chat-output sr-only" aria-live="polite"></div>
       </div>
     </div>
   </section>
@@ -234,7 +308,7 @@
     </div>
   </section>
 
-      <footer><img class="brand-logo" src="/assets/tri-logo-128.png" alt="Logo chính thức TRI"><strong>TRI</strong><span>Chân - Thiện - Mỹ | Hiến pháp số | Minh bạch - An toàn - Phụng sự</span></footer>
+      <footer><img class="brand-logo" src="/assets/tri-logo-128.png" alt="Logo chính thức TRI"><strong>TRI - Triumph</strong><span>Chân - Thiện - Mỹ | Hiến pháp số | Minh bạch - An toàn - Phụng sự</span></footer>
     </div>
   </section>
   <section class="tri-panel" id="triPanel-services" data-tri-panel-view="services" role="dialog" aria-modal="false" aria-labelledby="triPanelTitle-services" hidden>
@@ -317,6 +391,7 @@
       <section class="section compact-section tri-private-section">
         <p class="eyebrow">Quản trị TRI</p><h2>Không gian quản trị và điều hành</h2>
         <p>Hội đồng Ánh Sáng, hàng đợi yêu cầu, Connector và Agent Admin được mở trong các trang quản trị riêng, giữ nguyên cuộc trò chuyện TRI tại đây.</p>
+        <section id="triAdminControl" class="tri-admin-control" hidden aria-label="Bảng điều khiển bộ não TRI"></section>
         <div class="tri-private-grid">
           <a href="/admin.html" target="_blank" rel="noopener"><strong>Hội đồng Ánh Sáng</strong><span>Điều hành, nhiệm vụ và báo cáo</span></a>
           <a href="/agent-admin.html" target="_blank" rel="noopener"><strong>Agent Admin</strong><span>CEO TRI, phòng ban và năng lực</span></a>
@@ -335,6 +410,9 @@
 <script src="/assets/function-map.js?v=lumiel-v2-3"></script>
 <script src="/assets/app.js?v=tri-office-official-2"></script>
 <script src="/assets/tri-panels.js?v=20261228-sidebar2"></script>
+<script src="/assets/tri-chat-core.js?v=20261230-gateab1"></script>
+<script src="/assets/tri-chat.js?v=20261230-gateab1"></script>
+<script src="/assets/tri-admin-control.js?v=20261230-gateab1"></script>
 <script src="/assets/preview-guard.js"></script>
 </body>
 </html>

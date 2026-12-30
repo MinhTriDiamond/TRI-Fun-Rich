@@ -196,15 +196,15 @@ for (const route of PROVIDER_PACKAGE.routes) {
 }
 assert.equal(calls.length, 3, "exactly one attempt per provider");
 for (const call of calls) {
-  assert.equal(call.headers.get("authorization"), null);
-  assert.equal(call.headers.get("x-goog-api-key"), null);
-  assert.equal(call.headers.get("cf-aig-byok-alias"), "default");
-  assert.equal(call.headers.get("cf-aig-no-wholesale"), "true");
-  assert.equal(call.headers.get("cf-aig-skip-cache"), "true");
-  assert.equal(call.headers.get("cf-aig-collect-log"), "false");
-  assert.equal(call.headers.get("cf-aig-collect-log-payload"), "false");
-  assert.equal(call.headers.get("cf-aig-max-attempts"), "1");
-  assert.ok(call.headers.get("cf-aig-authorization"));
+  assert.equal(call.headers!.get("authorization"), null);
+  assert.equal(call.headers!.get("x-goog-api-key"), null);
+  assert.equal(call.headers!.get("cf-aig-byok-alias"), "default");
+  assert.equal(call.headers!.get("cf-aig-no-wholesale"), "true");
+  assert.equal(call.headers!.get("cf-aig-skip-cache"), "true");
+  assert.equal(call.headers!.get("cf-aig-collect-log"), "false");
+  assert.equal(call.headers!.get("cf-aig-collect-log-payload"), "false");
+  assert.equal(call.headers!.get("cf-aig-max-attempts"), "1");
+  assert.ok(call.headers!.get("cf-aig-authorization"));
 }
 assert.ok(calls[0].url.endsWith("/google-ai-studio/v1beta/models/gemini-3.5-flash-lite:generateContent"));
 assert.ok(calls[1].url.endsWith("/openai/chat/completions"));

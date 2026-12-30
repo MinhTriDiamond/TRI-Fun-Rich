@@ -14,7 +14,7 @@
     var root = document.getElementById("triAdminControl");
     if (!root) return;
     root.hidden = false;
-    var state = { control: null, emergency: null, budget: null, layer2b: null, angelAi: null };
+    var state = { control: null, emergency: null, budget: null, layer2b: null, angelAi: null, providerPackage: null, providerTestResults: [] };
 
     function esc(v) {
       return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
@@ -152,6 +152,30 @@
         (angelReady && !angelActive ?
           '<button type="button" class="tri-activate-angel">Bật ANGEL AI cho TRI - Activate ANGEL AI</button>' : "") +
         "</section>" +
+
+        (state.providerPackage ? "<section><h4>Gemini · OpenAI · Muse - Private Preview</h4><p>" +
+          (state.providerPackage.activated ?
+            "Đã kích hoạt ba nguồn chuyên biệt. ANGEL AI vẫn là nguồn chính; không fallback tự động, không retry tự động." :
+            state.providerPackage.ready ?
+              "Sẵn sàng kích hoạt một chạm. Mỗi nguồn tối đa 0,50 USD/ngày và 10 USD/tháng trong TRI Brain." :
+              "Chưa sẵn sàng. Kiểm tra gateway token và khai báo Preview phía máy chủ.") +
+          "</p>" +
+          (state.providerPackage.routes || []).map(function (route) {
+            var budget = (state.providerPackage.providerBudgets || {})[route.provider] || {};
+            return "<p><strong>" + esc(route.label) + "</strong> · " + esc(route.model) +
+              "<br>Đã dùng hôm nay: " + Number(budget.dailySpentUsd || 0).toFixed(6) +
+              " USD · Tháng này: " + Number(budget.monthlySpentUsd || 0).toFixed(6) +
+              " USD · Trần: 0,50 USD/ngày, 10 USD/tháng</p>";
+          }).join("") +
+          (state.providerPackage.ready ?
+            '<button type="button" id="triActivateProviderPackage">Kích hoạt ba nguồn - Activate three sources</button>' : "") +
+          (state.providerPackage.activated ?
+            '<button type="button" id="triTestProviderPackage">Kiểm thử ba nguồn, mỗi nguồn một lượt - Test three sources</button>' : "") +
+          (state.providerTestResults.length ?
+            "<div>" + state.providerTestResults.map(function (result) {
+              return "<p><strong>" + esc(result.label) + ":</strong> " + esc(result.text) + "</p>";
+            }).join("") + "</div>" : "") +
+          "</section>" : "") +
         (state.layer2b ? "<section><h4>Layer 2B - TRI First Conversation</h4>" +
           "<p>" + (state.layer2b.activated ?
             "Đã kích hoạt Muse Spark 1.3 trên Private Preview. Activated." :
@@ -199,6 +223,10 @@
         "<p><small>Nút gạt không tự cấp khóa, ngân sách hay quyền gọi thật. " +
         "Toggles never grant keys, budget, or real-call permission.</small></p>";
       root.innerHTML = html;
+      var packageButton = document.getElementById("triActivateProviderPackage");
+      if (packageButton) packageButton.addEventListener("click", activateProviderPackage);
+      var packageTestButton = document.getElementById("triTestProviderPackage");
+      if (packageTestButton) packageTestButton.addEventListener("click", testProviderPackage);
       var activateButton = document.getElementById("triActivateLayer2B");
       if (activateButton) activateButton.addEventListener("click", activateLayer2B);
       root.querySelectorAll(".tri-activate-angel").forEach(function (button) {
@@ -260,6 +288,118 @@
         if (!result.ok) throw new Error(result.reason || "approval-rejected");
         return approvalId;
       });
+    }
+
+    async function activateProviderPackage() {
+      if (!await confirmModal({
+        title: "Kích hoạt ba nguồn? - Activate three sources?",
+        body: "Gemini 3.5 Flash-Lite, GPT-6 Luna và Muse Ember 1.1 chỉ trên Private Preview. " +
+          "Mỗi nguồn tối đa 0,50 USD/ngày và 10 USD/tháng. ANGEL AI vẫn là nguồn chính.",
+        okLabel: "OK - Kích hoạt",
+      })) return;
+      post({ action: "activate-provider-package", confirmProviderPackage: true })
+        .then(function (result) {
+          if (result.ok) {
+            state.control = result.control;
+            state.budget = result.budget;
+            state.providerPackage = result.providerPackage;
+            render("Ba nguồn đã kích hoạt. Tri bấm kiểm thử ba nguồn để chạy mỗi nguồn một lượt tối thiểu nhé.");
+          } else {
+            render("Kích hoạt ba nguồn bị từ chối: " + (result.reason || "không rõ"));
+            load();
+          }
+        }).catch(function () {
+          render("Không kết nối được API admin Preview.");
+        });
+    }
+    function providerTestCost(model, usage) {
+      var prices = {
+        "gemini-3.5-flash-lite": [0.30, 0.03, 2.50, 0],
+        "gpt-6-luna": [0.10, 0.01, 0.50, 0.125],
+        "muse-ember-1.1": [0.07, 0.002, 0.35, 0]
+      }[model];
+      if (!prices || !usage) return null;
+      var input = Number(usage.inputTokens || 0);
+      var cached = Number(usage.cachedInputTokens || 0);
+      var cacheWrite = Number(usage.cacheWriteTokens || 0);
+      var output = Number(usage.outputTokens || 0);
+      return ((input - cached) * prices[0] + cached * prices[1] +
+        output * prices[2] + cacheWrite * prices[3]) / 1000000;
+    }
+    async function testOneProvider(route, historyPartition) {
+      var response = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          message: "Trả lời đúng một từ: TRI",
+          context: "",
+          historyPartition: historyPartition,
+          model: route.model,
+          maxOutputTokens: 256,
+          idempotencyKey: "provider-test-" + route.model + "-" + Date.now().toString(36)
+        })
+      });
+      var text = await response.text();
+      var answer = "";
+      var usage = null;
+      var settlement = "";
+      var errorReason = "";
+      text.split(/\r?\n/).forEach(function (line) {
+        if (!line.startsWith("data:")) return;
+        try {
+          var data = JSON.parse(line.slice(5).trim());
+          if (data.text) answer += data.text;
+          if (data.usage) usage = data.usage;
+          if (data.settlement) settlement = data.settlement;
+          if (data.reason) errorReason = data.reason;
+        } catch (e) {}
+      });
+      if (!response.ok || errorReason || !answer) {
+        var reason = errorReason;
+        if (!reason) {
+          try { reason = JSON.parse(text).reason || ""; } catch (e) {}
+        }
+        return { label: route.label, text: "Chưa đạt - " + (reason || ("HTTP " + response.status)) };
+      }
+      var cost = providerTestCost(route.model, usage);
+      return {
+        label: route.label,
+        text: "Đạt - trả lời: " + answer.trim().slice(0, 120) +
+          " · input " + (usage ? usage.inputTokens : "-") +
+          " token · output " + (usage ? usage.outputTokens : "-") +
+          " token · chi phí tính theo giá đã khóa " +
+          (cost === null ? "-" : cost.toFixed(6) + " USD") +
+          " · settlement " + (settlement || "-") +
+          " · request " + (usage ? usage.providerRequestId : "-")
+      };
+    }
+    async function testProviderPackage() {
+      if (!await confirmModal({
+        title: "Kiểm thử ba nguồn? - Test three sources?",
+        body: "TRI Brain sẽ gọi Gemini, OpenAI và Muse, mỗi nguồn đúng một lượt tối thiểu, tuần tự. Không retry, không fallback.",
+        okLabel: "OK - Kiểm thử",
+      })) return;
+      state.providerTestResults = [{ label: "Đang kiểm thử", text: "Chạy tuần tự từng nguồn..." }];
+      render();
+      try {
+        var sessionResponse = await fetch("/api/chat/session", {
+          headers: { accept: "application/json" }
+        });
+        var session = await sessionResponse.json();
+        if (!session.ok || !session.historyPartition) throw new Error("session");
+        var results = [];
+        var routes = state.providerPackage.routes || [];
+        for (var i = 0; i < routes.length; i++) {
+          results.push(await testOneProvider(routes[i], session.historyPartition));
+          state.providerTestResults = results.slice();
+          render("Đang kiểm thử tuần tự, không retry và không fallback.");
+        }
+        state.providerTestResults = results;
+        load();
+      } catch (e) {
+        state.providerTestResults = [{ label: "Kiểm thử", text: "Chưa chạy được do phiên đăng nhập hoặc kết nối Preview." }];
+        render();
+      }
     }
     async function activateLayer2B() {
       if (!await confirmModal({
@@ -375,6 +515,7 @@
           state.budget = result.budget;
           state.layer2b = result.layer2b;
           state.angelAi = result.angelAi;
+          state.providerPackage = result.providerPackage;
           render();
         })
         .catch(function () {

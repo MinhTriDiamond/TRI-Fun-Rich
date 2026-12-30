@@ -60,8 +60,8 @@ export const DEFAULT_BRAIN_CONTROL: BrainControlConfig = {
     { provider: "meta-model-api", model: "muse-ember-1.1", labelVi: "Muse Ember 1.1 - Việc nhẹ, định tuyến", labelEn: "Muse Ember 1.1 - Light tasks, routing", enabled: false, role: "specialist", priceModel: "muse-ember-1.1", configured: false, approved: false },
     { provider: "meta-model-api", model: "muse-spark-1.3", labelVi: "Muse Spark 1.3 - Chính hằng ngày", labelEn: "Muse Spark 1.3 - Daily primary", enabled: false, role: "primary", priceModel: "muse-spark-1.3", configured: false, approved: false },
     { provider: "meta-model-api", model: "muse-wonder-1.0", labelVi: "Muse Wonder 1.0 - Việc khó, đang khóa", labelEn: "Muse Wonder 1.0 - Hard tasks, locked", enabled: false, role: "specialist", priceModel: "muse-wonder-1.0", configured: false, approved: false },
-    { provider: "google-gemini", model: "gemini-specialist", labelVi: "Gemini - Đa phương thức chuyên biệt", labelEn: "Gemini - Multimodal specialist", enabled: false, role: "specialist", priceModel: "gemini-specialist", configured: false, approved: false },
-    { provider: "openai", model: "openai-specialist", labelVi: "OpenAI - Giọng nói và công cụ chuyên biệt", labelEn: "OpenAI - Voice and tools specialist", enabled: false, role: "specialist", priceModel: "openai-specialist", configured: false, approved: false },
+    { provider: "google-gemini", model: "gemini-3.5-flash-lite", labelVi: "Gemini 3.5 Flash-Lite - Nguồn chuyên biệt chi phí thấp", labelEn: "Gemini 3.5 Flash-Lite - Low-cost specialist", enabled: false, role: "specialist", priceModel: "gemini-3.5-flash-lite", configured: false, approved: false },
+    { provider: "openai", model: "gpt-6-luna", labelVi: "GPT-6 Luna - Nguồn chuyên biệt chi phí thấp", labelEn: "GPT-6 Luna - Low-cost specialist", enabled: false, role: "specialist", priceModel: "gpt-6-luna", configured: false, approved: false },
   ],
 };
 
@@ -105,6 +105,33 @@ export function normalizeBrainControlConfig(
   }
   if (!copy.models.some((m) => m.provider === "angel-ai" && m.model === "angel-ai")) {
     copy.models.push(structuredClone(DEFAULT_BRAIN_CONTROL.models.find((m) => m.provider === "angel-ai")!));
+  }
+  // Replace the two pre-approval placeholder IDs with the exact
+  // low-cost models Tri approved for Private Preview testing. Their
+  // enabled/role state is preserved; capability facts still decide
+  // whether either route may run.
+  copy.models = copy.models.map((m) => {
+    if (m.provider === "google-gemini" && m.model === "gemini-specialist") {
+      const replacement = DEFAULT_BRAIN_CONTROL.models.find((x) => x.model === "gemini-3.5-flash-lite")!;
+      return { ...m, model: replacement.model, labelVi: replacement.labelVi,
+        labelEn: replacement.labelEn, priceModel: replacement.priceModel };
+    }
+    if (m.provider === "openai" && m.model === "openai-specialist") {
+      const replacement = DEFAULT_BRAIN_CONTROL.models.find((x) => x.model === "gpt-6-luna")!;
+      return { ...m, model: replacement.model, labelVi: replacement.labelVi,
+        labelEn: replacement.labelEn, priceModel: replacement.priceModel };
+    }
+    return m;
+  });
+  for (const provider of DEFAULT_BRAIN_CONTROL.providers) {
+    if (!copy.providers.some((p) => p.provider === provider.provider)) {
+      copy.providers.push(structuredClone(provider));
+    }
+  }
+  for (const model of DEFAULT_BRAIN_CONTROL.models) {
+    if (!copy.models.some((m) => m.provider === model.provider && m.model === model.model)) {
+      copy.models.push(structuredClone(model));
+    }
   }
   copy.models = copy.models.map((m) => ({
     ...m,
@@ -159,6 +186,7 @@ export function migrateAngelPreviewControl(
   const explicitOperatorDecision =
     /^admin-(control|rollback)-v\d+-/.test(config.approvalId) ||
     /^layer2b-admin-v\d+-/.test(config.approvalId) ||
+    /^provider-package-admin-v\d+-/.test(config.approvalId) ||
     deliberateOperatorChoice ||
     config.approvalId === "tri-angel-preview-approved-2026-12-29";
   const angelProvider = config.providers.find((p) => p.provider === "angel-ai");
@@ -370,6 +398,78 @@ export function isLayer2BControl(config: BrainControlConfig): boolean {
         model.model === LAYER2B_PACKAGE.model;
       return model.enabled === selected &&
         model.role === (selected ? "primary" : "off");
+    });
+}
+
+
+// Tri approved 30/12/2026: test Gemini, OpenAI and Muse on Private
+// Preview only, each capped at 0.50 USD/day and 10 USD/month in TRI
+// Brain. ANGEL AI remains primary; the three paid sources are explicit
+// specialists. Spark and Wonder stay off in this low-cost round.
+export const PROVIDER_PACKAGE = {
+  dailyCapUsd: 0.5,
+  monthlyCapUsd: 10,
+  totalDailyCapUsd: 1.5,
+  totalMonthlyCapUsd: 30,
+  maxInputTokens: 8000,
+  maxOutputTokens: 2000,
+  concurrency: 1,
+  fallbackEnabled: false,
+  automaticRetry: false,
+  routes: [
+    { provider: "google-gemini", model: "gemini-3.5-flash-lite" },
+    { provider: "openai", model: "gpt-6-luna" },
+    { provider: "meta-model-api", model: "muse-ember-1.1" },
+  ],
+} as const;
+
+export function buildProviderPackageControl(
+  current: BrainControlConfig,
+  approvalId: string,
+  updatedBy: string,
+  updatedAtUtc: string,
+): BrainControlConfig {
+  const base = normalizeBrainControlConfig(structuredClone(current));
+  const paidProviders = new Set<string>(PROVIDER_PACKAGE.routes.map((r) => r.provider));
+  const paidModels = new Set<string>(PROVIDER_PACKAGE.routes.map((r) => `${r.provider}/${r.model}`));
+  return {
+    ...base,
+    version: current.version + 1,
+    approvalId,
+    updatedBy,
+    updatedAtUtc,
+    fallbackEnabled: false,
+    providers: base.providers.map((provider) => ({
+      ...provider,
+      enabled: provider.provider === "angel-ai" || paidProviders.has(provider.provider),
+    })),
+    models: base.models.map((model) => {
+      const key = `${model.provider}/${model.model}`;
+      if (model.provider === "angel-ai" && model.model === "angel-ai") {
+        return { ...model, enabled: true, role: "primary" as const };
+      }
+      if (paidModels.has(key)) {
+        return { ...model, enabled: true, role: "specialist" as const };
+      }
+      return { ...model, enabled: false, role: "off" as const };
+    }),
+  };
+}
+
+export function isProviderPackageControl(config: BrainControlConfig): boolean {
+  const normalized = normalizeBrainControlConfig(config);
+  const paidProviders = new Set<string>(PROVIDER_PACKAGE.routes.map((r) => r.provider));
+  const paidModels = new Set<string>(PROVIDER_PACKAGE.routes.map((r) => `${r.provider}/${r.model}`));
+  return !normalized.fallbackEnabled &&
+    normalized.providers.every((provider) =>
+      provider.enabled === (provider.provider === "angel-ai" || paidProviders.has(provider.provider))) &&
+    normalized.models.every((model) => {
+      const key = `${model.provider}/${model.model}`;
+      if (model.provider === "angel-ai" && model.model === "angel-ai") {
+        return model.enabled && model.role === "primary";
+      }
+      if (paidModels.has(key)) return model.enabled && model.role === "specialist";
+      return !model.enabled && model.role === "off";
     });
 }
 

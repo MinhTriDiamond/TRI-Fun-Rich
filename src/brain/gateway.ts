@@ -522,7 +522,13 @@ export class CostGovernor {
   }
 }
 
-export const MODEL_PRICES_USD_PER_MTOK: Record<string, { input: number; cachedInput?: number; output: number }> = {
+export const MODEL_PRICES_USD_PER_MTOK: Record<string, { input: number; cachedInput?: number; cacheWrite?: number; output: number }> = {
+  // Verified 30/12/2026 against provider pricing pages. OpenAI cache
+  // writes are priced separately; TRI does not create a long-lived
+  // cache, and settlement uses the reported cache-write count when
+  // the provider returns it.
+  "gemini-3.5-flash-lite": { input: 0.30, cachedInput: 0.03, output: 2.50 },
+  "gpt-6-luna": { input: 0.10, cachedInput: 0.01, cacheWrite: 0.125, output: 0.50 },
   "muse-ember-1.1": { input: 0.07, cachedInput: 0.002, output: 0.35 },
   "muse-spark-1.3": { input: 1.25, cachedInput: 0.15, output: 4.25 },
   "muse-wonder-1.0": { input: 4.0, cachedInput: 0.20, output: 20.0 },
@@ -534,17 +540,20 @@ export function estimateCostUsd(
   inputTokens: number,
   maxOutputTokens: number,
   cachedInputTokens = 0,
+  cacheWriteTokens = 0,
 ): number {
   const p = MODEL_PRICES_USD_PER_MTOK[model];
   if (!p) return Number.POSITIVE_INFINITY;
   if (!validAmount(inputTokens) || !validAmount(maxOutputTokens) ||
-      !validAmount(cachedInputTokens) || cachedInputTokens > inputTokens) {
+      !validAmount(cachedInputTokens) || cachedInputTokens > inputTokens ||
+      !validAmount(cacheWriteTokens) || cacheWriteTokens > inputTokens) {
     return Number.POSITIVE_INFINITY;
   }
   const uncachedInputTokens = inputTokens - cachedInputTokens;
   return (
     uncachedInputTokens * p.input +
     cachedInputTokens * (p.cachedInput ?? p.input) +
+    cacheWriteTokens * (p.cacheWrite ?? p.input) +
     maxOutputTokens * p.output
   ) / 1_000_000;
 }
@@ -580,7 +589,7 @@ function auditRecordHash(entry: Omit<AuditEntry, "hash">): string {
 }
 
 const AUDIT_ACTIONS = new Set(["chat", "agent-run", "mcp", "tool", "connector", "send-message", "gift", "finance", "delete-data", "change-permission", "publish", "sign", "quote", "spend", "unknown"]);
-const AUDIT_MODELS = new Set(["mock", "muse-spark-1.3", "unknown"]);
+const AUDIT_MODELS = new Set(["mock", "simulation", "angel-ai", "gemini-3.5-flash-lite", "gpt-6-luna", "muse-ember-1.1", "muse-spark-1.3", "unknown"]);
 const AUDIT_DECISIONS = new Set(["ALLOW", "DENY", "CANCELLED", "ERROR", "REQUIRE_APPROVAL", "REVIEW"]);
 function safeAuditToken(value: string, allowed: Set<string>): string {
   return allowed.has(value) ? value : "unknown";

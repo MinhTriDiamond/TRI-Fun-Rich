@@ -30,10 +30,13 @@ import {
 import {
   DEFAULT_BRAIN_CONTROL,
   LAYER2B_PACKAGE,
+  PROVIDER_PACKAGE,
   applyCapabilities,
   migrateAngelPreviewControl,
   buildLayer2BControl,
   isLayer2BControl,
+  buildProviderPackageControl,
+  isProviderPackageControl,
   canonicalBrainControlConfig,
   validateControlConfig,
   type BrainControlConfig,
@@ -235,6 +238,14 @@ interface DurableReservation {
   dayKey: string;
   monthKey: string;
   overCap: boolean;
+  provider?: string;
+  model?: string;
+}
+export interface ProviderBudgetState {
+  dailyCapUsd: number;
+  monthlyCapUsd: number;
+  capBreached: boolean;
+  periods: Record<string, { heldUsd: number; spentUsd: number }>;
 }
 interface DurableAuditEntry {
   seq: number;
@@ -313,6 +324,8 @@ interface DurableState {
   angelPreviewMigrationApplied?: boolean;
   approvals: Record<string, ApprovalRecord>;
   systemInstructionsApproval: SystemInstructionsApproval | null;
+  systemInstructionsApprovals?: Record<string, SystemInstructionsApproval>;
+  providerBudgets?: Record<string, ProviderBudgetState>;
 }
 
 export function brainControlConfigSha256(
@@ -330,7 +343,7 @@ const periodKeys = (nowMs: number) => {
   return { dayKey: iso.slice(0, 10), monthKey: iso.slice(0, 7) };
 };
 const AUDIT_ACTIONS = new Set(["chat", "emergency-stop", "budget-update", "admin-control", "unknown"]);
-const AUDIT_MODELS = new Set(["mock", "simulation", "fake", "muse-ember-1.1", "muse-spark-1.3", "muse-wonder-1.0", "gemini-specialist", "openai-specialist", "angel-ai", "unknown"]);
+const AUDIT_MODELS = new Set(["mock", "simulation", "fake", "muse-ember-1.1", "muse-spark-1.3", "muse-wonder-1.0", "gemini-3.5-flash-lite", "gpt-6-luna", "gemini-specialist", "openai-specialist", "angel-ai", "unknown"]);
 const AUDIT_DECISIONS = new Set(["allow", "deny", "cancelled", "error"]);
 const AUDIT_REASONS = new Set([
   "integrated-chat-completed", "integrated-chat-cancelled",
@@ -362,6 +375,8 @@ export class TriBrainDurableStateCore {
       existing.activeRequestId ??= null;
       existing.approvals ??= {};
       existing.systemInstructionsApproval ??= null;
+      existing.systemInstructionsApprovals ??= {};
+      existing.providerBudgets ??= {};
       existing.angelQuota ??= { periods: {}, reservations: {} };
       existing.emergency ??= { stopped: false, reason: "", state: "RUNNING", resumeGeneration: 0, resumeTransactionId: null };
       existing.emergency.state ??= existing.emergency.stopped ? "STOPPED" : "RUNNING";
@@ -390,6 +405,8 @@ export class TriBrainDurableStateCore {
       angelPreviewMigrationApplied: false,
       approvals: {},
       systemInstructionsApproval: null,
+      systemInstructionsApprovals: {},
+      providerBudgets: {},
       angelQuota: { periods: {}, reservations: {} },
     };
   }
@@ -462,22 +479,48 @@ export class TriBrainDurableStateCore {
     })));
   }
 
-  reserve(id: string, userId: string, estimateUsd: number, nowMs = Date.now()) {
+  reserve(id: string, userId: string, estimateUsd: number, nowMs = Date.now(),
+    provider?: string, model?: string) {
     return this.run((state) => {
       if (state.capBreached || state.emergency.stopped || state.emergency.state !== "RUNNING") return null;
       if (!id || !validAmount(estimateUsd) || state.reservations[id]) return null;
+      const paidRoute = PROVIDER_PACKAGE.routes.find((route) =>
+        route.provider === provider && route.model === model);
+      const providerBudget = provider ? state.providerBudgets?.[provider] : undefined;
+      // A paid specialist can reserve only inside the activated
+      // provider package, with its own 0.50/day and 10/month ledger.
+      // ANGEL AI and deterministic identity reserve 0 USD and do not
+      // need a paid-provider budget.
+      if (estimateUsd > 0 && (!paidRoute || !providerBudget ||
+          providerBudget.capBreached ||
+          providerBudget.dailyCapUsd !== PROVIDER_PACKAGE.dailyCapUsd ||
+          providerBudget.monthlyCapUsd !== PROVIDER_PACKAGE.monthlyCapUsd)) return null;
       const { dayKey, monthKey } = periodKeys(nowMs);
       const day = this.period(state, `d:${dayKey}`);
       const month = this.period(state, `m:${monthKey}`);
       if (day.spentUsd + day.heldUsd + estimateUsd > state.dailyCapUsd) return null;
       if (month.spentUsd + month.heldUsd + estimateUsd > state.monthlyCapUsd) return null;
+      let providerDay: { heldUsd: number; spentUsd: number } | undefined;
+      let providerMonth: { heldUsd: number; spentUsd: number } | undefined;
+      if (paidRoute && providerBudget) {
+        providerDay = providerBudget.periods[`d:${dayKey}`] ??= { heldUsd: 0, spentUsd: 0 };
+        providerMonth = providerBudget.periods[`m:${monthKey}`] ??= { heldUsd: 0, spentUsd: 0 };
+        if (providerDay.spentUsd + providerDay.heldUsd + estimateUsd >
+            providerBudget.dailyCapUsd) return null;
+        if (providerMonth.spentUsd + providerMonth.heldUsd + estimateUsd >
+            providerBudget.monthlyCapUsd) return null;
+      }
       const r: DurableReservation = {
         id, userId, estimateUsd, actualUsd: null, state: "held",
-        dayKey, monthKey, overCap: false,
+        dayKey, monthKey, overCap: false, provider, model,
       };
       state.reservations[id] = r;
       day.heldUsd += estimateUsd;
       month.heldUsd += estimateUsd;
+      if (providerDay && providerMonth) {
+        providerDay.heldUsd += estimateUsd;
+        providerMonth.heldUsd += estimateUsd;
+      }
       return { ...r };
     });
   }
@@ -500,10 +543,26 @@ export class TriBrainDurableStateCore {
       month.heldUsd -= r.estimateUsd;
       day.spentUsd += actualUsd;
       month.spentUsd += actualUsd;
+      let providerOverCap = false;
+      const providerBudget = r.provider ? state.providerBudgets?.[r.provider] : undefined;
+      if (providerBudget) {
+        const pDay = providerBudget.periods[`d:${r.dayKey}`] ??= { heldUsd: 0, spentUsd: 0 };
+        const pMonth = providerBudget.periods[`m:${r.monthKey}`] ??= { heldUsd: 0, spentUsd: 0 };
+        providerOverCap =
+          pDay.spentUsd + pDay.heldUsd - r.estimateUsd + actualUsd > providerBudget.dailyCapUsd ||
+          pMonth.spentUsd + pMonth.heldUsd - r.estimateUsd + actualUsd > providerBudget.monthlyCapUsd;
+        pDay.heldUsd -= r.estimateUsd;
+        pMonth.heldUsd -= r.estimateUsd;
+        pDay.spentUsd += actualUsd;
+        pMonth.spentUsd += actualUsd;
+        if (providerOverCap) providerBudget.capBreached = true;
+      }
       r.actualUsd = actualUsd;
-      r.overCap = overDaily || overMonthly;
+      r.overCap = overDaily || overMonthly || providerOverCap;
       r.state = "settled";
-      if (r.overCap) state.capBreached = true;
+      // A single-provider breach locks that provider. Only a total
+      // ledger breach locks every paid route through capBreached.
+      if (overDaily || overMonthly) state.capBreached = true;
       return { ...r };
     });
   }
@@ -514,6 +573,13 @@ export class TriBrainDurableStateCore {
       if (!r || r.state !== "held") return false;
       this.period(state, `d:${r.dayKey}`).heldUsd -= r.estimateUsd;
       this.period(state, `m:${r.monthKey}`).heldUsd -= r.estimateUsd;
+      const providerBudget = r.provider ? state.providerBudgets?.[r.provider] : undefined;
+      if (providerBudget) {
+        const pDay = providerBudget.periods[`d:${r.dayKey}`] ??= { heldUsd: 0, spentUsd: 0 };
+        const pMonth = providerBudget.periods[`m:${r.monthKey}`] ??= { heldUsd: 0, spentUsd: 0 };
+        pDay.heldUsd -= r.estimateUsd;
+        pMonth.heldUsd -= r.estimateUsd;
+      }
       r.state = "released";
       return true;
     });
@@ -788,8 +854,22 @@ export class TriBrainDurableStateCore {
       month.heldUsd -= r.estimateUsd;
       day.spentUsd += actualUsd;
       month.spentUsd += actualUsd;
+      let providerOverCap = false;
+      const providerBudget = r.provider ? state.providerBudgets?.[r.provider] : undefined;
+      if (providerBudget) {
+        const pDay = providerBudget.periods[`d:${r.dayKey}`] ??= { heldUsd: 0, spentUsd: 0 };
+        const pMonth = providerBudget.periods[`m:${r.monthKey}`] ??= { heldUsd: 0, spentUsd: 0 };
+        providerOverCap =
+          pDay.spentUsd + pDay.heldUsd - r.estimateUsd + actualUsd > providerBudget.dailyCapUsd ||
+          pMonth.spentUsd + pMonth.heldUsd - r.estimateUsd + actualUsd > providerBudget.monthlyCapUsd;
+        pDay.heldUsd -= r.estimateUsd;
+        pMonth.heldUsd -= r.estimateUsd;
+        pDay.spentUsd += actualUsd;
+        pMonth.spentUsd += actualUsd;
+        if (providerOverCap) providerBudget.capBreached = true;
+      }
       r.actualUsd = actualUsd;
-      r.overCap = over;
+      r.overCap = over || providerOverCap;
       r.state = "settled";
       if (over) state.capBreached = true;
       return { ...r };
@@ -952,6 +1032,280 @@ export class TriBrainDurableStateCore {
       systemInstructionsApproval: state.systemInstructionsApproval
         ? structuredClone(state.systemInstructionsApproval) : null,
     }));
+  }
+
+
+  providerPackageStatus(nowMs = Date.now()) {
+    return this.run((state) => {
+      const { dayKey, monthKey } = periodKeys(nowMs);
+      const providerBudgets: Record<string, ProviderBudgetState & {
+        dailyHeldUsd: number; dailySpentUsd: number;
+        monthlyHeldUsd: number; monthlySpentUsd: number;
+      }> = {};
+      for (const route of PROVIDER_PACKAGE.routes) {
+        const budget = state.providerBudgets?.[route.provider] ?? {
+          dailyCapUsd: 0, monthlyCapUsd: 0, capBreached: false, periods: {},
+        };
+        providerBudgets[route.provider] = {
+          ...structuredClone(budget),
+          dailyHeldUsd: budget.periods[`d:${dayKey}`]?.heldUsd ?? 0,
+          dailySpentUsd: budget.periods[`d:${dayKey}`]?.spentUsd ?? 0,
+          monthlyHeldUsd: budget.periods[`m:${monthKey}`]?.heldUsd ?? 0,
+          monthlySpentUsd: budget.periods[`m:${monthKey}`]?.spentUsd ?? 0,
+        };
+      }
+      return {
+        budget: {
+          dailyCapUsd: state.dailyCapUsd,
+          monthlyCapUsd: state.monthlyCapUsd,
+          budgetVersion: state.budgetVersion,
+          budgetApprovalId: state.budgetApprovalId,
+          capBreached: state.capBreached,
+        },
+        providerBudgets,
+        control: structuredClone(state.control),
+        emergency: { ...state.emergency },
+        activeRequestId: state.activeRequestId,
+        systemInstructionsApprovals: structuredClone(state.systemInstructionsApprovals ?? {}),
+      };
+    });
+  }
+
+  // One authenticated operator action activates the exact package Tri
+  // approved: ANGEL AI primary plus Gemini, OpenAI and Muse Ember as
+  // explicit specialists, each with a separate Durable budget ledger.
+  // Server facts must prove the gateway token and declarations are
+  // configured; provider keys themselves remain in AI Gateway BYOK.
+  activateProviderPackage(input: {
+    approvedBySubject: string;
+    approvedByEmail: string;
+    environment: string;
+    approvalNonce: string;
+    facts: CapabilityFacts;
+  }, nowMs = Date.now()): Promise<ProviderPackageActivationResult> {
+    return this.run((state): ProviderPackageActivationResult => {
+      const status = () => {
+        const { dayKey, monthKey } = periodKeys(nowMs);
+        const providerBudgets: ProviderPackageActivationResult["providerBudgets"] = {};
+        for (const route of PROVIDER_PACKAGE.routes) {
+          const budget = state.providerBudgets?.[route.provider] ?? {
+            dailyCapUsd: 0, monthlyCapUsd: 0, capBreached: false, periods: {},
+          };
+          providerBudgets[route.provider] = {
+            ...structuredClone(budget),
+            dailyHeldUsd: budget.periods[`d:${dayKey}`]?.heldUsd ?? 0,
+            dailySpentUsd: budget.periods[`d:${dayKey}`]?.spentUsd ?? 0,
+            monthlyHeldUsd: budget.periods[`m:${monthKey}`]?.heldUsd ?? 0,
+            monthlySpentUsd: budget.periods[`m:${monthKey}`]?.spentUsd ?? 0,
+          };
+        }
+        return providerBudgets;
+      };
+      const fail = (reason: string): ProviderPackageActivationResult => ({
+        ok: false, reason, alreadyActivated: false,
+        budget: {
+          dailyCapUsd: state.dailyCapUsd,
+          monthlyCapUsd: state.monthlyCapUsd,
+          budgetVersion: state.budgetVersion,
+          budgetApprovalId: state.budgetApprovalId,
+          capBreached: state.capBreached,
+        },
+        providerBudgets: status(),
+        control: structuredClone(state.control),
+        systemInstructionsApprovals: structuredClone(state.systemInstructionsApprovals ?? {}),
+      });
+      if (input.environment !== "preview") return fail("provider-package-preview-only");
+      if (!input.approvedBySubject || !input.approvedByEmail) {
+        return fail("provider-package-operator-required");
+      }
+      if (!/^[a-z0-9][a-z0-9-]{7,47}$/.test(input.approvalNonce)) {
+        return fail("provider-package-approval-nonce-invalid");
+      }
+      const angelFact = input.facts.providers["angel-ai"];
+      const angelModelFact = input.facts.models["angel-ai/angel-ai"];
+      if (!angelFact?.configured || !angelFact.approved ||
+          !angelModelFact?.configured || !angelModelFact.approved) {
+        return fail("provider-package-angel-not-ready");
+      }
+      for (const route of PROVIDER_PACKAGE.routes) {
+        const providerFact = input.facts.providers[route.provider];
+        const modelFact = input.facts.models[`${route.provider}/${route.model}`];
+        if (!providerFact?.configured || !modelFact?.configured) {
+          return fail(`provider-package-not-configured:${route.provider}`);
+        }
+      }
+      if (state.emergency.stopped || state.emergency.state !== "RUNNING") {
+        return fail("emergency-stop");
+      }
+      if (state.activeRequestId) return fail("provider-package-request-active");
+      if (state.capBreached) return fail("provider-package-cap-breached");
+      if (PROVIDER_PACKAGE.routes.some((route) =>
+        state.providerBudgets?.[route.provider]?.capBreached)) {
+        return fail("provider-package-provider-cap-breached");
+      }
+
+      const exactTotalBudget =
+        state.dailyCapUsd === PROVIDER_PACKAGE.totalDailyCapUsd &&
+        state.monthlyCapUsd === PROVIDER_PACKAGE.totalMonthlyCapUsd;
+      const approvalsValid = PROVIDER_PACKAGE.routes.every((route) =>
+        verifySystemInstructionsApproval(
+          state.systemInstructionsApprovals?.[`${route.provider}/${route.model}`],
+          {
+            environment: input.environment,
+            provider: route.provider,
+            model: route.model,
+            dailyCapUsd: PROVIDER_PACKAGE.dailyCapUsd,
+            monthlyCapUsd: PROVIDER_PACKAGE.monthlyCapUsd,
+            budgetVersion: state.budgetVersion,
+            budgetApprovalId: state.budgetApprovalId,
+          }, nowMs));
+      const budgetsExact = PROVIDER_PACKAGE.routes.every((route) => {
+        const budget = state.providerBudgets?.[route.provider];
+        return budget?.dailyCapUsd === PROVIDER_PACKAGE.dailyCapUsd &&
+          budget.monthlyCapUsd === PROVIDER_PACKAGE.monthlyCapUsd &&
+          !budget.capBreached;
+      });
+      if (exactTotalBudget && approvalsValid && budgetsExact &&
+          isProviderPackageControl(state.control)) {
+        return {
+          ok: true, reason: "provider-package-already-activated",
+          alreadyActivated: true,
+          budget: {
+            dailyCapUsd: state.dailyCapUsd,
+            monthlyCapUsd: state.monthlyCapUsd,
+            budgetVersion: state.budgetVersion,
+            budgetApprovalId: state.budgetApprovalId,
+            capBreached: state.capBreached,
+          },
+          providerBudgets: status(),
+          control: structuredClone(state.control),
+          systemInstructionsApprovals: structuredClone(state.systemInstructionsApprovals ?? {}),
+        };
+      }
+
+      const nowIso = new Date(nowMs).toISOString();
+      const shortExpiry = new Date(nowMs + 15 * 60_000).toISOString();
+      const approvalExpiry = new Date(nowMs + 30 * 24 * 3600_000).toISOString();
+      const budgetVersion = exactTotalBudget
+        ? state.budgetVersion : state.budgetVersion + 1;
+      const budgetApprovalId = exactTotalBudget
+        ? state.budgetApprovalId
+        : `provider-package-budget-v${budgetVersion}-${input.approvalNonce}`;
+      const adminApprovalId =
+        `provider-package-admin-v${state.control.version + 1}-${input.approvalNonce}`;
+      const instructionApprovalIds = PROVIDER_PACKAGE.routes.map((route) =>
+        `provider-package-instructions-${route.provider}-${input.approvalNonce}`);
+      if (state.approvals[adminApprovalId] ||
+          instructionApprovalIds.some((id) => state.approvals[id]) ||
+          (!exactTotalBudget && state.approvals[budgetApprovalId])) {
+        return fail("provider-package-approval-id-conflict");
+      }
+
+      const approvedFacts: CapabilityFacts = structuredClone(input.facts);
+      for (const route of PROVIDER_PACKAGE.routes) {
+        approvedFacts.providers[route.provider] = { configured: true, approved: true };
+        approvedFacts.models[`${route.provider}/${route.model}`] = {
+          configured: true, approved: true,
+        };
+      }
+      const candidate = applyCapabilities(buildProviderPackageControl(
+        state.control, adminApprovalId, input.approvedByEmail, nowIso,
+      ), approvedFacts);
+      const validation = validateControlConfig(candidate);
+      if (!validation.ok) return fail("provider-package-control-invalid");
+      const configSha256 = brainControlConfigSha256(candidate);
+
+      if (!exactTotalBudget) {
+        state.approvals[budgetApprovalId] = {
+          id: budgetApprovalId, scope: "budget",
+          approvedBySubject: input.approvedBySubject,
+          approvedByEmail: input.approvedByEmail,
+          environment: input.environment,
+          budgetVersion,
+          dailyCapUsd: PROVIDER_PACKAGE.totalDailyCapUsd,
+          monthlyCapUsd: PROVIDER_PACKAGE.totalMonthlyCapUsd,
+          createdAtUtc: nowIso, expiresAtUtc: shortExpiry,
+          consumedAtUtc: nowIso,
+        };
+        state.dailyCapUsd = PROVIDER_PACKAGE.totalDailyCapUsd;
+        state.monthlyCapUsd = PROVIDER_PACKAGE.totalMonthlyCapUsd;
+        state.budgetVersion = budgetVersion;
+        state.budgetApprovalId = budgetApprovalId;
+      }
+      state.providerBudgets ??= {};
+      state.systemInstructionsApprovals ??= {};
+      PROVIDER_PACKAGE.routes.forEach((route, index) => {
+        const existing = state.providerBudgets![route.provider];
+        state.providerBudgets![route.provider] = {
+          dailyCapUsd: PROVIDER_PACKAGE.dailyCapUsd,
+          monthlyCapUsd: PROVIDER_PACKAGE.monthlyCapUsd,
+          capBreached: existing?.capBreached ?? false,
+          periods: existing?.periods ?? {},
+        };
+        const instructionsApprovalId = instructionApprovalIds[index];
+        state.approvals[instructionsApprovalId] = {
+          id: instructionsApprovalId, scope: "system-instructions",
+          approvedBySubject: input.approvedBySubject,
+          approvedByEmail: input.approvedByEmail,
+          environment: input.environment,
+          budgetVersion, budgetApprovalId,
+          dailyCapUsd: PROVIDER_PACKAGE.dailyCapUsd,
+          monthlyCapUsd: PROVIDER_PACKAGE.monthlyCapUsd,
+          provider: route.provider,
+          model: route.model,
+          instructionsVersion: SYSTEM_INSTRUCTIONS_VERSION,
+          instructionsSha256: SYSTEM_INSTRUCTIONS_SHA256,
+          createdAtUtc: nowIso, expiresAtUtc: approvalExpiry,
+        };
+        state.systemInstructionsApprovals![`${route.provider}/${route.model}`] = {
+          approvalId: instructionsApprovalId,
+          approvedBySubject: input.approvedBySubject,
+          approvedByEmail: input.approvedByEmail,
+          environment: input.environment,
+          provider: route.provider,
+          model: route.model,
+          instructionsVersion: SYSTEM_INSTRUCTIONS_VERSION,
+          instructionsSha256: SYSTEM_INSTRUCTIONS_SHA256,
+          dailyCapUsd: PROVIDER_PACKAGE.dailyCapUsd,
+          monthlyCapUsd: PROVIDER_PACKAGE.monthlyCapUsd,
+          budgetVersion, budgetApprovalId,
+          expiresAtUtc: approvalExpiry,
+        };
+      });
+      state.approvals[adminApprovalId] = {
+        id: adminApprovalId, scope: "admin-control",
+        approvedBySubject: input.approvedBySubject,
+        approvedByEmail: input.approvedByEmail,
+        environment: input.environment,
+        configVersion: candidate.version, configSha256,
+        createdAtUtc: nowIso, expiresAtUtc: shortExpiry,
+        consumedAtUtc: nowIso,
+      };
+      state.controlHistory.push(structuredClone(state.control));
+      if (state.controlHistory.length > 20) state.controlHistory.shift();
+      state.control = candidate;
+      this.appendAuditState(state, {
+        requestId: adminApprovalId,
+        userId: input.approvedBySubject,
+        action: "admin-control",
+        model: "angel-ai",
+        decision: "allow",
+        reason: "admin-control-updated",
+      });
+      return {
+        ok: true, reason: "provider-package-activated", alreadyActivated: false,
+        budget: {
+          dailyCapUsd: state.dailyCapUsd,
+          monthlyCapUsd: state.monthlyCapUsd,
+          budgetVersion: state.budgetVersion,
+          budgetApprovalId: state.budgetApprovalId,
+          capBreached: state.capBreached,
+        },
+        providerBudgets: status(),
+        control: structuredClone(state.control),
+        systemInstructionsApprovals: structuredClone(state.systemInstructionsApprovals),
+      };
+    });
   }
 
   // One authenticated operator action, one serialized Durable
@@ -1261,8 +1615,22 @@ export interface Layer2BActivationResult {
   systemInstructionsApproval: SystemInstructionsApproval | null;
 }
 
+export interface ProviderPackageActivationResult {
+  ok: boolean;
+  reason: string;
+  alreadyActivated: boolean;
+  budget: Layer2BActivationResult["budget"];
+  providerBudgets: Record<string, ProviderBudgetState & {
+    dailyHeldUsd: number; dailySpentUsd: number;
+    monthlyHeldUsd: number; monthlySpentUsd: number;
+  }>;
+  control: BrainControlConfig;
+  systemInstructionsApprovals: Record<string, SystemInstructionsApproval>;
+}
+
 export interface DurableAuthority {
-  reserve(id: string, userId: string, estimateUsd: number, nowMs?: number): Promise<unknown>;
+  reserve(id: string, userId: string, estimateUsd: number, nowMs?: number,
+    provider?: string, model?: string): Promise<unknown>;
   settle(id: string, actualUsd: number): Promise<unknown>;
   release(id: string): Promise<boolean>;
   markUncertain(id: string): Promise<boolean>;
@@ -1335,6 +1703,19 @@ export interface DurableAuthority {
     environment: string; approvalNonce: string;
     facts: CapabilityFacts;
   }): Promise<Layer2BActivationResult>;
+  providerPackageStatus(): Promise<{
+    budget: Layer2BActivationResult["budget"];
+    providerBudgets: ProviderPackageActivationResult["providerBudgets"];
+    control: BrainControlConfig;
+    emergency: EmergencyStatus;
+    activeRequestId: string | null;
+    systemInstructionsApprovals: Record<string, SystemInstructionsApproval>;
+  }>;
+  activateProviderPackage(input: {
+    approvedBySubject: string; approvedByEmail: string;
+    environment: string; approvalNonce: string;
+    facts: CapabilityFacts;
+  }): Promise<ProviderPackageActivationResult>;
   reserveAngelQuota(input: {
     id: string; userId: string; dailyCap: number; monthlyCap: number;
     provider?: string; environment?: string; scope?: string;
@@ -1382,7 +1763,9 @@ export class TriBrainStateDurableObject {
       case "/emergency-resume-complete": return json(await this.core.completeEmergencyResume(String(body.resumeTransactionId ?? ""), Number(body.resumeGeneration)));
       case "/emergency-resume-abort": return json(await this.core.abortEmergencyResume(String(body.resumeTransactionId ?? ""), Number(body.resumeGeneration), String(body.reason ?? "operator-stop")));
       case "/reserve":
-        return json(await this.core.reserve(String(body.id), String(body.userId), Number(body.estimateUsd), body.nowMs));
+        return json(await this.core.reserve(String(body.id), String(body.userId), Number(body.estimateUsd), body.nowMs,
+          typeof body.provider === "string" ? body.provider : undefined,
+          typeof body.model === "string" ? body.model : undefined));
       case "/settle": return json(await this.core.settle(String(body.id), Number(body.actualUsd)));
       case "/release": return json(await this.core.release(String(body.id)));
       case "/mark-uncertain": return json(await this.core.markUncertain(String(body.id)));
@@ -1409,6 +1792,8 @@ export class TriBrainStateDurableObject {
       case "/control-rollback": return json(await this.core.rollbackControl(body as Parameters<TriBrainDurableStateCore["rollbackControl"]>[0]));
       case "/layer2b-status": return json(await this.core.layer2bStatus());
       case "/layer2b-activate": return json(await this.core.activateLayer2B(body as Parameters<TriBrainDurableStateCore["activateLayer2B"]>[0]));
+      case "/provider-package-status": return json(await this.core.providerPackageStatus());
+      case "/provider-package-activate": return json(await this.core.activateProviderPackage(body as Parameters<TriBrainDurableStateCore["activateProviderPackage"]>[0]));
       case "/angel-quota-reserve": return json(await this.core.reserveAngelQuota(body as Parameters<TriBrainDurableStateCore["reserveAngelQuota"]>[0], body.nowMs));
       case "/angel-quota-mark": return json(await this.core.markAngelQuota(String(body.id), body.next));
       case "/angel-quota-status": return json(await this.core.angelQuotaStatus(Number(body.dailyCap), Number(body.monthlyCap), body.nowMs));
@@ -1541,8 +1926,9 @@ export class DurableStateClient implements DurableAuthority {
     if (!response.ok || !parsed?.ok) throw new Error(`durable-state-call-failed:${path}`);
     return parsed.value as T;
   }
-  reserve(id: string, userId: string, estimateUsd: number, nowMs?: number) {
-    return this.call("/reserve", { id, userId, estimateUsd, nowMs });
+  reserve(id: string, userId: string, estimateUsd: number, nowMs?: number,
+    provider?: string, model?: string) {
+    return this.call("/reserve", { id, userId, estimateUsd, nowMs, provider, model });
   }
   settle(id: string, actualUsd: number) { return this.call("/settle", { id, actualUsd }); }
   release(id: string) { return this.call<boolean>("/release", { id }); }
@@ -1635,6 +2021,14 @@ export class DurableStateClient implements DurableAuthority {
   }
   activateLayer2B(input: Parameters<DurableAuthority["activateLayer2B"]>[0]) {
     return this.call<Layer2BActivationResult>("/layer2b-activate", { ...input });
+  }
+  providerPackageStatus() {
+    return this.call<Awaited<ReturnType<DurableAuthority["providerPackageStatus"]>>>(
+      "/provider-package-status",
+    );
+  }
+  activateProviderPackage(input: Parameters<DurableAuthority["activateProviderPackage"]>[0]) {
+    return this.call<ProviderPackageActivationResult>("/provider-package-activate", { ...input });
   }
   reserveAngelQuota(input: Parameters<DurableAuthority["reserveAngelQuota"]>[0], nowMs?: number) {
     return this.call<AngelQuotaReservation | null>("/angel-quota-reserve", { ...input, nowMs });
@@ -2012,8 +2406,9 @@ export function maxCallCostUsd(
   inputTokens: number,
   maxOutputTokens: number,
   cachedInputTokens = 0,
+  cacheWriteTokens = 0,
 ): number {
   return estimateCostUsd(
-    model, inputTokens, maxOutputTokens, cachedInputTokens,
+    model, inputTokens, maxOutputTokens, cachedInputTokens, cacheWriteTokens,
   );
 }

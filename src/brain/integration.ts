@@ -40,6 +40,7 @@ import {
 } from "./provider";
 import { maxCallCostUsd } from "./layer2a";
 import {
+  PROVIDER_PACKAGE,
   migrateAngelPreviewControl,
   selectFallback,
   selectRoute,
@@ -97,6 +98,7 @@ export interface IntegratedGatewayDeps {
   checkpointSecretRotationApproved?: boolean;
   environment?: string;
   systemInstructionsApproval?: SystemInstructionsApproval;
+  systemInstructionsApprovals?: Record<string, SystemInstructionsApproval>;
   maxInputTokens?: number;
   maxOutputTokens?: number;
   timeoutMs?: number;
@@ -111,6 +113,7 @@ export interface IntegratedChatRequest {
   context?: string;
   action?: string;
   model?: string;
+  maxOutputTokens?: number;
   idempotencyKey: string;
   historyPartition?: unknown;
   // Deliberately ignored if present: users never choose provider URL,
@@ -224,7 +227,7 @@ export async function recoverAuditCheckpoint(
 
 function safeFailureReason(error: unknown): string {
   const message = error instanceof Error ? error.message : "";
-  return /^(angel-ai-(?:http-\d{3}(?:-[a-z0-9][a-z0-9_-]{0,47})?|empty-response|request-failed|key-missing|error-[a-z0-9][a-z0-9_-]{0,47})|provider-timeout|aborted)$/
+  return /^(angel-ai-(?:http-\d{3}(?:-[a-z0-9][a-z0-9_-]{0,47})?|empty-response|request-failed|key-missing|error-[a-z0-9][a-z0-9_-]{0,47})|provider-(?:http-\d{3}(?:-[a-z0-9][a-z0-9_-]{0,47})?|empty-response|request-failed|gateway-token-missing|gateway-url-invalid|redirect-blocked|route-not-approved|token-limit-invalid|input-token-limit-exceeded)|provider-timeout|aborted)$/
     .test(message) ? message : "provider-error";
 }
 
@@ -530,14 +533,19 @@ export class IntegratedTriGateway {
       } catch {
         return failAfterClaim(503, "fail-closed-durable-state-unreadable");
       }
+      const paidRoute = PROVIDER_PACKAGE.routes.some((candidate) =>
+        candidate.provider === route.provider && candidate.model === route.model);
+      const approval = paidRoute
+        ? this.deps.systemInstructionsApprovals?.[`${route.provider}/${route.model}`]
+        : this.deps.systemInstructionsApproval;
       if (!verifySystemInstructionsApproval(
-        this.deps.systemInstructionsApproval,
+        approval,
         {
           environment: this.deps.environment ?? context.environment ?? "",
           provider: route.provider,
           model: route.model,
-          dailyCapUsd: snapshot.dailyCapUsd,
-          monthlyCapUsd: snapshot.monthlyCapUsd,
+          dailyCapUsd: paidRoute ? PROVIDER_PACKAGE.dailyCapUsd : snapshot.dailyCapUsd,
+          monthlyCapUsd: paidRoute ? PROVIDER_PACKAGE.monthlyCapUsd : snapshot.monthlyCapUsd,
           budgetVersion: snapshot.budgetVersion,
           budgetApprovalId: snapshot.budgetApprovalId,
         },
@@ -547,7 +555,10 @@ export class IntegratedTriGateway {
     }
 
     const maxInputTokens = this.deps.maxInputTokens ?? PILOT_MAX_INPUT_TOKENS;
-    const maxOutputTokens = this.deps.maxOutputTokens ?? PILOT_MAX_OUTPUT_TOKENS;
+    const requestedMaxOutput = req.maxOutputTokens;
+    const maxOutputTokens = requestedMaxOutput === undefined
+      ? this.deps.maxOutputTokens ?? PILOT_MAX_OUTPUT_TOKENS
+      : Math.min(requestedMaxOutput, this.deps.maxOutputTokens ?? PILOT_MAX_OUTPUT_TOKENS);
     if (!validTokenLimit(maxInputTokens, PILOT_MAX_INPUT_TOKENS) ||
         !validTokenLimit(maxOutputTokens, PILOT_MAX_OUTPUT_TOKENS)) {
       return failAfterClaim(503, "token-limit-invalid");
@@ -591,7 +602,8 @@ export class IntegratedTriGateway {
     let reservation: unknown = null;
     try {
       reservation = await authority.reserve(
-        requestId, principal.userId, estimateUsd,
+        requestId, principal.userId, estimateUsd, undefined,
+        route.provider, route.model,
       );
     } catch {
       await authority.releaseExecution(requestId).catch(() => undefined);
@@ -929,7 +941,7 @@ export class IntegratedTriGateway {
         self.usages.set(requestId, usage);
         const actualUsd = maxCallCostUsd(
           route.priceModel, usage.inputTokens, usage.outputTokens,
-          usage.cachedInputTokens ?? 0,
+          usage.cachedInputTokens ?? 0, usage.cacheWriteTokens ?? 0,
         );
         if (!Number.isFinite(actualUsd) || actualUsd < 0) {
           await authority.markUncertain(requestId).catch(() => undefined);

@@ -25,6 +25,8 @@ import {
   capabilityFactsFromEnv,
   layer2bApprovalValid,
   layer2bEnvReadiness,
+  providerPackageApprovalValid,
+  providerPackageEnvReadiness,
   type ChatEnv,
 } from "../chat";
 
@@ -64,8 +66,11 @@ export async function onRequest(context: {
     env.TRI_BRAIN_STATE.idFromName("tri-brain-pilot-authority"),
   );
   const authority = new DurableStateClient(stub, env.TRI_BRAIN_INTERNAL_TOKEN);
-  const layer2bStatus = await authority.layer2bStatus().catch(() => null);
-  const facts = capabilityFactsFromEnv(env, layer2bStatus);
+  const [layer2bStatus, providerStatus] = await Promise.all([
+    authority.layer2bStatus().catch(() => null),
+    authority.providerPackageStatus().catch(() => null),
+  ]);
+  const facts = capabilityFactsFromEnv(env, layer2bStatus, providerStatus);
   const checkpointStore: CheckpointStore | undefined =
     env.TRI_BRAIN_CHECKPOINT ? {
       async get() {
@@ -134,6 +139,8 @@ export async function onRequest(context: {
     ).catch(() => null);
     const readiness = layer2bEnvReadiness(env);
     const activated = layer2bApprovalValid(env, layer2bStatus);
+    const packageReadiness = providerPackageEnvReadiness(env);
+    const packageActivated = providerPackageApprovalValid(env, providerStatus);
     return Response.json({
       ok: true,
       control,
@@ -145,6 +152,24 @@ export async function onRequest(context: {
         approved: facts.providers["angel-ai"]?.approved ?? false,
         quota: angelQuota,
         quotaStatus: "tri-durable-cap-provider-unverified",
+      },
+      providerPackage: {
+        activated: packageActivated,
+        ready: packageReadiness.ready && !packageActivated &&
+          !layer2bStatus.emergency.stopped &&
+          !layer2bStatus.activeRequestId &&
+          !layer2bStatus.budget.capBreached,
+        blockers: packageReadiness.blockers,
+        dailyCapUsd: 0.5,
+        monthlyCapUsd: 10,
+        totalDailyCapUsd: 1.5,
+        totalMonthlyCapUsd: 30,
+        routes: [
+          { provider: "google-gemini", model: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite" },
+          { provider: "openai", model: "gpt-6-luna", label: "GPT-6 Luna" },
+          { provider: "meta-model-api", model: "muse-ember-1.1", label: "Muse Ember 1.1" },
+        ],
+        providerBudgets: providerStatus?.providerBudgets ?? {},
       },
       layer2b: {
         activated,
@@ -241,7 +266,7 @@ export async function onRequest(context: {
     }
     if (!result.alreadyActivated) await writeCheckpoint();
     const status = await authority.layer2bStatus();
-    const updatedFacts = capabilityFactsFromEnv(env, status);
+    const updatedFacts = capabilityFactsFromEnv(env, status, providerStatus);
     return Response.json({
       ...result,
       control: await authority.getControl(updatedFacts),
@@ -250,6 +275,60 @@ export async function onRequest(context: {
         ready: false,
         blockers: [],
         angelAiKnowledge: "ANGEL_AI_CHAT_PREVIEW_QUOTA_GOVERNED",
+      },
+    });
+  }
+
+
+  // One-touch provider package approved by Tri 30/12/2026. ANGEL AI
+  // stays primary; Gemini, OpenAI and Muse Ember become explicit
+  // specialists with separate 0.50/day and 10/month Durable ledgers.
+  if (body.action === "activate-provider-package") {
+    if (body.confirmProviderPackage !== true) {
+      return Response.json(
+        { ok: false, reason: "provider-package-confirmation-required" },
+        { status: 400 },
+      );
+    }
+    const readiness = providerPackageEnvReadiness(env);
+    if (!readiness.ready) {
+      return Response.json(
+        { ok: false, reason: "provider-package-not-ready",
+          blockers: readiness.blockers },
+        { status: 409 },
+      );
+    }
+    const result = await authority.activateProviderPackage({
+      approvedBySubject: principal.userId,
+      approvedByEmail: principal.email,
+      environment,
+      approvalNonce: crypto.randomUUID().replaceAll("-", "").slice(0, 24),
+      facts,
+    });
+    if (!result.ok) return Response.json(result, { status: 409 });
+    if (!result.alreadyActivated) await writeCheckpoint();
+    const [status, updatedProviderStatus] = await Promise.all([
+      authority.layer2bStatus(),
+      authority.providerPackageStatus(),
+    ]);
+    const updatedFacts = capabilityFactsFromEnv(env, status, updatedProviderStatus);
+    return Response.json({
+      ...result,
+      control: await authority.getControl(updatedFacts),
+      providerPackage: {
+        activated: providerPackageApprovalValid(env, updatedProviderStatus),
+        ready: false,
+        blockers: [],
+        dailyCapUsd: 0.5,
+        monthlyCapUsd: 10,
+        totalDailyCapUsd: 1.5,
+        totalMonthlyCapUsd: 30,
+        routes: [
+          { provider: "google-gemini", model: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite" },
+          { provider: "openai", model: "gpt-6-luna", label: "GPT-6 Luna" },
+          { provider: "meta-model-api", model: "muse-ember-1.1", label: "Muse Ember 1.1" },
+        ],
+        providerBudgets: updatedProviderStatus.providerBudgets,
       },
     });
   }

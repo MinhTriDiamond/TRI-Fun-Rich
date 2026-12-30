@@ -22,11 +22,17 @@ import {
   type DurableObjectStub,
   type SystemInstructionsApproval,
 } from "../../src/brain/layer2a";
-import { createAngelAiProvider, createSimulationProvider } from "../../src/brain/provider";
+import {
+  createAngelAiProvider,
+  createCloudflareByokProvider,
+  createSimulationProvider,
+} from "../../src/brain/provider";
 import {
   LAYER2B_PACKAGE,
+  PROVIDER_PACKAGE,
   SIMULATION_ONLY_CAPABILITIES,
   isLayer2BControl,
+  isProviderPackageControl,
   type CapabilityFacts,
 } from "../../src/brain/admin-control";
 
@@ -66,6 +72,10 @@ export interface ChatEnv {
   TRI_AI_GATEWAY_AUTH_TOKEN?: string;
   TRI_ENDPOINT_ORIGIN_ALLOWLIST?: string;
   TRI_MODEL_ALLOWLIST?: string;
+  TRI_AI_GATEWAY_BASE_URL?: string;
+  TRI_PROVIDER_MODEL_ALLOWLIST?: string;
+  TRI_PROVIDER_DAILY_BUDGET_USD?: string;
+  TRI_PROVIDER_MONTHLY_BUDGET_USD?: string;
 }
 
 // Server-side capability facts. Configured means exact server-only
@@ -139,6 +149,80 @@ export function layer2bApprovalValid(
         budgetApprovalId: status.budget.budgetApprovalId,
       });
 }
+
+export interface ProviderPackageEnvReadiness {
+  ready: boolean;
+  blockers: string[];
+  configured: boolean;
+}
+// Exact declarations for the 30/12/2026 Private Preview package.
+// Provider keys are not Pages env values: they stay in AI Gateway
+// Provider Keys. Only the gateway Run token is a Pages Preview secret.
+export function providerPackageEnvReadiness(
+  env: ChatEnv,
+): ProviderPackageEnvReadiness {
+  const blockers: string[] = [];
+  if (env.TRI_BRAIN_ENVIRONMENT !== "preview") blockers.push("preview-only");
+  if (!env.TRI_ANGEL_AI_API_KEY || !angelQuotaCapsFromEnv(env).valid) {
+    blockers.push("angel-ai-not-ready");
+  }
+  if (!env.TRI_AI_GATEWAY_AUTH_TOKEN) blockers.push("gateway-token-missing");
+  const base = env.TRI_AI_GATEWAY_BASE_URL ?? "";
+  if (!/^https:\/\/gateway\.ai\.cloudflare\.com\/v1\/[a-f0-9]{32}\/tri-brain-private-preview$/.test(base)) {
+    blockers.push("gateway-base-url-mismatch");
+  }
+  const expectedModels = PROVIDER_PACKAGE.routes.map((route) => route.model);
+  const allowlist = (env.TRI_PROVIDER_MODEL_ALLOWLIST ?? "")
+    .split(",").map((value) => value.trim()).filter(Boolean);
+  if (allowlist.length !== expectedModels.length ||
+      expectedModels.some((model) => !allowlist.includes(model))) {
+    blockers.push("provider-model-allowlist-mismatch");
+  }
+  if (Number(env.TRI_PROVIDER_DAILY_BUDGET_USD) !== PROVIDER_PACKAGE.dailyCapUsd ||
+      Number(env.TRI_PROVIDER_MONTHLY_BUDGET_USD) !== PROVIDER_PACKAGE.monthlyCapUsd ||
+      Number(env.TRI_DAILY_BUDGET_USD) !== PROVIDER_PACKAGE.totalDailyCapUsd ||
+      Number(env.TRI_MONTHLY_BUDGET_USD) !== PROVIDER_PACKAGE.totalMonthlyCapUsd) {
+    blockers.push("provider-budget-declaration-mismatch");
+  }
+  if (env.TRI_MODEL_API_KEY || env.TRI_MODEL_ENDPOINT) {
+    blockers.push("direct-provider-key-or-endpoint-not-approved");
+  }
+  const configured = Boolean(env.TRI_AI_GATEWAY_AUTH_TOKEN &&
+    /^https:\/\/gateway\.ai\.cloudflare\.com\/v1\/[a-f0-9]{32}\/tri-brain-private-preview$/.test(base));
+  return { ready: blockers.length === 0, blockers, configured };
+}
+
+type DurableProviderPackageStatus = Awaited<
+  ReturnType<DurableStateClient["providerPackageStatus"]>>;
+export function providerPackageApprovalValid(
+  env: ChatEnv,
+  status: DurableProviderPackageStatus | null,
+): boolean {
+  if (!status || !providerPackageEnvReadiness(env).ready) return false;
+  if (status.budget.dailyCapUsd !== PROVIDER_PACKAGE.totalDailyCapUsd ||
+      status.budget.monthlyCapUsd !== PROVIDER_PACKAGE.totalMonthlyCapUsd ||
+      status.budget.capBreached || !isProviderPackageControl(status.control)) {
+    return false;
+  }
+  return PROVIDER_PACKAGE.routes.every((route) => {
+    const budget = status.providerBudgets[route.provider];
+    return budget?.dailyCapUsd === PROVIDER_PACKAGE.dailyCapUsd &&
+      budget.monthlyCapUsd === PROVIDER_PACKAGE.monthlyCapUsd &&
+      !budget.capBreached &&
+      verifySystemInstructionsApproval(
+        status.systemInstructionsApprovals[`${route.provider}/${route.model}`],
+        {
+          environment: "preview",
+          provider: route.provider,
+          model: route.model,
+          dailyCapUsd: PROVIDER_PACKAGE.dailyCapUsd,
+          monthlyCapUsd: PROVIDER_PACKAGE.monthlyCapUsd,
+          budgetVersion: status.budget.budgetVersion,
+          budgetApprovalId: status.budget.budgetApprovalId,
+        });
+  });
+}
+
 export function angelQuotaCapsFromEnv(env: ChatEnv): {
   dailyCap: number; monthlyCap: number; valid: boolean;
 } {
@@ -153,9 +237,13 @@ export function angelQuotaCapsFromEnv(env: ChatEnv): {
 export function capabilityFactsFromEnv(
   env: ChatEnv,
   status: DurableLayer2BStatus | null = null,
+  providerStatus: DurableProviderPackageStatus | null = null,
 ): CapabilityFacts {
   const readiness = layer2bEnvReadiness(env);
   const metaApproved = layer2bApprovalValid(env, status);
+  const packageReadiness = providerPackageEnvReadiness(env);
+  const packageApproved = providerPackageApprovalValid(env, providerStatus);
+  const packageConfigured = packageReadiness.configured;
   const angelConfigured = env.TRI_BRAIN_ENVIRONMENT === "preview" &&
     Boolean(env.TRI_ANGEL_AI_API_KEY);
   // Tri approved the Private Preview ANGEL route 28-29/12/2026 with
@@ -172,10 +260,11 @@ export function capabilityFactsFromEnv(
       ...SIMULATION_ONLY_CAPABILITIES.providers,
       "angel-ai": { configured: angelConfigured, approved: angelApproved },
       "meta-model-api": {
-        configured: readiness.configured, approved: metaApproved,
+        configured: readiness.configured || packageConfigured,
+        approved: metaApproved || packageApproved,
       },
-      "google-gemini": { configured: false, approved: false },
-      openai: { configured: false, approved: false },
+      "google-gemini": { configured: packageConfigured, approved: packageApproved },
+      openai: { configured: packageConfigured, approved: packageApproved },
     },
     models: {
       ...SIMULATION_ONLY_CAPABILITIES.models,
@@ -183,10 +272,16 @@ export function capabilityFactsFromEnv(
       "meta-model-api/muse-spark-1.3": {
         configured: readiness.configured, approved: metaApproved,
       },
-      "meta-model-api/muse-ember-1.1": { configured: false, approved: false },
+      "meta-model-api/muse-ember-1.1": {
+        configured: packageConfigured, approved: packageApproved,
+      },
       "meta-model-api/muse-wonder-1.0": { configured: false, approved: false },
-      "google-gemini/gemini-specialist": { configured: false, approved: false },
-      "openai/openai-specialist": { configured: false, approved: false },
+      "google-gemini/gemini-3.5-flash-lite": {
+        configured: packageConfigured, approved: packageApproved,
+      },
+      "openai/gpt-6-luna": {
+        configured: packageConfigured, approved: packageApproved,
+      },
     },
   };
 }
@@ -201,8 +296,13 @@ async function gatewayFromEnv(env: ChatEnv): Promise<IntegratedTriGateway | null
   );
   const authority = new DurableStateClient(stub, env.TRI_BRAIN_INTERNAL_TOKEN);
   let layer2bStatus: DurableLayer2BStatus | null = null;
-  try { layer2bStatus = await authority.layer2bStatus(); }
-  catch { return null; }
+  let providerStatus: DurableProviderPackageStatus | null = null;
+  try {
+    [layer2bStatus, providerStatus] = await Promise.all([
+      authority.layer2bStatus(),
+      authority.providerPackageStatus(),
+    ]);
+  } catch { return null; }
   const approval = layer2bStatus.systemInstructionsApproval ?? undefined;
   const approved = layer2bApprovalValid(env, layer2bStatus);
   // Legacy env value is accepted as an alias, canonical ID is simulation.
@@ -235,7 +335,7 @@ async function gatewayFromEnv(env: ChatEnv): Promise<IntegratedTriGateway | null
 
   const common = {
     authority,
-    controlFacts: capabilityFactsFromEnv(env, layer2bStatus),
+    controlFacts: capabilityFactsFromEnv(env, layer2bStatus, providerStatus),
     accessConfig: {
       teamDomain: env.TRI_ACCESS_TEAM_DOMAIN,
       audience: env.TRI_ACCESS_AUDIENCE,
@@ -249,6 +349,7 @@ async function gatewayFromEnv(env: ChatEnv): Promise<IntegratedTriGateway | null
       env.TRI_AUDIT_CHECKPOINT_ROTATION_APPROVED === "true",
     environment: env.TRI_BRAIN_ENVIRONMENT,
     systemInstructionsApproval: approval,
+    systemInstructionsApprovals: providerStatus.systemInstructionsApprovals,
     timeoutMs: Number(env.TRI_BRAIN_CHAT_TIMEOUT_MS) || undefined,
     angelQuota: angelQuotaCapsFromEnv(env),
   };
@@ -272,12 +373,21 @@ async function gatewayFromEnv(env: ChatEnv): Promise<IntegratedTriGateway | null
     if (env.TRI_BRAIN_ENVIRONMENT !== "preview" || !env.TRI_ANGEL_AI_API_KEY) return null;
     if (!angelQuotaCapsFromEnv(env).valid) return null;
     const adapter = createAngelAiProvider({ apiKey: env.TRI_ANGEL_AI_API_KEY });
+    const byok = (provider: "google-gemini" | "openai" | "meta-model-api") =>
+      createCloudflareByokProvider({
+        provider,
+        gatewayBaseUrl: env.TRI_AI_GATEWAY_BASE_URL,
+        gatewayAuthToken: env.TRI_AI_GATEWAY_AUTH_TOKEN,
+      });
     return new IntegratedTriGateway({
       ...common,
       provider: adapter,
       providers: {
         "simulation/simulation": createSimulationProvider(),
         "angel-ai/angel-ai": adapter,
+        "google-gemini/gemini-3.5-flash-lite": byok("google-gemini"),
+        "openai/gpt-6-luna": byok("openai"),
+        "meta-model-api/muse-ember-1.1": byok("meta-model-api"),
       },
       route: { provider: "angel-ai", model: "angel-ai", priceModel: "mock" },
     });
@@ -361,6 +471,8 @@ async function serveChat(
       historyPartition: payload.historyPartition,
       action: typeof payload.action === "string" ? payload.action : "chat",
       model: typeof payload.model === "string" ? payload.model : undefined,
+      maxOutputTokens: typeof payload.maxOutputTokens === "number"
+        ? payload.maxOutputTokens : undefined,
       idempotencyKey:
         request.headers.get("idempotency-key") ??
         String(payload.idempotencyKey ?? ""),

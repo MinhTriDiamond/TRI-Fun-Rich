@@ -567,8 +567,8 @@ async function drain(stream?: AsyncGenerator<string>) {
       "meta-model-api/muse-spark-1.3": { configured: true, approved: true },
       "meta-model-api/muse-ember-1.1": { configured: false, approved: false },
       "meta-model-api/muse-wonder-1.0": { configured: false, approved: false },
-      "google-gemini/gemini-specialist": { configured: false, approved: false },
-      "openai/openai-specialist": { configured: false, approved: false },
+      "google-gemini/gemini-3.5-flash-lite": { configured: false, approved: false },
+      "openai/gpt-6-luna": { configured: false, approved: false },
     },
   };
   const hybrid = structuredClone(current);

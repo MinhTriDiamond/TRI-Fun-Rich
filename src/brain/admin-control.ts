@@ -473,6 +473,37 @@ export function isProviderPackageControl(config: BrainControlConfig): boolean {
     });
 }
 
+// Provider-package approval is distinct from each source's current
+// Admin on/off state. Disabling one paid source must isolate only
+// that source; it must not revoke capability approval for ANGEL AI or
+// the other paid sources. Extra enabled routes still fail closed.
+export function isProviderPackageRoutingControl(
+  config: BrainControlConfig,
+): boolean {
+  const normalized = normalizeBrainControlConfig(config);
+  const paidProviders = new Set<string>(PROVIDER_PACKAGE.routes.map((r) => r.provider));
+  const paidModels = new Set<string>(PROVIDER_PACKAGE.routes.map((r) => `${r.provider}/${r.model}`));
+  return !normalized.fallbackEnabled &&
+    normalized.providers.every((provider) =>
+      provider.provider === "angel-ai"
+        ? provider.enabled
+        : paidProviders.has(provider.provider)
+          ? true
+          : !provider.enabled) &&
+    normalized.models.every((model) => {
+      const key = `${model.provider}/${model.model}`;
+      if (model.provider === "angel-ai" && model.model === "angel-ai") {
+        return model.enabled && model.role === "primary";
+      }
+      if (paidModels.has(key)) {
+        return model.role === "specialist" &&
+          (!model.enabled || normalized.providers.find(
+            (provider) => provider.provider === model.provider)?.enabled === true);
+      }
+      return !model.enabled && model.role === "off";
+    });
+}
+
 export function selectFallback(
   config: BrainControlConfig,
   failed: ModelControl,

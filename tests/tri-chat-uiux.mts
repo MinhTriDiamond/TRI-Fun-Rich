@@ -95,7 +95,7 @@ assert.ok(chat.includes("loadConversations()"));
 // Bounded context through the existing server contract.
 assert.ok(chat.includes("MAX_CONTEXT_CHARS = 3500"));
 assert.ok(chat.includes("MAX_CONTEXT_MESSAGES = 12"));
-assert.ok(chat.includes("body: JSON.stringify({ message: user.text, context: context, historyPartition: historyPartition, model: modelOverride || selectedModel })"));
+assert.ok(chat.includes("body: JSON.stringify({ message: user.text, context: context, historyPartition: historyPartition, model: modelOverride || selectedModel, previousRoute: previousRoute })"));
 
 // Safe rendering: DOM text nodes, no raw model HTML except fixed typing dots.
 assert.ok(chat.includes("document.createTextNode"));
@@ -228,11 +228,11 @@ function sseOutcome(events: any[]) {
   for (const [name, data] of events) core.applySseEvent(state, name, typeof data === "string" ? data : JSON.stringify(data));
   return core.finishSse(state);
 }
-assert.equal(sseOutcome([["meta",{requestId:"r1"}],["delta",{text:"hi"}],["done",{requestId:"r1",state:"completed"}],["settlement",{requestId:"r1",settlement:"SETTLED"}]]).status, "completed");
+assert.equal(sseOutcome([["meta",{requestId:"r1"}],["delta",{text:"hi"}],["done",{requestId:"r1",state:"completed",finishReason:"stop"}],["settlement",{requestId:"r1",settlement:"SETTLED"}]]).status, "completed");
 assert.equal(sseOutcome([["meta",{requestId:"r1"}],["done",{requestId:"wrong",state:"completed"}]]).status, "interrupted");
 assert.equal(sseOutcome([["meta",{requestId:"r1"}],["settlement",{requestId:"r1",settlement:"SETTLED"}]]).status, "interrupted");
 assert.equal(sseOutcome([["meta",{requestId:"r1"}],["done","{bad"]]).status, "interrupted");
-const doneNoSettlement = sseOutcome([["meta",{requestId:"r1"}],["done",{requestId:"r1",state:"completed"}]]);
+const doneNoSettlement = sseOutcome([["meta",{requestId:"r1"}],["done",{requestId:"r1",state:"completed",finishReason:"stop"}]]);
 assert.equal(doneNoSettlement.status, "completed");
 assert.equal(doneNoSettlement.settlementMissing, true);
 assert.equal(sseOutcome([["meta",{requestId:"r1"}],["delta",{text:"partial"}]]).status, "interrupted");
@@ -728,7 +728,7 @@ const metadataMessage: any = { settlement: "SETTLED", settlementStatus: "SETTLED
   usageLabel: "estimated", usageKind: "estimated", responseSource: "angel-ai" };
 core.clearUnverifiedResponseMetadata(metadataMessage);
 assert.deepEqual(metadataMessage, { settlement: "", settlementStatus: "",
-  usageLabel: "", usageKind: "", responseSource: "", finishReason: "", routing: null });
+  usageLabel: "", usageKind: "", responseSource: "", billingReconciliation: "", finishReason: "", routing: null });
 assert.ok(chat.includes("core().clearUnverifiedResponseMetadata(assistant)"));
 
 // Angel GPT final data integrity 63244fa A/B/C behavior tests.
@@ -912,8 +912,8 @@ assert.ok(!adminControl.includes("window.confirm"),
 console.log("tri-chat-uiux: ok");
 
 assert.ok(chat.includes("__triChatInitialized"), "chat script initialization guard");
-assert.ok(index.includes("tri-chat.js?v=20261230-router-fix1"), "chat asset cache version");
-assert.ok(index.includes("tri-chat-core.js?v=20261230-router-fix1"), "chat core asset cache version");
+assert.ok(index.includes("tri-chat.js?v=20261230-safety-reconciliation1"), "chat asset cache version");
+assert.ok(index.includes("tri-chat-core.js?v=20261230-safety-reconciliation1"), "chat core asset cache version");
 
 
 // Truncated provider output is not completed: finishReason persists,

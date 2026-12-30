@@ -522,13 +522,13 @@ export class CostGovernor {
   }
 }
 
-export const MODEL_PRICES_USD_PER_MTOK: Record<string, { input: number; cachedInput?: number; cacheWrite?: number; output: number }> = {
+export const MODEL_PRICES_USD_PER_MTOK: Record<string, { input: number; cachedInput?: number; cacheWrite?: number; cacheWriteMax?: number; output: number }> = {
   // Verified 30/12/2026 against provider pricing pages. OpenAI cache
   // writes are priced separately; TRI does not create a long-lived
   // cache, and settlement uses the reported cache-write count when
   // the provider returns it.
   "gemini-3.5-flash-lite": { input: 0.30, cachedInput: 0.03, output: 2.50 },
-  "gpt-6-luna": { input: 0.10, cachedInput: 0.01, cacheWrite: 0.125, output: 0.50 },
+  "gpt-6-luna": { input: 0.10, cachedInput: 0.01, cacheWrite: 0.125, cacheWriteMax: 0.25, output: 0.50 },
   "muse-ember-1.1": { input: 0.07, cachedInput: 0.002, output: 0.35 },
   "muse-spark-1.3": { input: 1.25, cachedInput: 0.15, output: 4.25 },
   "muse-wonder-1.0": { input: 4.0, cachedInput: 0.20, output: 20.0 },
@@ -546,16 +546,74 @@ export function estimateCostUsd(
   if (!p) return Number.POSITIVE_INFINITY;
   if (!validAmount(inputTokens) || !validAmount(maxOutputTokens) ||
       !validAmount(cachedInputTokens) || cachedInputTokens > inputTokens ||
-      !validAmount(cacheWriteTokens) || cacheWriteTokens > inputTokens) {
+      !validAmount(cacheWriteTokens) ||
+      cachedInputTokens + cacheWriteTokens > inputTokens) {
     return Number.POSITIVE_INFINITY;
   }
-  const uncachedInputTokens = inputTokens - cachedInputTokens;
+  // Cached-read and cache-write tokens are subsets of input. A
+  // cache-write token replaces the ordinary input charge for that
+  // token; it is not charged as both. Settlement/reservation use the
+  // maximum published write rate when the provider usage does not
+  // identify the cache TTL.
+  const uncachedInputTokens =
+    inputTokens - cachedInputTokens - cacheWriteTokens;
   return (
     uncachedInputTokens * p.input +
     cachedInputTokens * (p.cachedInput ?? p.input) +
-    cacheWriteTokens * (p.cacheWrite ?? p.input) +
+    cacheWriteTokens * (p.cacheWriteMax ?? p.cacheWrite ?? p.input) +
     maxOutputTokens * p.output
   ) / 1_000_000;
+}
+
+// Worst-case reservation for one capped call. Every input token may
+// also be a cache-write token, and reasoning/thought tokens consume
+// the same capped output budget. Unknown extra billable components
+// cannot be priced safely, so settlement keeps those reservations
+// pending instead of inventing a lower actual cost.
+export function maxReservedCostUsd(
+  model: string,
+  maxInputTokens: number,
+  maxOutputTokens: number,
+): number {
+  return estimateCostUsd(
+    model, maxInputTokens, maxOutputTokens, 0, maxInputTokens,
+  );
+}
+
+export function estimateUsageCostUsd(
+  model: string,
+  usage: {
+    inputTokens: number;
+    cachedInputTokens?: number;
+    cacheWriteTokens?: number;
+    reasoningTokens?: number;
+    unclassifiedBillableTokens?: number;
+    outputTokens: number;
+    billableTokens: number;
+  },
+): number {
+  const p = MODEL_PRICES_USD_PER_MTOK[model];
+  if (!p) return Number.POSITIVE_INFINITY;
+  const unclassified = usage.unclassifiedBillableTokens ??
+    Math.max(0, usage.billableTokens - usage.inputTokens - usage.outputTokens);
+  if (!validAmount(unclassified) || unclassified > 0) {
+    return Number.POSITIVE_INFINITY;
+  }
+  const reasoning = usage.reasoningTokens ?? 0;
+  if (!validAmount(reasoning)) return Number.POSITIVE_INFINITY;
+  // OpenAI/Meta include reasoning in output/completion tokens.
+  // Gemini candidates plus thoughts are normalized into outputTokens
+  // by the adapter. Reasoning above output is therefore inconsistent
+  // usage and must stay pending rather than settle on a guess.
+  if (reasoning > usage.outputTokens) return Number.POSITIVE_INFINITY;
+  const billableOutput = usage.outputTokens;
+  return estimateCostUsd(
+    model,
+    usage.inputTokens,
+    billableOutput,
+    usage.cachedInputTokens ?? 0,
+    usage.cacheWriteTokens ?? 0,
+  );
 }
 
 // ---------- Audit Log (BRAIN-FIND-004) ----------

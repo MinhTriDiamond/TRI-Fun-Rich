@@ -12,6 +12,8 @@ import {
   SYSTEM_INSTRUCTIONS_VERSION,
   canonicalInstructions,
   estimateCostUsd,
+  estimateUsageCostUsd,
+  maxReservedCostUsd,
   hmacSha256Hex,
   sha256Hex,
   type ProviderAdapter,
@@ -36,7 +38,7 @@ import {
   buildLayer2BControl,
   isLayer2BControl,
   buildProviderPackageControl,
-  isProviderPackageControl,
+  isProviderPackageRoutingControl,
   canonicalBrainControlConfig,
   validateControlConfig,
   type BrainControlConfig,
@@ -240,6 +242,25 @@ interface DurableReservation {
   overCap: boolean;
   provider?: string;
   model?: string;
+  binding?: ProviderStartBinding;
+}
+export interface ProviderStartBinding {
+  controlVersion?: number;
+  budgetVersion?: number;
+  budgetApprovalId?: string;
+  approvalId?: string;
+  approvalExpiresAtUtc?: string;
+  environment?: string;
+}
+export interface ProviderStartAuthorizationInput extends ProviderStartBinding {
+  requestId: string;
+  userId: string;
+  provider: string;
+  model: string;
+  estimateUsd: number;
+  facts?: CapabilityFacts;
+  deterministicIdentity?: boolean;
+  requireAdminControl?: boolean;
 }
 export interface ProviderBudgetState {
   dailyCapUsd: number;
@@ -480,7 +501,7 @@ export class TriBrainDurableStateCore {
   }
 
   reserve(id: string, userId: string, estimateUsd: number, nowMs = Date.now(),
-    provider?: string, model?: string) {
+    provider?: string, model?: string, binding?: ProviderStartBinding) {
     return this.run((state) => {
       if (state.capBreached || state.emergency.stopped || state.emergency.state !== "RUNNING") return null;
       if (!id || !validAmount(estimateUsd) || state.reservations[id]) return null;
@@ -515,6 +536,7 @@ export class TriBrainDurableStateCore {
       const r: DurableReservation = {
         id, userId, estimateUsd, actualUsd: null, state: "held",
         dayKey, monthKey, overCap: false, provider, model,
+        binding: binding ? structuredClone(binding) : undefined,
       };
       state.reservations[id] = r;
       day.heldUsd += estimateUsd;
@@ -897,6 +919,102 @@ export class TriBrainDurableStateCore {
     });
   }
 
+  // Final atomic provider-start authorization. This is the last
+  // Durable State decision before upstream: Emergency Stop, Admin
+  // provider/model state, capability facts, approval identity and
+  // expiry, budget version, reservation binding and the single
+  // execution slot are checked in one serialized state transition.
+  authorizeProviderStart(
+    input: ProviderStartAuthorizationInput,
+    nowMs = Date.now(),
+  ) {
+    return this.run((state) => {
+      const deny = (reason: string) => ({ authorized: false, reason });
+      if (state.emergency.stopped || state.emergency.state !== "RUNNING") {
+        return deny("emergency-stop");
+      }
+      if (state.activeRequestId && state.activeRequestId !== input.requestId) {
+        return deny("execution-slot-held");
+      }
+      const reservation = state.reservations[input.requestId];
+      if (!reservation || reservation.state !== "held" ||
+          reservation.userId !== input.userId ||
+          reservation.provider !== input.provider ||
+          reservation.model !== input.model ||
+          reservation.estimateUsd !== input.estimateUsd) {
+        return deny("reservation-binding-mismatch");
+      }
+      const binding = reservation.binding;
+      if (binding) {
+        if (binding.controlVersion !== input.controlVersion ||
+            binding.budgetVersion !== input.budgetVersion ||
+            binding.budgetApprovalId !== input.budgetApprovalId ||
+            binding.approvalId !== input.approvalId ||
+            binding.approvalExpiresAtUtc !== input.approvalExpiresAtUtc ||
+            binding.environment !== input.environment) {
+          return deny("reservation-approval-binding-mismatch");
+        }
+      }
+      if (input.controlVersion !== undefined &&
+          input.controlVersion !== state.control.version) {
+        return deny("control-version-changed");
+      }
+      if (input.budgetVersion !== undefined &&
+          input.budgetVersion !== state.budgetVersion) {
+        return deny("budget-version-changed");
+      }
+      if (input.budgetApprovalId !== undefined &&
+          input.budgetApprovalId !== state.budgetApprovalId) {
+        return deny("budget-approval-changed");
+      }
+      if (!input.deterministicIdentity && input.requireAdminControl !== false) {
+        const control = input.facts
+          ? applyCapabilities(state.control, input.facts)
+          : state.control;
+        const provider = control.providers.find((item) =>
+          item.provider === input.provider);
+        const model = control.models.find((item) =>
+          item.provider === input.provider && item.model === input.model);
+        if (!provider?.enabled || !provider.configured || !provider.approved ||
+            !model?.enabled || !model.configured || !model.approved ||
+            model.role === "off" || model.role === "fallback" ||
+            control.fallbackEnabled) {
+          return deny("provider-or-model-not-enabled");
+        }
+      }
+      const paidRoute = PROVIDER_PACKAGE.routes.some((route) =>
+        route.provider === input.provider && route.model === input.model);
+      const approval = paidRoute
+        ? state.systemInstructionsApprovals?.[`${input.provider}/${input.model}`]
+        : input.provider === "meta-model-api" && input.model === "muse-spark-1.3"
+          ? state.systemInstructionsApproval ?? undefined
+          : undefined;
+      if (paidRoute || approval) {
+        if (!approval || approval.approvalId !== input.approvalId ||
+            approval.expiresAtUtc !== input.approvalExpiresAtUtc ||
+            approval.environment !== input.environment ||
+            approval.provider !== input.provider ||
+            approval.model !== input.model ||
+            approval.budgetVersion !== state.budgetVersion ||
+            approval.budgetApprovalId !== state.budgetApprovalId ||
+            Date.parse(approval.expiresAtUtc) <= nowMs) {
+          return deny("approval-expired-or-changed");
+        }
+        const providerBudget = state.providerBudgets?.[input.provider];
+        if (paidRoute && (!providerBudget || providerBudget.capBreached ||
+            providerBudget.dailyCapUsd !== PROVIDER_PACKAGE.dailyCapUsd ||
+            providerBudget.monthlyCapUsd !== PROVIDER_PACKAGE.monthlyCapUsd ||
+            state.dailyCapUsd !== PROVIDER_PACKAGE.totalDailyCapUsd ||
+            state.monthlyCapUsd !== PROVIDER_PACKAGE.totalMonthlyCapUsd ||
+            state.capBreached)) {
+          return deny("provider-budget-not-approved");
+        }
+      }
+      state.activeRequestId = input.requestId;
+      return { authorized: true, reason: "authorized" };
+    });
+  }
+
   // Budget changes require a versioned approval record, never a bare
   // environment-variable edit. Version must increase by exactly one.
   updateBudget(input: {
@@ -1168,7 +1286,7 @@ export class TriBrainDurableStateCore {
           !budget.capBreached;
       });
       if (exactTotalBudget && approvalsValid && budgetsExact &&
-          isProviderPackageControl(state.control)) {
+          isProviderPackageRoutingControl(state.control)) {
         return {
           ok: true, reason: "provider-package-already-activated",
           alreadyActivated: true,
@@ -1632,7 +1750,8 @@ export interface ProviderPackageActivationResult {
 
 export interface DurableAuthority {
   reserve(id: string, userId: string, estimateUsd: number, nowMs?: number,
-    provider?: string, model?: string): Promise<unknown>;
+    provider?: string, model?: string,
+    binding?: ProviderStartBinding): Promise<unknown>;
   settle(id: string, actualUsd: number): Promise<unknown>;
   release(id: string): Promise<boolean>;
   markUncertain(id: string): Promise<boolean>;
@@ -1672,6 +1791,8 @@ export interface DurableAuthority {
   completeEmergencyResume(resumeTransactionId: string, resumeGeneration: number): Promise<EmergencyStatus | null>;
   abortEmergencyResume(resumeTransactionId: string, resumeGeneration: number, reason?: string): Promise<EmergencyStatus>;
   claimExecution(requestId: string): Promise<boolean>;
+  authorizeProviderStart(input: ProviderStartAuthorizationInput):
+    Promise<{ authorized: boolean; reason: string }>;
   releaseExecution(requestId: string): Promise<boolean>;
   createApproval(input: Omit<ApprovalRecord, "createdAtUtc" | "consumedAtUtc">): Promise<ApprovalRecord | null>;
   consumeEmergencyResumeApproval(input: {
@@ -1767,7 +1888,8 @@ export class TriBrainStateDurableObject {
       case "/reserve":
         return json(await this.core.reserve(String(body.id), String(body.userId), Number(body.estimateUsd), body.nowMs,
           typeof body.provider === "string" ? body.provider : undefined,
-          typeof body.model === "string" ? body.model : undefined));
+          typeof body.model === "string" ? body.model : undefined,
+          body.binding && typeof body.binding === "object" ? body.binding : undefined));
       case "/settle": return json(await this.core.settle(String(body.id), Number(body.actualUsd)));
       case "/release": return json(await this.core.release(String(body.id)));
       case "/mark-uncertain": return json(await this.core.markUncertain(String(body.id)));
@@ -1787,6 +1909,9 @@ export class TriBrainStateDurableObject {
       case "/idempotency-state":
         return json(await this.core.setIdempotencyState(String(body.userId), String(body.key), body.next));
       case "/execution-claim": return json(await this.core.claimExecution(String(body.requestId)));
+      case "/provider-start-authorize":
+        return json(await this.core.authorizeProviderStart(
+          body as ProviderStartAuthorizationInput));
       case "/execution-release": return json(await this.core.releaseExecution(String(body.requestId)));
       case "/budget-update": return json(await this.core.updateBudget(body as Parameters<TriBrainDurableStateCore["updateBudget"]>[0]));
       case "/control-get": return json(await this.core.getControl(body.facts));
@@ -1929,8 +2054,8 @@ export class DurableStateClient implements DurableAuthority {
     return parsed.value as T;
   }
   reserve(id: string, userId: string, estimateUsd: number, nowMs?: number,
-    provider?: string, model?: string) {
-    return this.call("/reserve", { id, userId, estimateUsd, nowMs, provider, model });
+    provider?: string, model?: string, binding?: ProviderStartBinding) {
+    return this.call("/reserve", { id, userId, estimateUsd, nowMs, provider, model, binding });
   }
   settle(id: string, actualUsd: number) { return this.call("/settle", { id, actualUsd }); }
   release(id: string) { return this.call<boolean>("/release", { id }); }
@@ -1994,6 +2119,10 @@ export class DurableStateClient implements DurableAuthority {
   }
   claimExecution(requestId: string) {
     return this.call<boolean>("/execution-claim", { requestId });
+  }
+  authorizeProviderStart(input: ProviderStartAuthorizationInput) {
+    return this.call<{ authorized: boolean; reason: string }>(
+      "/provider-start-authorize", { ...input });
   }
   releaseExecution(requestId: string) {
     return this.call<boolean>("/execution-release", { requestId });
@@ -2370,6 +2499,9 @@ export function createMuseSparkAdapter(
         providerRequestId: providerRequestId || `unverified-${request.requestId}`,
         finishReason: finishReason || "usage-missing",
         settlement: "PENDING_RECONCILIATION",
+        usageKind: "estimated",
+        usageVerification: "unverified",
+        billingReconciliation: "pending-provider-billing",
       },
     };
     void outputText;
@@ -2403,6 +2535,7 @@ export function createMuseSparkAdapter(
 
 // Maximum reservable cost for one approved pilot call, from the
 // verified price table. Unknown model prices fail closed (Infinity).
+export { estimateUsageCostUsd, maxReservedCostUsd };
 export function maxCallCostUsd(
   model: string,
   inputTokens: number,

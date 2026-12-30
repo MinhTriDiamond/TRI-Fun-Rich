@@ -78,6 +78,7 @@
       settlement: message.settlement || "", settlementStatus: message.settlementStatus || message.settlement || "",
       error: message.error || "", usageLabel: message.usageLabel || "",
       usageKind: message.usageKind || "", responseSource: message.responseSource || "",
+      billingReconciliation: message.billingReconciliation || "",
       requestId: message.requestId || "", finishReason: /^[a-z][a-z0-9_-]{0,63}$/.test(message.finishReason || "") ? message.finishReason : "", feedback: message.feedback === "up" || message.feedback === "down" ? message.feedback : "",
       routing: message.routing && typeof message.routing === "object" ? {
         mode: String(message.routing.mode || ""), provider: String(message.routing.provider || ""),
@@ -239,7 +240,7 @@
   function clearUnverifiedResponseMetadata(message) {
     if (!message) return message;
     message.settlement = ""; message.settlementStatus = "";
-    message.usageLabel = ""; message.usageKind = ""; message.responseSource = ""; message.finishReason = ""; message.routing = null;
+    message.usageLabel = ""; message.usageKind = ""; message.responseSource = ""; message.billingReconciliation = ""; message.finishReason = ""; message.routing = null;
     return message;
   }
   function mergeConversationStores(local, remote) {
@@ -473,10 +474,10 @@
     if (state.terminal === "done") {
       var finishReason = state.terminalPayload.finishReason ||
         (state.settlementPayload && state.settlementPayload.usage &&
-         state.settlementPayload.usage.finishReason) || "stop";
+         state.settlementPayload.usage.finishReason) || "unknown";
       var truncated = state.terminalPayload.state === "truncated" ||
         state.terminalPayload.truncated === true ||
-        finishReason === "length" || finishReason === "max_tokens";
+        (finishReason !== "stop" && finishReason !== "identity-response");
       return { status: truncated ? "truncated" : "completed", finishReason: finishReason,
         truncated: truncated, settlement: state.settlement || "PENDING_RECONCILIATION",
         settlementMissing: !state.settlement };

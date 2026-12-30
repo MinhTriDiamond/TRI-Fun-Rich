@@ -1113,8 +1113,14 @@
       var routingReason = routing.reasonVi || "Chưa có lý do chọn nguồn từ máy chủ";
       var usage = message.usageLabel || (message.usageKind === "estimated" ? "Token ước tính, quota ANGEL AI chưa đối soát" :
         (message.usageKind ? message.usageKind : "Chưa có dữ liệu usage từ máy chủ"));
-      var settlement = message.settlementStatus || message.settlement || "Chưa được xác nhận";
-      [["Nguồn phản hồi", source], ["Model", model], ["Lý do chọn nguồn", routingReason], ["Usage", usage], ["Quyết toán", settlement],
+      var settlementRaw = message.settlementStatus || message.settlement || "";
+      var settlement = settlementRaw === "SETTLED" ? "SETTLED - Đã ghi nhận vào sổ ngân sách nội bộ TRI" :
+        settlementRaw === "PENDING_RECONCILIATION" ? "PENDING_RECONCILIATION - Đang giữ reservation để đối soát" :
+        "Chưa được xác nhận";
+      var billing = message.billingReconciliation === "pending-provider-billing" ?
+        "Chưa đối soát với hóa đơn nhà cung cấp" :
+        message.billingReconciliation === "not-applicable" ? "Không áp dụng" : "Chưa có dữ liệu đối soát";
+      [["Nguồn phản hồi", source], ["Model", model], ["Lý do chọn nguồn", routingReason], ["Usage", usage], ["Quyết toán nội bộ TRI", settlement], ["Đối soát hóa đơn nhà cung cấp", billing],
        ["Lý do kết thúc", message.finishReason || "Chưa có dữ liệu từ máy chủ"],
        ["Trạng thái", message.status || "Chưa rõ"],
        ["Mã yêu cầu TRI", message.requestId || "Chưa có"]].forEach(function (pair) {
@@ -1304,7 +1310,7 @@
         id: uid(), conversationId: active.id, parentMessageId: parentMessageId || null,
         role: role, text: text, ts: Date.now(), createdAt: Date.now(), updatedAt: Date.now(),
         status: statusValue || "completed", settlement: "", settlementStatus: "", error: "",
-        usageLabel: "", usageKind: "", responseSource: "", requestId: "", finishReason: "", feedback: "", routing: null,
+        usageLabel: "", usageKind: "", responseSource: "", billingReconciliation: "", requestId: "", finishReason: "", feedback: "", routing: null,
       };
       active.messages.push(message); active.activeLeafId = message.id; active.updatedAt = Date.now();
       active.revision = (Number(active.revision) || 0) + 1;
@@ -1313,10 +1319,23 @@
       if (!active.customTitle) active.title = titleFromMessages(active.messages);
       refreshMessages(); return message;
     }
+    function previousRouteBefore(user) {
+      var active = activeConversation(); if (!active) return "";
+      var byId = {}; active.messages.forEach(function (m) { byId[m.id] = m; });
+      var cursor = byId[user.parentMessageId], seen = {};
+      while (cursor && !seen[cursor.id]) {
+        seen[cursor.id] = true;
+        if (cursor.role === "assistant" && cursor.routing && cursor.routing.provider &&
+            cursor.routing.provider !== "tri-identity") return cursor.routing.provider;
+        cursor = byId[cursor.parentMessageId];
+      }
+      return "";
+    }
     function sendTurn(user, modelOverride) {
       var active = activeConversation();
       if (!bootstrapped || !active || !user || loading) return Promise.resolve();
       var context = contextBefore(user);
+      var previousRoute = previousRouteBefore(user);
       var assistant = addMessage("assistant", "", user.id, "streaming");
       loading = true; controller = new AbortController();
       activeRequest = { conversationId: active.id, messageId: assistant.id, userMessageId: user.id };
@@ -1326,7 +1345,7 @@
       return fetch("/api/chat", {
         method: "POST", signal: controller.signal,
         headers: { "content-type": "application/json", "idempotency-key": idempotencyKey },
-        body: JSON.stringify({ message: user.text, context: context, historyPartition: historyPartition, model: modelOverride || selectedModel }),
+        body: JSON.stringify({ message: user.text, context: context, historyPartition: historyPartition, model: modelOverride || selectedModel, previousRoute: previousRoute }),
       }).then(function (response) {
         var contentType = response.headers.get("content-type") || "";
         if (response.ok && contentType.indexOf("text/event-stream") < 0) {
@@ -1378,8 +1397,21 @@
             if (usage) {
               assistant.finishReason = usage.finishReason || assistant.finishReason || "";
               assistant.usageKind = usage.usageKind || ""; assistant.responseSource = usage.responseSource || "";
-              assistant.usageLabel = usage.responseSource === "tri-identity" ? "Danh tính TRI, không gọi ANGEL AI" :
-                (usage.usageKind === "estimated" ? "Token ước tính, quota ANGEL AI chưa đối soát" : "");
+              assistant.billingReconciliation = usage.billingReconciliation || "";
+              if (usage.responseSource === "tri-identity") {
+                assistant.usageLabel = "Danh tính TRI, không gọi ANGEL AI";
+              } else if (usage.usageVerification === "unverified" || usage.settlement === "PENDING_RECONCILIATION") {
+                assistant.usageLabel = "Chưa xác minh - nhà cung cấp chưa trả usage đầy đủ; reservation đang được giữ để đối soát";
+              } else if (usage.usageKind === "provider-reported") {
+                assistant.usageLabel = "Nhà cung cấp báo cáo: input " + usage.inputTokens +
+                  ", output " + usage.outputTokens +
+                  (usage.reasoningTokens ? ", reasoning " + usage.reasoningTokens : "") +
+                  (usage.cachedInputTokens ? ", cached input " + usage.cachedInputTokens : "") +
+                  (usage.cacheWriteTokens ? ", cache write " + usage.cacheWriteTokens : "") +
+                  ", billable " + usage.billableTokens + " token";
+              } else if (usage.usageKind === "estimated") {
+                assistant.usageLabel = "Token ước tính, quota ANGEL AI chưa đối soát";
+              } else assistant.usageLabel = "";
             }
           }
           assistant.updatedAt = Date.now(); updateAssistantBubble(assistant);
@@ -1392,7 +1424,7 @@
             assistant.settlement = outcome.settlement || "PENDING_RECONCILIATION";
             assistant.settlementStatus = assistant.settlement;
             assistant.error = "";
-            setStatus("Phản hồi đã bị cắt vì chạm giới hạn độ dài. Bạn có thể bấm Tiếp tục.", true);
+            setStatus("Phản hồi chưa hoàn chỉnh hoặc lý do kết thúc chưa xác minh. Bạn có thể bấm Tiếp tục.", true);
           } else if (outcome.status === "completed") {
             assistant.settlement = outcome.settlement || "PENDING_RECONCILIATION";
             assistant.settlementStatus = assistant.settlement;

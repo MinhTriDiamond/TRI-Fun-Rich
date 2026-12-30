@@ -38,10 +38,10 @@ import {
   type IntegratedProviderAdapter,
   type ProviderUsage,
 } from "./provider";
-import { maxCallCostUsd } from "./layer2a";
+import { estimateUsageCostUsd, maxReservedCostUsd } from "./layer2a";
 import {
   PROVIDER_PACKAGE,
-  isProviderPackageControl,
+  isProviderPackageRoutingControl,
   migrateAngelPreviewControl,
   selectFallback,
   selectRoute,
@@ -120,6 +120,7 @@ export interface IntegratedChatRequest {
   context?: string;
   action?: string;
   model?: string;
+  previousRoute?: string;
   maxOutputTokens?: number;
   idempotencyKey: string;
   historyPartition?: unknown;
@@ -479,6 +480,11 @@ export class IntegratedTriGateway {
     // 4. Model Router: one approved route, no fallback.
     this.step("router");
     let route: IntegratedRoute;
+    let controlVersion: number | undefined;
+    let budgetVersion: number | undefined;
+    let budgetApprovalId: string | undefined;
+    let approvalId: string | undefined;
+    let approvalExpiresAtUtc: string | undefined;
     let providerAdapter = this.deps.provider;
     let fallbackRoute: IntegratedRoute | null = null;
     const identityResponse = deterministicTriIdentityResponse(req.message);
@@ -511,9 +517,10 @@ export class IntegratedTriGateway {
           ? migrateAngelPreviewControl(control, this.deps.controlFacts) ?? control
           : control;
       const manual = requestedModel === "auto" ? null : manualTriRoute(requestedModel);
-      const packageActive = isProviderPackageControl(effectiveControl);
+      controlVersion = effectiveControl.version;
+      const packageActive = isProviderPackageRoutingControl(effectiveControl);
       routing = requestedModel === "auto" && packageActive
-        ? classifyTriRoute(req.message, req.context ?? "")
+        ? classifyTriRoute(req.message, req.context ?? "", req.previousRoute)
         : manual ?? undefined;
       const selectedModel = routing?.model ?? requestedModel;
       const selected = selectRoute(effectiveControl, selectedModel);
@@ -567,6 +574,10 @@ export class IntegratedTriGateway {
       const approval = paidRoute
         ? this.deps.systemInstructionsApprovals?.[`${route.provider}/${route.model}`]
         : this.deps.systemInstructionsApproval;
+      budgetVersion = snapshot.budgetVersion;
+      budgetApprovalId = snapshot.budgetApprovalId;
+      approvalId = approval?.approvalId;
+      approvalExpiresAtUtc = approval?.expiresAtUtc;
       if (!verifySystemInstructionsApproval(
         approval,
         {
@@ -604,7 +615,7 @@ export class IntegratedTriGateway {
       return failAfterClaim(413, "input-token-limit-exceeded");
     }
     // Reserve the full approved pilot maximum, not a tokenizer estimate.
-    const estimateUsd = maxCallCostUsd(
+    const estimateUsd = maxReservedCostUsd(
       route.priceModel, maxInputTokens, maxOutputTokens,
     );
     if (!Number.isFinite(estimateUsd) || estimateUsd < 0) {
@@ -633,6 +644,14 @@ export class IntegratedTriGateway {
       reservation = await authority.reserve(
         requestId, principal.userId, estimateUsd, undefined,
         route.provider, route.model,
+        {
+          controlVersion,
+          budgetVersion,
+          budgetApprovalId,
+          approvalId,
+          approvalExpiresAtUtc,
+          environment: this.deps.environment ?? context.environment,
+        },
       );
     } catch {
       await authority.releaseExecution(requestId).catch(() => undefined);
@@ -823,6 +842,29 @@ export class IntegratedTriGateway {
             }
           },
         };
+        const startAuthorization = await authority.authorizeProviderStart({
+          requestId,
+          userId,
+          provider: route.provider,
+          model: route.model,
+          estimateUsd,
+          controlVersion,
+          budgetVersion,
+          budgetApprovalId,
+          approvalId,
+          approvalExpiresAtUtc,
+          environment: deps.environment ?? context.environment,
+          facts: deps.controlFacts,
+          deterministicIdentity,
+          requireAdminControl: Boolean(deps.controlFacts),
+        }).catch(() => ({ authorized: false, reason: "durable-state-unreadable" }));
+        if (!startAuthorization.authorized) {
+          if (angelQuotaReserved) await markQuota("released-before-upstream");
+          await authority.release(requestId).catch(() => undefined);
+          await setState("FAILED", "SETTLED");
+          await finishAudit("deny", "integrated-chat-denied");
+          throw new Error("provider-start-not-authorized");
+        }
         if (angelQuotaReserved) {
           const startedUpstream = await markQuota("upstream-started");
           if (!startedUpstream) {
@@ -841,17 +883,6 @@ export class IntegratedTriGateway {
             await setState("FAILED", "PENDING_RECONCILIATION");
             await finishAudit("error", "integrated-chat-failed");
             throw new Error("angel-ai-quota-transition-failed");
-          }
-        } else {
-          // Same atomic Emergency Stop authorization for non-ANGEL
-          // routes: re-claim held execution slot at provider point.
-          const authorized = await authority.claimExecution(requestId)
-            .catch(() => false);
-          if (!authorized) {
-            await authority.release(requestId).catch(() => undefined);
-            await setState("FAILED", "SETTLED");
-            await finishAudit("deny", "integrated-chat-denied");
-            throw new Error("emergency-stop-before-provider");
           }
         }
         const iterator = routingAdapter.streamEvents({
@@ -971,11 +1002,9 @@ export class IntegratedTriGateway {
           return;
         }
         self.usages.set(requestId, usage);
-        const actualUsd = maxCallCostUsd(
-          route.priceModel, usage.inputTokens, usage.outputTokens,
-          usage.cachedInputTokens ?? 0, usage.cacheWriteTokens ?? 0,
-        );
-        if (!Number.isFinite(actualUsd) || actualUsd < 0) {
+        const actualUsd = estimateUsageCostUsd(route.priceModel, usage);
+        if (!Number.isFinite(actualUsd) || actualUsd < 0 ||
+            actualUsd > estimateUsd) {
           await authority.markUncertain(requestId).catch(() => undefined);
           quotaOutcome = "consumed"; await setState("COMPLETED", "PENDING_RECONCILIATION");
           await finishAudit("allow", "integrated-chat-completed");

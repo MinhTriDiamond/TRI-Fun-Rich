@@ -87,19 +87,40 @@ const GEMINI_PATTERNS = [
   /\bdoan van sau\b/, /\bnoi dung sau\b/, /\bcontext\b/, /\bngu canh dai\b/,
 ];
 
+const FOLLOW_UP_PATTERNS = [
+  /^(hay |vui long )?(viet tiep|tiep tuc|giai thich (ky|ro|them)|noi ro hon|lam ro hon|sua loi do|dich doan tren|tom tat doan tren|rut gon lai|mo rong them|cho vi du|vi du di)\b/,
+  /^(please )?(continue|go on|explain (more|further)|elaborate|fix (it|that)|translate (it|that|the above)|summarize (it|that|the above)|shorten it|expand on (it|that)|give an example)\b/,
+];
+
 export function classifyTriRoute(
   message: string,
   // Conversation context is still supplied to the selected provider so it
   // can answer coherently, but it must not choose the provider. A prior
   // FUN/ANGEL topic otherwise contaminates every later Auto turn and
   // prevents coding, translation, and writing specialists from running.
+  // Only an explicit previous route plus a clear follow-up phrase may
+  // keep affinity, and only when the current message has no stronger
+  // specialist signal.
   _context = "",
+  previousRoute?: string,
 ): TriRoutingDecision {
   const text = normalize(message);
   const angelScore = score(text, ANGEL_PATTERNS);
   const codeScore = score(text, CODE_PATTERNS);
   const geminiScore = score(text, GEMINI_PATTERNS) +
     (message.length >= 2500 ? 2 : 0);
+  const previous = previousRoute
+    ? TRI_MANUAL_MODEL_SELECTIONS[previousRoute.trim().toLowerCase()]
+    : undefined;
+  const followUp = FOLLOW_UP_PATTERNS.some((pattern) => pattern.test(text.trim()));
+  const strongest = Math.max(angelScore, codeScore, geminiScore);
+  if (previous && followUp && strongest <= 1) {
+    return {
+      mode: "auto", ...ROUTES[previous],
+      reasonCode: "auto-follow-up-affinity",
+      reasonVi: `Tự động giữ nguồn ${ROUTES[previous].label} vì đây là yêu cầu tiếp nối rõ ràng và không có tín hiệu chuyên biệt mạnh hơn để chuyển nguồn.`,
+    };
+  }
 
   // Spiritual/FUN knowledge is never displaced by incidental technical
   // words. Translation/summarization wins over code only when its

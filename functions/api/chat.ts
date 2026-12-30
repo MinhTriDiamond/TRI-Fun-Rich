@@ -32,7 +32,7 @@ import {
   PROVIDER_PACKAGE,
   SIMULATION_ONLY_CAPABILITIES,
   isLayer2BControl,
-  isProviderPackageControl,
+  isProviderPackageRoutingControl,
   type CapabilityFacts,
 } from "../../src/brain/admin-control";
 
@@ -201,7 +201,7 @@ export function providerPackageApprovalValid(
   if (!status || !providerPackageEnvReadiness(env).ready) return false;
   if (status.budget.dailyCapUsd !== PROVIDER_PACKAGE.totalDailyCapUsd ||
       status.budget.monthlyCapUsd !== PROVIDER_PACKAGE.totalMonthlyCapUsd ||
-      status.budget.capBreached || !isProviderPackageControl(status.control)) {
+      status.budget.capBreached || !isProviderPackageRoutingControl(status.control)) {
     return false;
   }
   return PROVIDER_PACKAGE.routes.every((route) => {
@@ -471,6 +471,8 @@ async function serveChat(
       historyPartition: payload.historyPartition,
       action: typeof payload.action === "string" ? payload.action : "chat",
       model: typeof payload.model === "string" ? payload.model : undefined,
+      previousRoute: typeof payload.previousRoute === "string"
+        ? payload.previousRoute : undefined,
       maxOutputTokens: typeof payload.maxOutputTokens === "number"
         ? payload.maxOutputTokens : undefined,
       idempotencyKey:
@@ -524,8 +526,8 @@ async function serveChat(
       const usage = result.getUsage?.();
       const settlement = state?.settlement ?? "PENDING_RECONCILIATION";
       if (!failed && state?.request === "COMPLETED") {
-        const finishReason = usage?.finishReason ?? "stop";
-        const truncated = finishReason === "length" || finishReason === "max_tokens";
+        const finishReason = usage?.finishReason ?? "unknown";
+        const truncated = !["stop", "identity-response"].includes(finishReason);
         send("done", {
           requestId: result.requestId,
           state: truncated ? "truncated" : "completed",

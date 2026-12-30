@@ -162,10 +162,19 @@
           "</p>" +
           (state.providerPackage.routes || []).map(function (route) {
             var budget = (state.providerPackage.providerBudgets || {})[route.provider] || {};
+            var testLabel = {
+              "google-gemini": "Kiểm thử riêng Gemini - Test Gemini only",
+              "openai": "Kiểm thử riêng OpenAI - Test OpenAI only",
+              "meta-model-api": "Kiểm thử riêng Muse - Test Muse only"
+            }[route.provider] || ("Kiểm thử riêng " + route.label);
             return "<p><strong>" + esc(route.label) + "</strong> · " + esc(route.model) +
               "<br>Đã dùng hôm nay: " + Number(budget.dailySpentUsd || 0).toFixed(6) +
               " USD · Tháng này: " + Number(budget.monthlySpentUsd || 0).toFixed(6) +
-              " USD · Trần: 0,50 USD/ngày, 10 USD/tháng</p>";
+              " USD · Trần: 0,50 USD/ngày, 10 USD/tháng" +
+              (state.providerPackage.activated ?
+                '<br><button type="button" class="tri-test-provider" data-provider="' +
+                esc(route.provider) + '">' + esc(testLabel) + "</button>" : "") +
+              "</p>";
           }).join("") +
           (state.providerPackage.ready ?
             '<button type="button" id="triActivateProviderPackage">Kích hoạt ba nguồn - Activate three sources</button>' : "") +
@@ -227,6 +236,14 @@
       if (packageButton) packageButton.addEventListener("click", activateProviderPackage);
       var packageTestButton = document.getElementById("triTestProviderPackage");
       if (packageTestButton) packageTestButton.addEventListener("click", testProviderPackage);
+      root.querySelectorAll(".tri-test-provider").forEach(function (button) {
+        button.addEventListener("click", function () {
+          var route = (state.providerPackage.routes || []).find(function (item) {
+            return item.provider === button.dataset.provider;
+          });
+          if (route) testSingleProvider(route);
+        });
+      });
       var activateButton = document.getElementById("triActivateLayer2B");
       if (activateButton) activateButton.addEventListener("click", activateLayer2B);
       root.querySelectorAll(".tri-activate-angel").forEach(function (button) {
@@ -372,6 +389,29 @@
           " · settlement " + (settlement || "-") +
           " · request " + (usage ? usage.providerRequestId : "-")
       };
+    }
+    async function testSingleProvider(route) {
+      if (!await confirmModal({
+        title: "Kiểm thử riêng " + route.label + "? - Test one source?",
+        body: "TRI Brain sẽ gọi riêng " + route.label + " đúng một lượt tối thiểu. " +
+          "Không gọi hai nguồn còn lại, không retry, không fallback. " +
+          "Trần 0,50 USD/ngày và 10 USD/tháng vẫn áp dụng.",
+        okLabel: "OK - Kiểm thử riêng",
+      })) return;
+      state.providerTestResults = [{ label: route.label, text: "Đang kiểm thử một lượt..." }];
+      render();
+      try {
+        var sessionResponse = await fetch("/api/chat/session", {
+          headers: { accept: "application/json" }
+        });
+        var session = await sessionResponse.json();
+        if (!session.ok || !session.historyPartition) throw new Error("session");
+        state.providerTestResults = [await testOneProvider(route, session.historyPartition)];
+        load();
+      } catch (e) {
+        state.providerTestResults = [{ label: route.label, text: "Chưa chạy được do phiên đăng nhập hoặc kết nối Preview." }];
+        render();
+      }
     }
     async function testProviderPackage() {
       if (!await confirmModal({

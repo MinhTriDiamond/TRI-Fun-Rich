@@ -901,7 +901,11 @@ for (const marker of ["Bản nháp: bật, chưa lưu", "Đã lưu: đang tắt"
   "sourceInput.checked = false", "confirmModal({",
   'role="dialog" aria-modal="true"', "tri-confirm-ok", "tri-confirm-cancel",
   "OK - Bật ANGEL AI", "Hạn mức TRI 50 lượt/ngày và 1.000 lượt/tháng",
-  "state.angelAi.quota.dailyCap"]) assert.ok(adminControl.includes(marker), marker);
+  "state.angelAi.quota.dailyCap",
+  "Kiểm thử riêng Gemini - Test Gemini only",
+  "Kiểm thử riêng OpenAI - Test OpenAI only",
+  "Kiểm thử riêng Muse - Test Muse only",
+  "testSingleProvider(route)", "Không gọi hai nguồn còn lại"]) assert.ok(adminControl.includes(marker), marker);
 assert.ok(!adminControl.includes("window.confirm"),
   "Admin activation must not use native confirm");
 

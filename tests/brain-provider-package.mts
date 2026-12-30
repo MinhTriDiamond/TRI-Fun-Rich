@@ -8,7 +8,7 @@ import {
   maxCallCostUsd,
   type DurableStorage,
 } from "../src/brain/layer2a.ts";
-import { IntegratedTriGateway } from "../src/brain/integration.ts";
+import { IntegratedTriGateway, writeAuditCheckpoint } from "../src/brain/integration.ts";
 import {
   createAngelAiProvider,
   createCloudflareByokProvider,
@@ -138,6 +138,11 @@ const mockFetch = (async (url: string, init: any) => {
 }) as typeof fetch;
 
 let checkpoint: any = null;
+const checkpointStore = {
+  async get() { return checkpoint; },
+  async put(value: any) { checkpoint = value; },
+};
+await writeAuditCheckpoint(authority, checkpointStore, "checkpoint-secret");
 const gateway = new IntegratedTriGateway({
   authority,
   provider: createAngelAiProvider(),
@@ -161,10 +166,7 @@ const gateway = new IntegratedTriGateway({
   route: { provider: "angel-ai", model: "angel-ai", priceModel: "mock" },
   authenticateOverride: async () => principal,
   checkpointSecret: "checkpoint-secret",
-  checkpointStore: {
-    async get() { return checkpoint; },
-    async put(value: any) { checkpoint = value; },
-  },
+  checkpointStore,
   environment: "preview",
   systemInstructionsApprovals: status.systemInstructionsApprovals,
   angelQuota: { dailyCap: 50, monthlyCap: 1000 },

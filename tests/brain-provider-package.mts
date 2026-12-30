@@ -250,6 +250,39 @@ assert.equal(identity.routing?.provider, "tri-identity");
 for await (const _chunk of identity.stream!) {}
 assert.equal(calls.length, 5, "identity made no provider call");
 
+// Live regression: after a FUN Ecosystem turn, stale ANGEL context must
+// not capture later Auto specialist requests.
+const staleFunContext = [
+  "Tri: FUN Ecosystem là gì?",
+  "TRI: FUN Ecosystem, FUN Profile, LoveHUB, CAMLY, Cha Vũ Trụ, Bé Ly và Urantia.",
+].join("\n\n");
+const sequence = [
+  {
+    message: "Viết hàm TypeScript kiểm tra số nguyên tố và debug API JSON",
+    provider: "openai", urlPart: "/openai/",
+  },
+  {
+    message: "Dịch đoạn văn sau sang tiếng Anh",
+    provider: "google-gemini", urlPart: "google-ai-studio",
+  },
+  {
+    message: "Hãy viết một đoạn văn sáng tạo về lòng biết ơn",
+    provider: "meta-model-api", urlPart: "custom-meta-model-api",
+  },
+] as const;
+for (const [index, item] of sequence.entries()) {
+  const routed = await gateway.handleChat(
+    "feature-tri-brain-layer01.tri-fun-rich.pages.dev", new Headers(),
+    { message: item.message, context: staleFunContext, historyPartition,
+      model: "auto", maxOutputTokens: 256,
+      idempotencyKey: `router-stale-context-${index}-abcdefgh` },
+    undefined, { environment: "preview", deployment: "tri-fun-rich-preview" });
+  assert.equal(routed.routing?.provider, item.provider, item.message);
+  for await (const _chunk of routed.stream!) {}
+  assert.equal(calls.length, 6 + index);
+  assert.ok(calls[5 + index].url.includes(item.urlPart), item.message);
+}
+
 assert.ok(await authority.reserve("router-budget-hold", principal.userId, 0.4999,
   undefined, "openai", "gpt-6-luna"));
 const budgetDenied = await gateway.handleChat(
@@ -260,7 +293,7 @@ const budgetDenied = await gateway.handleChat(
 assert.equal(budgetDenied.status, 402);
 assert.equal(budgetDenied.body?.reason, "budget-exceeded");
 assert.equal(budgetDenied.routing?.provider, "openai");
-assert.equal(calls.length, 5, "budget failure did not fall back");
+assert.equal(calls.length, 8, "budget failure did not fall back");
 await authority.release("router-budget-hold");
 
 const disabledFacts = structuredClone(approvedFacts);
@@ -289,7 +322,7 @@ const disabledDenied = await disabledGateway.handleChat(
   undefined, { environment: "preview", deployment: "tri-fun-rich-preview" });
 assert.equal(disabledDenied.status, 403);
 assert.equal(disabledDenied.routing?.provider, "openai");
-assert.equal(calls.length, 5, "disabled source did not fall back");
+assert.equal(calls.length, 8, "disabled source did not fall back");
 
 // Emergency Stop blocks a new paid call before upstream.
 await authority.setEmergencyStop(true, "operator-stop");
@@ -309,7 +342,7 @@ const stopped = await gateway.handleChat(
 );
 assert.equal(stopped.status, 503);
 assert.equal(stopped.body?.reason, "emergency-stop");
-assert.equal(calls.length, 5, "Emergency Stop made no upstream call");
+assert.equal(calls.length, 8, "Emergency Stop made no upstream call");
 
 // Deterministic identity remains internal and does not call a provider.
 assert.equal(canonicalInstructions().length > 0, true);

@@ -89,13 +89,17 @@ const GEMINI_PATTERNS = [
 
 export function classifyTriRoute(
   message: string,
-  context = "",
+  // Conversation context is still supplied to the selected provider so it
+  // can answer coherently, but it must not choose the provider. A prior
+  // FUN/ANGEL topic otherwise contaminates every later Auto turn and
+  // prevents coding, translation, and writing specialists from running.
+  _context = "",
 ): TriRoutingDecision {
-  const text = normalize(`${message}\n${context}`);
+  const text = normalize(message);
   const angelScore = score(text, ANGEL_PATTERNS);
   const codeScore = score(text, CODE_PATTERNS);
   const geminiScore = score(text, GEMINI_PATTERNS) +
-    (message.length + context.length >= 2500 ? 2 : 0);
+    (message.length >= 2500 ? 2 : 0);
 
   // Spiritual/FUN knowledge is never displaced by incidental technical
   // words. Translation/summarization wins over code only when its

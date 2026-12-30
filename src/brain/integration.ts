@@ -708,8 +708,11 @@ export class IntegratedTriGateway {
       angelQuotaReserved = true;
     }
     const userId = principal.userId;
+    const paidByokRoute = route.provider === "google-gemini" ||
+      route.provider === "openai" || route.provider === "meta-model-api";
     const timeoutMs = Math.min(
-      Math.max(this.deps.timeoutMs ?? 30_000, 1), 120_000,
+      Math.max(this.deps.timeoutMs ?? (paidByokRoute ? 90_000 : 30_000), 1),
+      120_000,
     );
     const cleanupTimeoutMs = Math.min(
       Math.max(this.deps.cleanupTimeoutMs ?? 5_000, 1), 30_000,

@@ -910,3 +910,7 @@ assert.ok(!adminControl.includes("window.confirm"),
   "Admin activation must not use native confirm");
 
 console.log("tri-chat-uiux: ok");
+
+assert.ok(chat.includes("__triChatInitialized"), "chat script initialization guard");
+assert.ok(index.includes("tri-chat.js?v=20261230-router-fix1"), "chat asset cache version");
+assert.ok(index.includes("tri-chat-core.js?v=20261230-router-fix1"), "chat core asset cache version");

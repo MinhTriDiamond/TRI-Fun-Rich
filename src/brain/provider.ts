@@ -504,14 +504,23 @@ export function createCloudflareByokProvider(options: {
         url = options.provider === "openai"
           ? `${base}/openai/chat/completions`
           : `${base}/custom-meta-model-api/v1/chat/completions`;
+        const userContent = context
+          ? `${context}\n\nYêu cầu hiện tại:\n${request.userMessage}`
+          : request.userMessage;
         body = {
           model,
           stream: false,
           max_completion_tokens: request.maxOutputTokens,
+          // Muse Ember defaults to reasoning_effort=max. Reasoning
+          // tokens consume the same output cap and add latency, so a
+          // normal writing turn can exhaust 2,000 tokens before any
+          // visible text. Low keeps TRI responsive within the cap.
+          ...(options.provider === "meta-model-api"
+            ? { reasoning_effort: "low" }
+            : {}),
           messages: [
             { role: "system", content: system },
-            ...(context ? [{ role: "user", content: context }] : []),
-            { role: "user", content: request.userMessage },
+            { role: "user", content: userContent },
           ],
         };
       }
@@ -616,7 +625,14 @@ export function createCloudflareByokProvider(options: {
         }
       }
       text = validateTriIdentityOutput(text);
-      if (!text.trim()) throw new Error("provider-empty-response");
+      if (!text.trim()) {
+        const finish = options.provider === "google-gemini"
+          ? safeFinishReason(payload.candidates?.[0]?.finishReason)
+          : safeFinishReason(payload.choices?.[0]?.finish_reason);
+        throw new Error(finish === "length" || finish === "max_tokens"
+          ? "provider-output-limit-exhausted"
+          : "provider-empty-response");
+      }
       yield { type: "delta", text };
       // Missing provider usage or a provider request ID never settles
       // as zero; TRI Brain keeps the reservation for reconciliation.

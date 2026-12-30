@@ -282,6 +282,16 @@ for (const [index, item] of sequence.entries()) {
   assert.equal(calls.length, 6 + index);
   assert.ok(calls[5 + index].url.includes(item.urlPart), item.message);
 }
+// Auto writing regression: Muse Ember must not inherit Meta's default
+// reasoning_effort=max, and prior context plus current prompt must be
+// one user message (not consecutive user turns or a duplicated old turn).
+const museWritingCall = calls[7];
+assert.equal(museWritingCall.body.reasoning_effort, "low");
+assert.equal(museWritingCall.body.max_completion_tokens, 256);
+assert.equal(museWritingCall.body.messages.length, 2);
+assert.equal(museWritingCall.body.messages[1].role, "user");
+assert.equal(museWritingCall.body.messages[1].content.split("FUN Ecosystem là gì?").length - 1, 1);
+assert.equal(museWritingCall.body.messages[1].content.split("Hãy viết một đoạn văn sáng tạo về lòng biết ơn").length - 1, 1);
 
 assert.ok(await authority.reserve("router-budget-hold", principal.userId, 0.4999,
   undefined, "openai", "gpt-6-luna"));

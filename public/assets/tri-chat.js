@@ -7,6 +7,8 @@
   var isPreview = /^[a-z0-9-]+\.tri-fun-rich\.pages\.dev$/.test(host) ||
     host === "localhost" || host === "127.0.0.1";
   if (!isPreview) return;
+  if (window.__triChatInitialized) return;
+  window.__triChatInitialized = true;
 
   var LEGACY_STORAGE_KEY = "tri-chat-conversation-v1";
   var STORAGE_PREFIX = "tri-chat-conversation-v2-";

@@ -57,9 +57,29 @@
     var exportHistoryButton = document.getElementById("triExportHistory");
     var deleteAllHistoryButton = document.getElementById("triDeleteAllHistory");
     var storageInfo = document.getElementById("triStorageInfo");
+    var modelSelector = document.getElementById("triModelSelector");
+    var chatMode = document.getElementById("triChatMode");
     if (!form || !input || !send || !status || !thread) return;
 
     var conversations = [], messages = [], activeConversationId = null;
+    var selectedModel = "auto";
+    try {
+      var savedModel = localStorage.getItem("tri-model-selection-v1");
+      if (["auto", "angel-ai", "gemini-3.5-flash-lite", "gpt-6-luna", "muse-ember-1.1"].indexOf(savedModel) >= 0) selectedModel = savedModel;
+    } catch (e) {}
+    function syncModelSelector() {
+      if (modelSelector) modelSelector.value = selectedModel;
+      if (chatMode && modelSelector) {
+        var option = modelSelector.options[modelSelector.selectedIndex];
+        chatMode.textContent = option ? option.textContent : "Tự động - Auto";
+      }
+    }
+    if (modelSelector) modelSelector.addEventListener("change", function () {
+      selectedModel = modelSelector.value || "auto";
+      try { localStorage.setItem("tri-model-selection-v1", selectedModel); } catch (e) {}
+      syncModelSelector();
+    });
+    syncModelSelector();
     var controller = null, loading = false, editingId = null, saveTimer = null;
     var composing = false, activeRequest = null;
     var storeRevision = 0, deletedConversations = {}, writerId = uid();
@@ -1084,12 +1104,15 @@
       var panel = document.createElement("div");
       panel.className = "tri-response-details"; panel.hidden = true;
       panel.setAttribute("role", "region"); panel.setAttribute("aria-label", "Chi tiết phản hồi");
-      var source = message.responseSource === "tri-identity" ? "Danh tính TRI, không gọi ANGEL AI" :
-        (message.responseSource ? message.responseSource : "Chưa có dữ liệu nguồn từ máy chủ");
+      var routing = message.routing || {};
+      var source = routing.label || (message.responseSource === "tri-identity" ? "Danh tính TRI, không gọi ANGEL AI" :
+        (message.responseSource ? message.responseSource : "Chưa có dữ liệu nguồn từ máy chủ"));
+      var model = routing.model || "Chưa có dữ liệu model từ máy chủ";
+      var routingReason = routing.reasonVi || "Chưa có lý do chọn nguồn từ máy chủ";
       var usage = message.usageLabel || (message.usageKind === "estimated" ? "Token ước tính, quota ANGEL AI chưa đối soát" :
         (message.usageKind ? message.usageKind : "Chưa có dữ liệu usage từ máy chủ"));
       var settlement = message.settlementStatus || message.settlement || "Chưa được xác nhận";
-      [["Nguồn phản hồi", source], ["Usage", usage], ["Quyết toán", settlement],
+      [["Nguồn phản hồi", source], ["Model", model], ["Lý do chọn nguồn", routingReason], ["Usage", usage], ["Quyết toán", settlement],
        ["Trạng thái", message.status || "Chưa rõ"],
        ["Mã yêu cầu TRI", message.requestId || "Chưa có"]].forEach(function (pair) {
         var row = document.createElement("p");
@@ -1250,7 +1273,10 @@
     }
     function safeError(reason, httpStatus) {
       if (httpStatus === 401) return "Phiên đăng nhập đã hết hạn. Hãy tải lại trang và đăng nhập lại.";
-      if (reason === "model-not-enabled-or-approved") return "Nguồn trí tuệ hiện chưa khả dụng trên Preview này.";
+      if (reason === "model-not-enabled-or-approved") return "Nguồn trí tuệ đã chọn đang tắt hoặc chưa được phê duyệt. TRI không tự chuyển sang nguồn khác.";
+      if (reason === "budget-exceeded") return "Nguồn trí tuệ đã chọn đã chạm trần ngân sách. TRI không tự chuyển sang nguồn khác.";
+      if (reason === "angel-ai-quota-exceeded") return "ANGEL AI đã chạm hạn mức pilot. TRI không tự chuyển sang nguồn khác.";
+      if (reason === "concurrency-limit-1") return "TRI đang xử lý một lượt khác. Hãy chờ lượt hiện tại hoàn thành.";
       if (reason === "emergency-stop") return "Emergency Stop đang bật: lượt gọi mới đã bị chặn, chưa gọi nhà cung cấp.";
       if (reason === "integrated-gateway-not-configured") return "Cổng tích hợp chưa cấu hình trên Preview này.";
       if (/angel-ai-http-40[13]/.test(reason)) return "Nguồn trí tuệ chưa chấp nhận quyền truy cập.";
@@ -1266,7 +1292,7 @@
         id: uid(), conversationId: active.id, parentMessageId: parentMessageId || null,
         role: role, text: text, ts: Date.now(), createdAt: Date.now(), updatedAt: Date.now(),
         status: statusValue || "completed", settlement: "", settlementStatus: "", error: "",
-        usageLabel: "", usageKind: "", responseSource: "", requestId: "", feedback: "",
+        usageLabel: "", usageKind: "", responseSource: "", requestId: "", feedback: "", routing: null,
       };
       active.messages.push(message); active.activeLeafId = message.id; active.updatedAt = Date.now();
       active.revision = (Number(active.revision) || 0) + 1;
@@ -1288,7 +1314,7 @@
       return fetch("/api/chat", {
         method: "POST", signal: controller.signal,
         headers: { "content-type": "application/json", "idempotency-key": idempotencyKey },
-        body: JSON.stringify({ message: user.text, context: context, historyPartition: historyPartition }),
+        body: JSON.stringify({ message: user.text, context: context, historyPartition: historyPartition, model: selectedModel }),
       }).then(function (response) {
         var contentType = response.headers.get("content-type") || "";
         if (response.ok && contentType.indexOf("text/event-stream") < 0) {
@@ -1299,7 +1325,11 @@
         if (!response.ok || !response.body) {
           return response.text().then(function (text) {
             var reason = "";
-            try { reason = JSON.parse(text || "{}").reason || ""; } catch (e) {}
+            try {
+              var errorPayload = JSON.parse(text || "{}");
+              reason = errorPayload.reason || "";
+              if (errorPayload.routing) assistant.routing = errorPayload.routing;
+            } catch (e) {}
             if (reason === "history-partition-mismatch") {
               conversations = []; messages = []; editingId = null;
               setStatus("Danh tính phiên đã thay đổi. TRI đang xác thực lại và tải đúng lịch sử.", true);
@@ -1317,6 +1347,10 @@
             if (line.indexOf("data:") === 0) dataLines.push(line.slice(5).trim());
           });
           var beforeText = sse.text;
+          try {
+            var eventPayload = JSON.parse(dataLines.join("\n") || "{}");
+            if (eventPayload.routing) assistant.routing = eventPayload.routing;
+          } catch (e) {}
           core().applySseEvent(sse, eventName, dataLines.join("\n"));
           if (sse.requestId) assistant.requestId = sse.requestId;
           if (eventName === "meta" && sse.historyPartition && !adoptHistoryPartition(sse.historyPartition)) {

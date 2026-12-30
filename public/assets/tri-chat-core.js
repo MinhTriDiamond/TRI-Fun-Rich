@@ -79,6 +79,11 @@
       error: message.error || "", usageLabel: message.usageLabel || "",
       usageKind: message.usageKind || "", responseSource: message.responseSource || "",
       requestId: message.requestId || "", feedback: message.feedback === "up" || message.feedback === "down" ? message.feedback : "",
+      routing: message.routing && typeof message.routing === "object" ? {
+        mode: String(message.routing.mode || ""), provider: String(message.routing.provider || ""),
+        model: String(message.routing.model || ""), label: String(message.routing.label || ""),
+        reasonCode: String(message.routing.reasonCode || ""), reasonVi: String(message.routing.reasonVi || ""),
+      } : null,
     };
   }
   function migrateConversation(raw, ownerPartition, now, makeId) {
@@ -234,7 +239,7 @@
   function clearUnverifiedResponseMetadata(message) {
     if (!message) return message;
     message.settlement = ""; message.settlementStatus = "";
-    message.usageLabel = ""; message.usageKind = ""; message.responseSource = "";
+    message.usageLabel = ""; message.usageKind = ""; message.responseSource = ""; message.routing = null;
     return message;
   }
   function mergeConversationStores(local, remote) {

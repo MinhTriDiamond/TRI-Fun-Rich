@@ -41,11 +41,18 @@ import {
 import { maxCallCostUsd } from "./layer2a";
 import {
   PROVIDER_PACKAGE,
+  isProviderPackageControl,
   migrateAngelPreviewControl,
   selectFallback,
   selectRoute,
   type CapabilityFacts,
 } from "./admin-control";
+import {
+  classifyTriRoute,
+  identityTriRoute,
+  manualTriRoute,
+  type TriRoutingDecision,
+} from "./model-router";
 
 export const INTEGRATION_LAYER = "layer-2a-integration-simulation-provider";
 
@@ -132,6 +139,7 @@ export interface IntegratedResult {
   getFailureReason?: () => string | undefined;
   cancel?: () => void;
   historyPartition?: string;
+  routing?: TriRoutingDecision;
 }
 
 type AuditCheckpoint = Awaited<ReturnType<CheckpointStore["get"]>>;
@@ -330,6 +338,7 @@ export class IntegratedTriGateway {
     const authority = this.deps.authority;
     let principal: AccessPrincipal | null = null;
     let auditModel = this.deps.route.model;
+    let routing: TriRoutingDecision | undefined;
 
     const audit = async (
       decision: string,
@@ -463,7 +472,8 @@ export class IntegratedTriGateway {
       await authority
         .setIdempotencyState(principal!.userId, req.idempotencyKey, "completed")
         .catch(() => undefined);
-      return deny(status, reason);
+      const denied = await deny(status, reason);
+      return routing ? { ...denied, routing } : denied;
     };
 
     // 4. Model Router: one approved route, no fallback.
@@ -481,6 +491,7 @@ export class IntegratedTriGateway {
       // still apply. The keyless adapter returns identity before any
       // network access; responseSource remains "tri-identity".
       route = { provider: "angel-ai", model: "angel-ai", priceModel: "mock" };
+      routing = identityTriRoute();
       providerAdapter = createAngelAiProvider();
     } else if (this.deps.controlFacts) {
       let control;
@@ -499,8 +510,26 @@ export class IntegratedTriGateway {
         (this.deps.environment ?? context.environment) === "preview"
           ? migrateAngelPreviewControl(control, this.deps.controlFacts) ?? control
           : control;
-      const selected = selectRoute(effectiveControl, requestedModel);
+      const manual = requestedModel === "auto" ? null : manualTriRoute(requestedModel);
+      const packageActive = isProviderPackageControl(effectiveControl);
+      routing = requestedModel === "auto" && packageActive
+        ? classifyTriRoute(req.message, req.context ?? "")
+        : manual ?? undefined;
+      const selectedModel = routing?.model ?? requestedModel;
+      const selected = selectRoute(effectiveControl, selectedModel);
       if (!selected) return failAfterClaim(403, "model-not-enabled-or-approved");
+      if (!routing) {
+        routing = {
+          mode: requestedModel === "auto" ? "auto" : "manual",
+          provider: selected.provider as TriRoutingDecision["provider"],
+          model: selected.model,
+          label: selected.labelVi,
+          reasonCode: requestedModel === "auto" ? "auto-primary" : "manual-exact-model",
+          reasonVi: requestedModel === "auto"
+            ? "Tự động dùng nguồn chính đang được Admin phê duyệt."
+            : "Nguồn đã được chọn thủ công theo model chính xác.",
+        };
+      }
       route = {
         provider: selected.provider,
         model: selected.model,
@@ -983,6 +1012,7 @@ export class IntegratedTriGateway {
       getUsage: () => this.usages.get(requestId),
       getFailureReason: () => this.failureReasons.get(requestId),
       cancel,
+      routing,
     };
   }
 

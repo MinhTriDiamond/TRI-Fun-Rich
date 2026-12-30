@@ -486,7 +486,10 @@ async function serveChat(
   );
 
   if (!result.stream) {
-    return Response.json(result.body ?? { ok: false }, { status: result.status });
+    return Response.json(
+      { ...(result.body ?? { ok: false }), routing: result.routing ?? null },
+      { status: result.status },
+    );
   }
 
   const encoder = new TextEncoder();
@@ -507,6 +510,7 @@ async function serveChat(
         layer: "layer-2a-integration",
         state: "processing",
         historyPartition: result.historyPartition ?? null,
+        routing: result.routing ?? null,
       });
       let failed = false;
       try {
@@ -524,6 +528,7 @@ async function serveChat(
           requestId: result.requestId,
           state: "completed",
           usage: usage ?? null,
+          routing: result.routing ?? null,
         });
       } else if (state?.request === "CANCELLED") {
         send("cancelled", { requestId: result.requestId, state: "stopped" });
@@ -539,6 +544,7 @@ async function serveChat(
         requestId: result.requestId,
         settlement,
         usage: usage ?? null,
+        routing: result.routing ?? null,
       });
       try {
         controller.close();

@@ -95,7 +95,7 @@ assert.ok(chat.includes("loadConversations()"));
 // Bounded context through the existing server contract.
 assert.ok(chat.includes("MAX_CONTEXT_CHARS = 3500"));
 assert.ok(chat.includes("MAX_CONTEXT_MESSAGES = 12"));
-assert.ok(chat.includes("body: JSON.stringify({ message: user.text, context: context, historyPartition: historyPartition })"));
+assert.ok(chat.includes("body: JSON.stringify({ message: user.text, context: context, historyPartition: historyPartition, model: selectedModel })"));
 
 // Safe rendering: DOM text nodes, no raw model HTML except fixed typing dots.
 assert.ok(chat.includes("document.createTextNode"));
@@ -364,7 +364,7 @@ assert.equal(selectRoute(respected, "angel-ai"), null);
 // Admin disable persists across a fresh core/runtime reading same storage.
 const restartedCore = new TriBrainDurableStateCore(legacyStorage as any);
 assert.equal(selectRoute(await restartedCore.getControl(angelFacts), "angel-ai"), null);
-assert.ok(chat.includes("Nguồn trí tuệ hiện chưa khả dụng trên Preview này"));
+assert.ok(chat.includes("Nguồn trí tuệ đã chọn đang tắt hoặc chưa được phê duyệt"));
 const { angelQuotaCapsFromEnv, capabilityFactsFromEnv } = await import("../functions/api/chat.ts");
 assert.deepEqual(angelQuotaCapsFromEnv({}), { dailyCap: 50, monthlyCap: 1000, valid: true });
 assert.equal(capabilityFactsFromEnv({ TRI_BRAIN_ENVIRONMENT: "preview", TRI_BRAIN_PROVIDER: "angel-ai", TRI_ANGEL_AI_API_KEY: "x" }).providers["angel-ai"].approved, true);
@@ -728,7 +728,7 @@ const metadataMessage: any = { settlement: "SETTLED", settlementStatus: "SETTLED
   usageLabel: "estimated", usageKind: "estimated", responseSource: "angel-ai" };
 core.clearUnverifiedResponseMetadata(metadataMessage);
 assert.deepEqual(metadataMessage, { settlement: "", settlementStatus: "",
-  usageLabel: "", usageKind: "", responseSource: "" });
+  usageLabel: "", usageKind: "", responseSource: "", routing: null });
 assert.ok(chat.includes("core().clearUnverifiedResponseMetadata(assistant)"));
 
 // Angel GPT final data integrity 63244fa A/B/C behavior tests.

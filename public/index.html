@@ -89,7 +89,7 @@
         <div class="tri-chat-heading">
           <img class="tri-chat-heading-logo" src="/assets/tri-logo-128.png" alt="" aria-hidden="true">
           <span id="triChatTitle" class="tri-chat-title">TRI - Triumph</span>
-          <span class="tri-chat-mode">Tự động</span>
+          <span id="triChatMode" class="tri-chat-mode">Tự động - Auto</span>
         </div>
         <button id="triChatOptions" type="button" aria-label="Tùy chọn cuộc trò chuyện" aria-haspopup="menu" aria-expanded="false" data-tooltip="Tùy chọn">…</button>
         <div id="triChatOptionsMenu" class="tri-chat-options-menu" role="menu" hidden>
@@ -120,7 +120,14 @@
               <button type="button" role="menuitem" disabled title="Chưa kết nối">✨ Tạo hình ảnh</button>
               <button type="button" role="menuitem" disabled title="Chưa kết nối">⬡ Công cụ TRI</button>
             </div>
-            <span class="tri-composer-mode" aria-label="Chế độ Tự động">Tự động</span>
+            <label class="tri-model-selector-label" for="triModelSelector">Nguồn trí tuệ</label>
+            <select id="triModelSelector" class="tri-model-selector" aria-label="Chọn nguồn trí tuệ cho TRI">
+              <option value="auto" selected>Tự động - Auto</option>
+              <option value="angel-ai">ANGEL AI</option>
+              <option value="gemini-3.5-flash-lite">Gemini</option>
+              <option value="gpt-6-luna">OpenAI</option>
+              <option value="muse-ember-1.1">Muse</option>
+            </select>
             <span class="tri-composer-spacer"></span>
             <button id="triChatStop" type="button" class="tri-chat-stop" hidden aria-label="Dừng" data-tooltip="Dừng">■</button>
             <button class="tri-chat-send" type="submit" disabled aria-label="Gửi cho TRI" data-tooltip="Gửi">↑</button>

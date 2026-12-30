@@ -217,6 +217,80 @@ for (const route of PROVIDER_PACKAGE.routes) {
   assert.equal(after.providerBudgets[route.provider].dailyHeldUsd, 0);
 }
 
+
+// TRI Model Router: auto coding chooses OpenAI, manual Gemini overrides
+// classifier, identity calls no provider, and budget failure never falls back.
+const autoCode = await gateway.handleChat(
+  "feature-tri-brain-layer01.tri-fun-rich.pages.dev", new Headers(),
+  { message: "Sửa lỗi TypeScript, debug API và trả JSON", context: "", historyPartition,
+    model: "auto", maxOutputTokens: 256, idempotencyKey: "router-auto-code-abcdefgh" },
+  undefined, { environment: "preview", deployment: "tri-fun-rich-preview" });
+assert.equal(autoCode.routing?.provider, "openai");
+for await (const _chunk of autoCode.stream!) {}
+assert.equal(calls.length, 4);
+assert.ok(calls[3].url.includes("/openai/"));
+
+const manualGemini = await gateway.handleChat(
+  "feature-tri-brain-layer01.tri-fun-rich.pages.dev", new Headers(),
+  { message: "Sửa lỗi TypeScript, debug API và trả JSON", context: "", historyPartition,
+    model: "gemini-3.5-flash-lite", maxOutputTokens: 256, idempotencyKey: "router-manual-gemini-abcdefgh" },
+  undefined, { environment: "preview", deployment: "tri-fun-rich-preview" });
+assert.equal(manualGemini.routing?.mode, "manual");
+assert.equal(manualGemini.routing?.provider, "google-gemini");
+for await (const _chunk of manualGemini.stream!) {}
+assert.equal(calls.length, 5);
+assert.ok(calls[4].url.includes("google-ai-studio"));
+
+const identity = await gateway.handleChat(
+  "feature-tri-brain-layer01.tri-fun-rich.pages.dev", new Headers(),
+  { message: "Xin chào, bạn là ai?", context: "", historyPartition,
+    model: "gpt-6-luna", maxOutputTokens: 256, idempotencyKey: "router-identity-abcdefgh" },
+  undefined, { environment: "preview", deployment: "tri-fun-rich-preview" });
+assert.equal(identity.routing?.provider, "tri-identity");
+for await (const _chunk of identity.stream!) {}
+assert.equal(calls.length, 5, "identity made no provider call");
+
+assert.ok(await authority.reserve("router-budget-hold", principal.userId, 0.4999,
+  undefined, "openai", "gpt-6-luna"));
+const budgetDenied = await gateway.handleChat(
+  "feature-tri-brain-layer01.tri-fun-rich.pages.dev", new Headers(),
+  { message: "Debug TypeScript API JSON", context: "", historyPartition,
+    model: "auto", maxOutputTokens: 256, idempotencyKey: "router-budget-denied-abcdefgh" },
+  undefined, { environment: "preview", deployment: "tri-fun-rich-preview" });
+assert.equal(budgetDenied.status, 402);
+assert.equal(budgetDenied.body?.reason, "budget-exceeded");
+assert.equal(budgetDenied.routing?.provider, "openai");
+assert.equal(calls.length, 5, "budget failure did not fall back");
+await authority.release("router-budget-hold");
+
+const disabledFacts = structuredClone(approvedFacts);
+disabledFacts.providers.openai.approved = false;
+disabledFacts.models["openai/gpt-6-luna"].approved = false;
+const disabledGateway = new IntegratedTriGateway({
+  authority, provider: createAngelAiProvider(),
+  providers: {
+    "angel-ai/angel-ai": createAngelAiProvider(),
+    "openai/gpt-6-luna": createCloudflareByokProvider({
+      provider: "openai", gatewayBaseUrl: gatewayBase,
+      gatewayAuthToken: "test-gateway-token-not-real", fetchImpl: mockFetch,
+    }),
+  },
+  controlFacts: disabledFacts,
+  route: { provider: "angel-ai", model: "angel-ai", priceModel: "mock" },
+  authenticateOverride: async () => principal,
+  checkpointSecret: "checkpoint-secret", checkpointStore,
+  environment: "preview", systemInstructionsApprovals: status.systemInstructionsApprovals,
+  angelQuota: { dailyCap: 50, monthlyCap: 1000 },
+});
+const disabledDenied = await disabledGateway.handleChat(
+  "feature-tri-brain-layer01.tri-fun-rich.pages.dev", new Headers(),
+  { message: "Debug TypeScript API JSON", context: "", historyPartition,
+    model: "auto", maxOutputTokens: 256, idempotencyKey: "router-disabled-denied-abcdefgh" },
+  undefined, { environment: "preview", deployment: "tri-fun-rich-preview" });
+assert.equal(disabledDenied.status, 403);
+assert.equal(disabledDenied.routing?.provider, "openai");
+assert.equal(calls.length, 5, "disabled source did not fall back");
+
 // Emergency Stop blocks a new paid call before upstream.
 await authority.setEmergencyStop(true, "operator-stop");
 const stopped = await gateway.handleChat(
@@ -235,7 +309,7 @@ const stopped = await gateway.handleChat(
 );
 assert.equal(stopped.status, 503);
 assert.equal(stopped.body?.reason, "emergency-stop");
-assert.equal(calls.length, 3, "Emergency Stop made no upstream call");
+assert.equal(calls.length, 5, "Emergency Stop made no upstream call");
 
 // Deterministic identity remains internal and does not call a provider.
 assert.equal(canonicalInstructions().length > 0, true);

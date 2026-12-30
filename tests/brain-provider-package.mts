@@ -189,10 +189,10 @@ for (const route of PROVIDER_PACKAGE.routes) {
   let text = "";
   for await (const chunk of result.stream!) text += chunk;
   assert.equal(text, "TRI");
-  assert.equal(result.getState()?.settlement, "SETTLED");
-  assert.equal(result.getUsage()?.usageKind, "provider-reported");
-  assert.equal(result.getUsage()?.inputTokens, 100);
-  assert.equal(result.getUsage()?.outputTokens, 3);
+  assert.equal(result.getState!()?.settlement, "SETTLED");
+  assert.equal(result.getUsage!()?.usageKind, "provider-reported");
+  assert.equal(result.getUsage!()?.inputTokens, 100);
+  assert.equal(result.getUsage!()?.outputTokens, 3);
 }
 assert.equal(calls.length, 3, "exactly one attempt per provider");
 for (const call of calls) {

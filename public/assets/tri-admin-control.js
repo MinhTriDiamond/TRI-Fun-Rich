@@ -1,5 +1,5 @@
 // TRI Admin Control Panel - flexible hybrid routing.
-// Private Preview only. Production never renders or calls this API.
+// Owner-only Preview and production Admin. Access auth gates the API.
 // Toggles never grant keys/budget/real-call permission: locked items
 // stay disabled until server-side configured + approved facts pass.
 (function () {
@@ -71,7 +71,7 @@
     }
     function statusOf(item, draftEnabled) {
       if (!item.configured) return "Chưa cấu hình - Not configured";
-      if (!item.approved) return "Chưa phê duyệt - Not approved";
+      if (!item.approved) return "Đã cấu hình, chờ kích hoạt gói - Configured, awaiting package activation";
       if (typeof draftEnabled === "boolean" && draftEnabled !== item.enabled) {
         return draftEnabled ?
           "Bản nháp: bật, chưa lưu - Draft on, not saved" :
@@ -136,7 +136,7 @@
       var html = "<h3>Bảng điều khiển bộ não TRI - TRI Brain Control</h3>" +
         "<p>Phiên bản cấu hình - Config version: <strong>" + c.version + "</strong> · " +
         "Phê duyệt - Approval: " + esc(c.approvalId) + "</p>" +
-        "<section><h4>ANGEL AI - Private Preview</h4><p>" +
+        "<section><h4>ANGEL AI</h4><p>" +
         (angelActive ?
           "ANGEL AI đang là nguồn chính của TRI. ANGEL AI is TRI primary source." :
           angelReady ?
@@ -154,12 +154,12 @@
           '<button type="button" class="tri-activate-angel">Bật ANGEL AI cho TRI - Activate ANGEL AI</button>' : "") +
         "</section>" +
 
-        (state.providerPackage ? "<section><h4>Gemini · OpenAI · Muse - Private Preview</h4><p>" +
+        (state.providerPackage ? "<section><h4>Gemini · OpenAI · Muse</h4><p>" +
           (state.providerPackage.activated ?
             "Đã kích hoạt ba nguồn chuyên biệt. ANGEL AI vẫn là nguồn chính; không fallback tự động, không retry tự động." :
             state.providerPackage.ready ?
               "Sẵn sàng kích hoạt một chạm. Mỗi nguồn tối đa 0,50 USD/ngày và 10 USD/tháng trong TRI Brain." :
-              "Chưa sẵn sàng. Kiểm tra gateway token và khai báo Preview phía máy chủ.") +
+              "Chưa sẵn sàng: " + esc((state.providerPackage.blockers || []).join(", ") || "kiểm tra gateway token và khai báo phía máy chủ") + ".") +
           "</p>" +
           (state.providerPackage.routes || []).map(function (route) {
             var budget = (state.providerPackage.providerBudgets || {})[route.provider] || {};
@@ -546,7 +546,7 @@
       }).catch(function () { render("Emergency Stop không thay đổi."); load(); });
     }
     function load() {
-      fetch("/api/brain/admin-control").then(function (r) { return r.json(); })
+      fetch("/api/brain/admin-control", { cache: "no-store" }).then(function (r) { return r.json(); })
         .then(function (result) {
           if (!result.ok) {
             render("Chưa cấu hình trên Preview này hoặc chưa xác thực admin. " +

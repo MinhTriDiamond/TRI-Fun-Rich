@@ -234,11 +234,6 @@ export const PREVIEW_DEPLOYMENT = "tri-fun-rich-preview";
 export const PRODUCTION_ENVIRONMENT = "production";
 export const PRODUCTION_DEPLOYMENT = "tri-fun-rich-production";
 
-export function isProductionHostname(hostname: string): boolean {
-  const h = hostname.toLowerCase();
-  return h === "tri.fun.rich" || h === "tri-fun-rich.pages.dev";
-}
-
 export function isPreviewHostname(hostname: string): boolean {
   const h = hostname.toLowerCase();
   if (h === "tri.fun.rich" || h === "tri-fun-rich.pages.dev") return false;
@@ -252,12 +247,11 @@ export function environmentGuard(
   ctx: GatewayContext,
 ): { ok: boolean; reason: string } {
   const h = hostname.toLowerCase();
-  if (isProductionHostname(h)) {
-    if (ctx.environment !== PRODUCTION_ENVIRONMENT ||
-        ctx.deployment !== PRODUCTION_DEPLOYMENT) {
-      return { ok: false, reason: "environment-guard-denied" };
-    }
-    return { ok: true, reason: "production-bound" };
+  if (h === "tri.fun.rich" || h === "tri-fun-rich.pages.dev") {
+    return ctx.environment === PRODUCTION_ENVIRONMENT &&
+      ctx.deployment === PRODUCTION_DEPLOYMENT
+      ? { ok: true, reason: "production-bound" }
+      : { ok: false, reason: "environment-guard-denied" };
   }
   if (!isPreviewHostname(h)) return { ok: false, reason: "ui-only-production-locked" };
   if (h === "localhost" || h === "127.0.0.1") {
@@ -398,7 +392,7 @@ export interface Reservation {
   id: string;
   userId: string;
   estimateUsd: number;
-  state: "held" | "settled" | "uncertain" | "released";
+  state: "held" | "upstream-authorized" | "settled" | "uncertain" | "released";
   dayKey: string;
   monthKey: string;
   actualUsd: number | null;
@@ -477,10 +471,16 @@ export class CostGovernor {
     return true;
   }
 
-  settle(id: string, actualUsd: number): boolean {
+  authorizeStart(id: string): boolean {
     const r = this.reservations.get(id);
     if (!r || r.state !== "held") return false;
-    if (!validAmount(actualUsd)) {
+    r.state = "upstream-authorized";
+    return true;
+  }
+  settle(id: string, actualUsd: number): boolean {
+    const r = this.reservations.get(id);
+    if (!r || (r.state !== "held" && r.state !== "upstream-authorized")) return false;
+    if (!validAmount(actualUsd) || actualUsd > r.estimateUsd) {
       r.state = "uncertain"; // invalid settlement: hold kept for reconcile
       return false;
     }
@@ -495,7 +495,7 @@ export class CostGovernor {
   // settled only with verified actual usage from billing evidence.
   reconcile(id: string, actualUsd: number): boolean {
     const r = this.reservations.get(id);
-    if (!r || (r.state !== "uncertain" && r.state !== "held")) return false;
+    if (!r || (r.state !== "uncertain" && r.state !== "held" && r.state !== "upstream-authorized")) return false;
     if (!validAmount(actualUsd)) return false;
     return this.commit(r, actualUsd);
   }
@@ -511,7 +511,7 @@ export class CostGovernor {
 
   markUncertain(id: string): boolean {
     const r = this.reservations.get(id);
-    if (!r || r.state !== "held") return false;
+    if (!r || (r.state !== "held" && r.state !== "upstream-authorized")) return false;
     r.state = "uncertain";
     return true;
   }
@@ -536,13 +536,13 @@ export class CostGovernor {
   }
 }
 
-export const MODEL_PRICES_USD_PER_MTOK: Record<string, { input: number; cachedInput?: number; cacheWrite?: number; output: number }> = {
+export const MODEL_PRICES_USD_PER_MTOK: Record<string, { input: number; cachedInput?: number; cacheWrite?: number; cacheWriteMax?: number; output: number }> = {
   // Verified 30/12/2026 against provider pricing pages. OpenAI cache
   // writes are priced separately; TRI does not create a long-lived
   // cache, and settlement uses the reported cache-write count when
   // the provider returns it.
   "gemini-3.5-flash-lite": { input: 0.30, cachedInput: 0.03, output: 2.50 },
-  "gpt-6-luna": { input: 0.10, cachedInput: 0.01, cacheWrite: 0.125, output: 0.50 },
+  "gpt-6-luna": { input: 0.10, cachedInput: 0.01, cacheWrite: 0.125, cacheWriteMax: 0.25, output: 0.50 },
   "muse-ember-1.1": { input: 0.07, cachedInput: 0.002, output: 0.35 },
   "muse-spark-1.3": { input: 1.25, cachedInput: 0.15, output: 4.25 },
   "muse-wonder-1.0": { input: 4.0, cachedInput: 0.20, output: 20.0 },
@@ -560,16 +560,74 @@ export function estimateCostUsd(
   if (!p) return Number.POSITIVE_INFINITY;
   if (!validAmount(inputTokens) || !validAmount(maxOutputTokens) ||
       !validAmount(cachedInputTokens) || cachedInputTokens > inputTokens ||
-      !validAmount(cacheWriteTokens) || cacheWriteTokens > inputTokens) {
+      !validAmount(cacheWriteTokens) ||
+      cachedInputTokens + cacheWriteTokens > inputTokens) {
     return Number.POSITIVE_INFINITY;
   }
-  const uncachedInputTokens = inputTokens - cachedInputTokens;
+  // Cached-read and cache-write tokens are subsets of input. A
+  // cache-write token replaces the ordinary input charge for that
+  // token; it is not charged as both. Settlement/reservation use the
+  // maximum published write rate when the provider usage does not
+  // identify the cache TTL.
+  const uncachedInputTokens =
+    inputTokens - cachedInputTokens - cacheWriteTokens;
   return (
     uncachedInputTokens * p.input +
     cachedInputTokens * (p.cachedInput ?? p.input) +
-    cacheWriteTokens * (p.cacheWrite ?? p.input) +
+    cacheWriteTokens * (p.cacheWriteMax ?? p.cacheWrite ?? p.input) +
     maxOutputTokens * p.output
   ) / 1_000_000;
+}
+
+// Worst-case reservation for one capped call. Every input token may
+// also be a cache-write token, and reasoning/thought tokens consume
+// the same capped output budget. Unknown extra billable components
+// cannot be priced safely, so settlement keeps those reservations
+// pending instead of inventing a lower actual cost.
+export function maxReservedCostUsd(
+  model: string,
+  maxInputTokens: number,
+  maxOutputTokens: number,
+): number {
+  return estimateCostUsd(
+    model, maxInputTokens, maxOutputTokens, 0, maxInputTokens,
+  );
+}
+
+export function estimateUsageCostUsd(
+  model: string,
+  usage: {
+    inputTokens: number;
+    cachedInputTokens?: number;
+    cacheWriteTokens?: number;
+    reasoningTokens?: number;
+    unclassifiedBillableTokens?: number;
+    outputTokens: number;
+    billableTokens: number;
+  },
+): number {
+  const p = MODEL_PRICES_USD_PER_MTOK[model];
+  if (!p) return Number.POSITIVE_INFINITY;
+  const unclassified = usage.unclassifiedBillableTokens ??
+    Math.max(0, usage.billableTokens - usage.inputTokens - usage.outputTokens);
+  if (!validAmount(unclassified) || unclassified > 0) {
+    return Number.POSITIVE_INFINITY;
+  }
+  const reasoning = usage.reasoningTokens ?? 0;
+  if (!validAmount(reasoning)) return Number.POSITIVE_INFINITY;
+  // OpenAI/Meta include reasoning in output/completion tokens.
+  // Gemini candidates plus thoughts are normalized into outputTokens
+  // by the adapter. Reasoning above output is therefore inconsistent
+  // usage and must stay pending rather than settle on a guess.
+  if (reasoning > usage.outputTokens) return Number.POSITIVE_INFINITY;
+  const billableOutput = usage.outputTokens;
+  return estimateCostUsd(
+    model,
+    usage.inputTokens,
+    billableOutput,
+    usage.cachedInputTokens ?? 0,
+    usage.cacheWriteTokens ?? 0,
+  );
 }
 
 // ---------- Audit Log (BRAIN-FIND-004) ----------

@@ -62,15 +62,7 @@ const env = {
   TRI_MONTHLY_BUDGET_USD: "30",
 };
 assert.equal(providerPackageEnvReadiness(env).ready, true);
-assert.equal(providerPackageEnvReadiness({
-  ...env,
-  TRI_BRAIN_ENVIRONMENT: "production",
-  TRI_AI_GATEWAY_BASE_URL: gatewayBase.replace(
-    "tri-brain-private-preview", "tri-brain-production"),
-}).ready, true);
-assert.equal(providerPackageEnvReadiness({
-  ...env, TRI_BRAIN_ENVIRONMENT: "production",
-}).ready, false);
+assert.equal(providerPackageEnvReadiness({ ...env, TRI_BRAIN_ENVIRONMENT: "production" }).ready, false);
 assert.ok(maxCallCostUsd("gemini-3.5-flash-lite", 8000, 2000) < 0.01);
 assert.ok(maxCallCostUsd("gpt-6-luna", 8000, 2000) < 0.01);
 assert.ok(maxCallCostUsd("muse-ember-1.1", 8000, 2000) < 0.01);

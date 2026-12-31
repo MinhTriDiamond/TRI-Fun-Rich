@@ -38,10 +38,10 @@ import {
   type IntegratedProviderAdapter,
   type ProviderUsage,
 } from "./provider";
-import { maxCallCostUsd } from "./layer2a";
+import { estimateUsageCostUsd, maxReservedCostUsd } from "./layer2a";
 import {
   PROVIDER_PACKAGE,
-  isProviderPackageControl,
+  isProviderPackageRoutingControl,
   migrateAngelPreviewControl,
   selectFallback,
   selectRoute,
@@ -120,6 +120,7 @@ export interface IntegratedChatRequest {
   context?: string;
   action?: string;
   model?: string;
+  previousRoute?: string;
   maxOutputTokens?: number;
   idempotencyKey: string;
   historyPartition?: unknown;
@@ -479,6 +480,11 @@ export class IntegratedTriGateway {
     // 4. Model Router: one approved route, no fallback.
     this.step("router");
     let route: IntegratedRoute;
+    let controlVersion: number | undefined;
+    let budgetVersion: number | undefined;
+    let budgetApprovalId: string | undefined;
+    let approvalId: string | undefined;
+    let approvalExpiresAtUtc: string | undefined;
     let providerAdapter = this.deps.provider;
     let fallbackRoute: IntegratedRoute | null = null;
     const identityResponse = deterministicTriIdentityResponse(req.message);
@@ -511,9 +517,10 @@ export class IntegratedTriGateway {
           ? migrateAngelPreviewControl(control, this.deps.controlFacts) ?? control
           : control;
       const manual = requestedModel === "auto" ? null : manualTriRoute(requestedModel);
-      const packageActive = isProviderPackageControl(effectiveControl);
+      controlVersion = effectiveControl.version;
+      const packageActive = isProviderPackageRoutingControl(effectiveControl);
       routing = requestedModel === "auto" && packageActive
-        ? classifyTriRoute(req.message, req.context ?? "")
+        ? classifyTriRoute(req.message, req.context ?? "", req.previousRoute)
         : manual ?? undefined;
       const selectedModel = routing?.model ?? requestedModel;
       const selected = selectRoute(effectiveControl, selectedModel);
@@ -567,6 +574,10 @@ export class IntegratedTriGateway {
       const approval = paidRoute
         ? this.deps.systemInstructionsApprovals?.[`${route.provider}/${route.model}`]
         : this.deps.systemInstructionsApproval;
+      budgetVersion = snapshot.budgetVersion;
+      budgetApprovalId = snapshot.budgetApprovalId;
+      approvalId = approval?.approvalId;
+      approvalExpiresAtUtc = approval?.expiresAtUtc;
       if (!verifySystemInstructionsApproval(
         approval,
         {
@@ -604,7 +615,7 @@ export class IntegratedTriGateway {
       return failAfterClaim(413, "input-token-limit-exceeded");
     }
     // Reserve the full approved pilot maximum, not a tokenizer estimate.
-    const estimateUsd = maxCallCostUsd(
+    const estimateUsd = maxReservedCostUsd(
       route.priceModel, maxInputTokens, maxOutputTokens,
     );
     if (!Number.isFinite(estimateUsd) || estimateUsd < 0) {
@@ -633,6 +644,14 @@ export class IntegratedTriGateway {
       reservation = await authority.reserve(
         requestId, principal.userId, estimateUsd, undefined,
         route.provider, route.model,
+        {
+          controlVersion,
+          budgetVersion,
+          budgetApprovalId,
+          approvalId,
+          approvalExpiresAtUtc,
+          environment: this.deps.environment ?? context.environment,
+        },
       );
     } catch {
       await authority.releaseExecution(requestId).catch(() => undefined);
@@ -823,36 +842,78 @@ export class IntegratedTriGateway {
             }
           },
         };
-        if (angelQuotaReserved) {
-          const startedUpstream = await markQuota("upstream-started");
-          if (!startedUpstream) {
-            const emergencyNow = await authority.emergency().catch(() => null);
-            if (!emergencyNow || emergencyNow.stopped ||
-                emergencyNow.state !== "RUNNING") {
-              // Atomic authorization denied before upstream. Durable
-              // core already released only the reserved
-              // slot; do not mark budget uncertain or call ANGEL.
-              await authority.release(requestId).catch(() => undefined);
-              await setState("FAILED", "SETTLED");
-              await finishAudit("deny", "integrated-chat-denied");
-              throw new Error("emergency-stop-before-provider");
+        let startAuthorization: { authorized: boolean; reason: string };
+        try {
+          startAuthorization = await authority.authorizeProviderStart({
+            requestId,
+            userId,
+            provider: route.provider,
+            model: route.model,
+            estimateUsd,
+            controlVersion,
+            budgetVersion,
+            budgetApprovalId,
+            approvalId,
+            approvalExpiresAtUtc,
+            environment: deps.environment ?? context.environment,
+            facts: deps.controlFacts,
+            deterministicIdentity,
+            requireAdminControl: Boolean(deps.controlFacts),
+          });
+        } catch {
+          // A transport failure is not an explicit denial: Durable
+          // State may already have consumed HELD -> UPSTREAM_AUTHORIZED
+          // and only the response was lost. Read authoritative state;
+          // never dispatch, release or report SETTLED on a guess.
+          let reservationState: string | undefined;
+          try {
+            const snapshot = await authority.snapshot() as unknown as {
+              reservations?: Record<string, { state?: string }>;
+            };
+            reservationState = snapshot.reservations?.[requestId]?.state;
+          } catch { reservationState = undefined; }
+          if (reservationState !== "held") {
+            if (reservationState === "upstream-authorized") {
+              await authority.markUncertain(requestId, "uncertain-dispatch")
+                .catch(() => undefined);
             }
-            await authority.markUncertain(requestId).catch(() => undefined);
+            quotaOutcome = "uncertain";
             await setState("FAILED", "PENDING_RECONCILIATION");
-            await finishAudit("error", "integrated-chat-failed");
-            throw new Error("angel-ai-quota-transition-failed");
+            await finishAudit("error", "provider-start-authorization-unknown")
+              .catch(() => undefined);
+            throw new Error("provider-start-authorization-unknown");
           }
-        } else {
-          // Same atomic Emergency Stop authorization for non-ANGEL
-          // routes: re-claim held execution slot at provider point.
-          const authorized = await authority.claimExecution(requestId)
+          // Authoritative HELD proves authorization did not commit.
+          startAuthorization = {
+            authorized: false, reason: "durable-state-unreadable",
+          };
+        }
+        if (!startAuthorization.authorized) {
+          const released = await authority.release(requestId)
             .catch(() => false);
-          if (!authorized) {
-            await authority.release(requestId).catch(() => undefined);
-            await setState("FAILED", "SETTLED");
-            await finishAudit("deny", "integrated-chat-denied");
-            throw new Error("emergency-stop-before-provider");
+          if (!released) {
+            await authority.markUncertain(requestId, "uncertain-dispatch")
+              .catch(() => undefined);
+            quotaOutcome = "uncertain";
+            await setState("FAILED", "PENDING_RECONCILIATION");
+            await finishAudit("error", "provider-start-authorization-unknown")
+              .catch(() => undefined);
+            throw new Error("provider-start-authorization-unknown");
           }
+          if (angelQuotaReserved) await markQuota("released-before-upstream");
+          await setState("FAILED", "SETTLED");
+          await finishAudit("deny", "integrated-chat-denied");
+          throw new Error("provider-start-not-authorized");
+        }
+        // ANGEL quota reserved -> upstream-started was transitioned
+        // atomically inside authorizeProviderStart. No second Durable
+        // mutation may authorize or revalidate upstream dispatch.
+        if (internal.signal.aborted) {
+          await authority.markUncertain(requestId, "uncertain-dispatch").catch(() => undefined);
+          quotaOutcome = "uncertain";
+          await setState("CANCELLED", "PENDING_RECONCILIATION");
+          await finishAudit("cancelled", "integrated-chat-cancelled");
+          return;
         }
         const iterator = routingAdapter.streamEvents({
           requestId,
@@ -963,20 +1024,25 @@ export class IntegratedTriGateway {
 
         // 8. Usage Settlement. Missing/invalid usage never settles 0.
         self.step("settlement");
-        if (!validUsage(usage) || usage.settlement !== "SETTLED") {
+        if (!validUsage(usage) || usage.settlement !== "SETTLED" ||
+            usage.reconciliationReason !== undefined ||
+            (usage.unclassifiedBillableTokens ?? 0) > 0) {
           if (usage) self.usages.set(requestId, usage);
-          await authority.markUncertain(requestId).catch(() => undefined);
+          await authority.markUncertain(requestId,
+            usage?.reconciliationReason === "unpriced-billable" ||
+            (usage?.unclassifiedBillableTokens ?? 0) > 0
+              ? "unpriced-billable" : "uncertain-dispatch").catch(() => undefined);
           quotaOutcome = "consumed"; await setState("COMPLETED", "PENDING_RECONCILIATION");
           await finishAudit("allow", "integrated-chat-completed");
           return;
         }
         self.usages.set(requestId, usage);
-        const actualUsd = maxCallCostUsd(
-          route.priceModel, usage.inputTokens, usage.outputTokens,
-          usage.cachedInputTokens ?? 0, usage.cacheWriteTokens ?? 0,
-        );
-        if (!Number.isFinite(actualUsd) || actualUsd < 0) {
-          await authority.markUncertain(requestId).catch(() => undefined);
+        const actualUsd = estimateUsageCostUsd(route.priceModel, usage);
+        if (!Number.isFinite(actualUsd) || actualUsd < 0 ||
+            actualUsd > estimateUsd) {
+          await authority.markUncertain(requestId,
+            Number.isFinite(actualUsd) && actualUsd > estimateUsd
+              ? "reservation-overrun" : "unpriced-billable").catch(() => undefined);
           quotaOutcome = "consumed"; await setState("COMPLETED", "PENDING_RECONCILIATION");
           await finishAudit("allow", "integrated-chat-completed");
           return;

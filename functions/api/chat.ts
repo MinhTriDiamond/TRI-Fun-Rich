@@ -175,9 +175,8 @@ export function providerPackageEnvReadiness(
 ): ProviderPackageEnvReadiness {
   const blockers: string[] = [];
   if (!brainEnvironment(env)) blockers.push("environment-invalid");
-  if (!env.TRI_ANGEL_AI_API_KEY || !angelQuotaCapsFromEnv(env).valid) {
-    blockers.push("angel-ai-not-ready");
-  }
+  // ANGEL AI is a separate route. Its key must not block activating
+  // the independently configured Gemini/OpenAI/Muse package.
   if (!env.TRI_AI_GATEWAY_AUTH_TOKEN) blockers.push("gateway-token-missing");
   const base = env.TRI_AI_GATEWAY_BASE_URL ?? "";
   const gatewaySlug = gatewaySlugForEnvironment(env);
@@ -258,7 +257,7 @@ export function capabilityFactsFromEnv(
   const packageApproved = providerPackageApprovalValid(env, providerStatus);
   const packageConfigured = packageReadiness.configured;
   const angelConfigured = brainEnvironment(env) !== null &&
-    Boolean(env.TRI_ANGEL_AI_API_KEY);
+    Boolean(env.TRI_ANGEL_AI_API_KEY?.trim());
   // Tri approved the Private Preview ANGEL route 28-29/12/2026 with
   // hard maximum quota 50/day and 1000/month. Lower env caps are
   // allowed; higher caps are invalid and never approved. Key presence
@@ -370,10 +369,35 @@ async function gatewayFromEnv(env: ChatEnv): Promise<IntegratedTriGateway | null
   // Effective Preview route: with the Tri-approved ANGEL key present
   // and valid quota, ANGEL is primary even if the legacy provider env
   // still says simulation. Meta stays explicit-only (Layer 2B parked).
+  const angelKey = env.TRI_ANGEL_AI_API_KEY?.trim();
   const effectiveProvider =
-    brainEnvironment(env) !== null && env.TRI_ANGEL_AI_API_KEY &&
+    brainEnvironment(env) !== null && angelKey &&
     angelQuotaCapsFromEnv(env).valid && providerName !== "meta-model-api"
       ? "angel-ai" : providerName;
+  if (!angelKey && providerPackageEnvReadiness(env).configured) {
+    const byok = (provider: "google-gemini" | "openai" | "meta-model-api") =>
+      createCloudflareByokProvider({
+        provider,
+        gatewayBaseUrl: env.TRI_AI_GATEWAY_BASE_URL,
+        gatewayAuthToken: env.TRI_AI_GATEWAY_AUTH_TOKEN,
+      });
+    const muse = byok("meta-model-api");
+    return new IntegratedTriGateway({
+      ...common,
+      provider: muse,
+      providers: {
+        "simulation/simulation": createSimulationProvider(),
+        "google-gemini/gemini-3.5-flash-lite": byok("google-gemini"),
+        "openai/gpt-6-luna": byok("openai"),
+        "meta-model-api/muse-ember-1.1": muse,
+      },
+      route: {
+        provider: "meta-model-api",
+        model: "muse-ember-1.1",
+        priceModel: "muse-ember-1.1",
+      },
+    });
+  }
   if (effectiveProvider === "simulation") {
     return new IntegratedTriGateway({
       ...common,
@@ -383,9 +407,9 @@ async function gatewayFromEnv(env: ChatEnv): Promise<IntegratedTriGateway | null
     });
   }
   if (effectiveProvider === "angel-ai") {
-    if (!brainEnvironment(env) || !env.TRI_ANGEL_AI_API_KEY) return null;
+    if (!brainEnvironment(env) || !angelKey) return null;
     if (!angelQuotaCapsFromEnv(env).valid) return null;
-    const adapter = createAngelAiProvider({ apiKey: env.TRI_ANGEL_AI_API_KEY });
+    const adapter = createAngelAiProvider({ apiKey: angelKey });
     const byok = (provider: "google-gemini" | "openai" | "meta-model-api") =>
       createCloudflareByokProvider({
         provider,

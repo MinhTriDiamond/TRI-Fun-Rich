@@ -141,7 +141,7 @@
           "ANGEL AI đang là nguồn chính của TRI. ANGEL AI is TRI primary source." :
           angelReady ?
             "ANGEL AI đã cấu hình và được phê duyệt nhưng chưa là nguồn chính. Bấm nút dưới đây để bật an toàn, có phê duyệt, audit và rollback." :
-            "ANGEL AI chưa sẵn sàng. Kiểm tra khóa phía máy chủ và phê duyệt Preview.") +
+            "ANGEL AI chưa nhận được khóa phía máy chủ. Ba nguồn Gemini, OpenAI và Muse vẫn kích hoạt riêng được ở nút ngay dưới đây.") +
         "</p>" +
         (state.angelAi && state.angelAi.quota ?
           "<p>Hạn mức TRI - TRI quota: <strong>" +
@@ -154,7 +154,12 @@
           '<button type="button" class="tri-activate-angel">Bật ANGEL AI cho TRI - Activate ANGEL AI</button>' : "") +
         "</section>" +
 
-        (state.providerPackage ? "<section><h4>Gemini · OpenAI · Muse</h4><p>" +
+        (state.providerPackage ? "<section><h4>Gemini · OpenAI · Muse</h4>" +
+          (!state.providerPackage.activated ?
+            '<p><button type="button" id="triActivateProviderPackage" style="font-size:1.05rem;font-weight:700;padding:0.8rem 1.1rem;border-radius:999px"' +
+            (state.providerPackage.ready ? "" : " disabled") +
+            '>Kích hoạt ba nguồn - Activate three sources</button></p>' : "") +
+          "<p>" +
           (state.providerPackage.activated ?
             "Đã kích hoạt ba nguồn chuyên biệt. ANGEL AI vẫn là nguồn chính; không fallback tự động, không retry tự động." :
             state.providerPackage.ready ?
@@ -177,8 +182,6 @@
                 esc(route.provider) + '">' + esc(testLabel) + "</button>" : "") +
               "</p>";
           }).join("") +
-          (state.providerPackage.ready ?
-            '<button type="button" id="triActivateProviderPackage">Kích hoạt ba nguồn - Activate three sources</button>' : "") +
           (state.providerPackage.activated ?
             '<button type="button" id="triTestProviderPackage">Kiểm thử ba nguồn, mỗi nguồn một lượt - Test three sources</button>' : "") +
           (state.providerTestResults.length ?
@@ -311,8 +314,8 @@
     async function activateProviderPackage() {
       if (!await confirmModal({
         title: "Kích hoạt ba nguồn? - Activate three sources?",
-        body: "Gemini 3.5 Flash-Lite, GPT-6 Luna và Muse Ember 1.1 chỉ trên Private Preview. " +
-          "Mỗi nguồn tối đa 0,50 USD/ngày và 10 USD/tháng. ANGEL AI vẫn là nguồn chính.",
+        body: "Gemini 3.5 Flash-Lite, GPT-6 Luna và Muse Ember 1.1 trong môi trường hiện tại. " +
+          "Mỗi nguồn tối đa 0,50 USD/ngày và 10 USD/tháng. ANGEL AI là nguồn riêng và không chặn gói này.",
         okLabel: "OK - Kích hoạt",
       })) return;
       post({ action: "activate-provider-package", confirmProviderPackage: true })

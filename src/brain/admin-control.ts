@@ -428,6 +428,7 @@ export function buildProviderPackageControl(
   approvalId: string,
   updatedBy: string,
   updatedAtUtc: string,
+  angelReady = true,
 ): BrainControlConfig {
   const base = normalizeBrainControlConfig(structuredClone(current));
   const paidProviders = new Set<string>(PROVIDER_PACKAGE.routes.map((r) => r.provider));
@@ -441,15 +442,23 @@ export function buildProviderPackageControl(
     fallbackEnabled: false,
     providers: base.providers.map((provider) => ({
       ...provider,
-      enabled: provider.provider === "angel-ai" || paidProviders.has(provider.provider),
+      enabled: (angelReady && provider.provider === "angel-ai") ||
+        paidProviders.has(provider.provider),
     })),
     models: base.models.map((model) => {
       const key = `${model.provider}/${model.model}`;
       if (model.provider === "angel-ai" && model.model === "angel-ai") {
-        return { ...model, enabled: true, role: "primary" as const };
+        return angelReady
+          ? { ...model, enabled: true, role: "primary" as const }
+          : { ...model, enabled: false, role: "off" as const };
       }
       if (paidModels.has(key)) {
-        return { ...model, enabled: true, role: "specialist" as const };
+        return {
+          ...model,
+          enabled: true,
+          role: !angelReady && key === "meta-model-api/muse-ember-1.1"
+            ? "primary" as const : "specialist" as const,
+        };
       }
       return { ...model, enabled: false, role: "off" as const };
     }),
@@ -460,15 +469,24 @@ export function isProviderPackageControl(config: BrainControlConfig): boolean {
   const normalized = normalizeBrainControlConfig(config);
   const paidProviders = new Set<string>(PROVIDER_PACKAGE.routes.map((r) => r.provider));
   const paidModels = new Set<string>(PROVIDER_PACKAGE.routes.map((r) => `${r.provider}/${r.model}`));
+  const angelEnabled = normalized.providers.some((provider) =>
+    provider.provider === "angel-ai" && provider.enabled);
   return !normalized.fallbackEnabled &&
     normalized.providers.every((provider) =>
-      provider.enabled === (provider.provider === "angel-ai" || paidProviders.has(provider.provider))) &&
+      provider.enabled === ((angelEnabled && provider.provider === "angel-ai") ||
+        paidProviders.has(provider.provider))) &&
     normalized.models.every((model) => {
       const key = `${model.provider}/${model.model}`;
       if (model.provider === "angel-ai" && model.model === "angel-ai") {
-        return model.enabled && model.role === "primary";
+        return angelEnabled
+          ? model.enabled && model.role === "primary"
+          : !model.enabled && model.role === "off";
       }
-      if (paidModels.has(key)) return model.enabled && model.role === "specialist";
+      if (paidModels.has(key)) {
+        return model.enabled && model.role ===
+          (!angelEnabled && key === "meta-model-api/muse-ember-1.1"
+            ? "primary" : "specialist");
+      }
       return !model.enabled && model.role === "off";
     });
 }
@@ -483,20 +501,26 @@ export function isProviderPackageRoutingControl(
   const normalized = normalizeBrainControlConfig(config);
   const paidProviders = new Set<string>(PROVIDER_PACKAGE.routes.map((r) => r.provider));
   const paidModels = new Set<string>(PROVIDER_PACKAGE.routes.map((r) => `${r.provider}/${r.model}`));
+  const angelEnabled = normalized.providers.some((provider) =>
+    provider.provider === "angel-ai" && provider.enabled);
   return !normalized.fallbackEnabled &&
     normalized.providers.every((provider) =>
       provider.provider === "angel-ai"
-        ? provider.enabled
+        ? true
         : paidProviders.has(provider.provider)
           ? true
           : !provider.enabled) &&
     normalized.models.every((model) => {
       const key = `${model.provider}/${model.model}`;
       if (model.provider === "angel-ai" && model.model === "angel-ai") {
-        return model.enabled && model.role === "primary";
+        return angelEnabled
+          ? model.enabled && model.role === "primary"
+          : !model.enabled && model.role === "off";
       }
       if (paidModels.has(key)) {
-        return model.role === "specialist" &&
+        const expectedRole = !angelEnabled &&
+          key === "meta-model-api/muse-ember-1.1" ? "primary" : "specialist";
+        return model.role === expectedRole &&
           (!model.enabled || normalized.providers.find(
             (provider) => provider.provider === model.provider)?.enabled === true);
       }

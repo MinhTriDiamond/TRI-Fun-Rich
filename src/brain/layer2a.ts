@@ -1331,10 +1331,8 @@ export class TriBrainDurableStateCore {
       }
       const angelFact = input.facts.providers["angel-ai"];
       const angelModelFact = input.facts.models["angel-ai/angel-ai"];
-      if (!angelFact?.configured || !angelFact.approved ||
-          !angelModelFact?.configured || !angelModelFact.approved) {
-        return fail("provider-package-angel-not-ready");
-      }
+      const angelReady = Boolean(angelFact?.configured && angelFact.approved &&
+        angelModelFact?.configured && angelModelFact.approved);
       for (const route of PROVIDER_PACKAGE.routes) {
         const providerFact = input.facts.providers[route.provider];
         const modelFact = input.facts.models[`${route.provider}/${route.model}`];
@@ -1417,7 +1415,7 @@ export class TriBrainDurableStateCore {
         };
       }
       const candidate = applyCapabilities(buildProviderPackageControl(
-        state.control, adminApprovalId, input.approvedByEmail, nowIso,
+        state.control, adminApprovalId, input.approvedByEmail, nowIso, angelReady,
       ), approvedFacts);
       const validation = validateControlConfig(candidate);
       if (!validation.ok) return fail("provider-package-control-invalid");

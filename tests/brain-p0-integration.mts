@@ -355,4 +355,24 @@ assert.equal(providerPackageEnvReadiness({
   assert.equal(activated.systemInstructionsApprovals["openai/gpt-6-luna"].environment,
     "production");
 }
+{
+  const noAngelEnv = { ...productionEnv, TRI_ANGEL_AI_API_KEY: "" };
+  assert.equal(providerPackageEnvReadiness(noAngelEnv).ready, true,
+    "three-source package does not require ANGEL AI key");
+  const storage = new SimulationStorage();
+  const authority = new TriBrainDurableStateCore(storage);
+  const facts = capabilityFactsFromEnv(noAngelEnv, null, null);
+  assert.equal(facts.providers["angel-ai"].configured, false);
+  const activated = await authority.activateProviderPackage({
+    approvedBySubject: principal.userId, approvedByEmail: principal.email,
+    environment: "production", approvalNonce: "production-noangel1", facts,
+  });
+  assert.equal(activated.ok, true, activated.reason);
+  assert.equal(activated.control.providers.find(
+    (p: any) => p.provider === "angel-ai")?.enabled, false);
+  const muse = activated.control.models.find(
+    (m: any) => m.provider === "meta-model-api" && m.model === "muse-ember-1.1");
+  assert.equal(muse?.enabled, true);
+  assert.equal(muse?.role, "primary");
+}
 console.log("brain-p0-integration production binding tests passed");

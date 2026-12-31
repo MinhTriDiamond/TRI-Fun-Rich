@@ -307,6 +307,15 @@ assert.equal(authorizeResourceAccess({ userId: "test-a", role: "tri-tester", syn
   assert.equal(environmentGuard(PREVIEW, { environment: "production", deployment: "tri-fun-rich-preview" }).ok, false);
   assert.equal(environmentGuard(PREVIEW, { environment: "preview", deployment: "other" }).ok, false);
   assert.equal(environmentGuard("tri.fun.rich", CTX).ok, false);
+  assert.equal(environmentGuard("tri.fun.rich", {
+    environment: "production", deployment: "tri-fun-rich-production",
+  }).ok, true);
+  assert.equal(environmentGuard("tri-fun-rich.pages.dev", {
+    environment: "production", deployment: "tri-fun-rich-production",
+  }).ok, true);
+  assert.equal(environmentGuard("evil.example", {
+    environment: "production", deployment: "tri-fun-rich-production",
+  }).ok, false);
   const gw = new TriIntelligenceGateway(); // no bindings at all
   assert.equal((await chat(gw, PREVIEW, auth(), {})).status, 503);
   assert.equal(gw.providerCalls, 0);

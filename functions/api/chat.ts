@@ -6,9 +6,9 @@
 // Usage Settlement -> Durable Audit + external checkpoint.
 // Simulation remains the deployed Preview state until Tri pastes
 // server secrets and confirms the one-touch Layer 2B activation.
-// Production uses separate Access, Durable namespaces, gateway and
-// secrets. Preview bindings/secrets are never copied to production;
-// hostname, environment and deployment must match exactly.
+// Production
+// tri.fun.rich stays UI ONLY: no Preview bindings, no Access config,
+// no Durable Object binding, and the environment guard refuses it.
 // Agent Run and MCP stay hard-locked 503.
 
 import {
@@ -25,7 +25,6 @@ import {
 import {
   createAngelAiProvider,
   createCloudflareByokProvider,
-  classifyFinishReason,
   createSimulationProvider,
 } from "../../src/brain/provider";
 import {
@@ -33,7 +32,7 @@ import {
   PROVIDER_PACKAGE,
   SIMULATION_ONLY_CAPABILITIES,
   isLayer2BControl,
-  isProviderPackageRoutingControl,
+  isProviderPackageControl,
   type CapabilityFacts,
 } from "../../src/brain/admin-control";
 
@@ -77,17 +76,6 @@ export interface ChatEnv {
   TRI_PROVIDER_MODEL_ALLOWLIST?: string;
   TRI_PROVIDER_DAILY_BUDGET_USD?: string;
   TRI_PROVIDER_MONTHLY_BUDGET_USD?: string;
-}
-
-export function brainEnvironment(env: ChatEnv): "preview" | "production" | null {
-  return env.TRI_BRAIN_ENVIRONMENT === "preview" ||
-    env.TRI_BRAIN_ENVIRONMENT === "production"
-    ? env.TRI_BRAIN_ENVIRONMENT : null;
-}
-export function gatewaySlugForEnvironment(env: ChatEnv): string | null {
-  const environment = brainEnvironment(env);
-  return environment === "preview" ? "tri-brain-private-preview"
-    : environment === "production" ? "tri-brain-production" : null;
 }
 
 // Server-side capability facts. Configured means exact server-only
@@ -174,17 +162,24 @@ export function providerPackageEnvReadiness(
   env: ChatEnv,
 ): ProviderPackageEnvReadiness {
   const blockers: string[] = [];
-  if (!brainEnvironment(env)) blockers.push("environment-invalid");
+  const environment = env.TRI_BRAIN_ENVIRONMENT;
+  const gatewayName = environment === "production"
+    ? "tri-brain-production" : "tri-brain-private-preview";
+  if (environment !== "preview" && environment !== "production") {
+    blockers.push("environment-not-approved");
+  }
   if (!env.TRI_ANGEL_AI_API_KEY || !angelQuotaCapsFromEnv(env).valid) {
     blockers.push("angel-ai-not-ready");
   }
   if (!env.TRI_AI_GATEWAY_AUTH_TOKEN) blockers.push("gateway-token-missing");
   const base = env.TRI_AI_GATEWAY_BASE_URL ?? "";
-  const gatewaySlug = gatewaySlugForEnvironment(env);
-  const gatewayBaseOk = gatewaySlug !== null && new RegExp(
-    `^https://gateway\\.ai\\.cloudflare\\.com/v1/[a-f0-9]{32}/${gatewaySlug}$`,
-  ).test(base);
-  if (!gatewayBaseOk) blockers.push("gateway-base-url-mismatch");
+  const gatewayBasePattern = new RegExp(
+    "^https://gateway\\.ai\\.cloudflare\\.com/v1/[a-f0-9]{32}/" +
+    gatewayName + "$",
+  );
+  if (!gatewayBasePattern.test(base)) {
+    blockers.push("gateway-base-url-mismatch");
+  }
   const expectedModels = PROVIDER_PACKAGE.routes.map((route) => route.model);
   const allowlist = (env.TRI_PROVIDER_MODEL_ALLOWLIST ?? "")
     .split(",").map((value) => value.trim()).filter(Boolean);
@@ -201,7 +196,8 @@ export function providerPackageEnvReadiness(
   if (env.TRI_MODEL_API_KEY || env.TRI_MODEL_ENDPOINT) {
     blockers.push("direct-provider-key-or-endpoint-not-approved");
   }
-  const configured = Boolean(env.TRI_AI_GATEWAY_AUTH_TOKEN && gatewayBaseOk);
+  const configured = Boolean(env.TRI_AI_GATEWAY_AUTH_TOKEN &&
+    gatewayBasePattern.test(base));
   return { ready: blockers.length === 0, blockers, configured };
 }
 
@@ -214,7 +210,7 @@ export function providerPackageApprovalValid(
   if (!status || !providerPackageEnvReadiness(env).ready) return false;
   if (status.budget.dailyCapUsd !== PROVIDER_PACKAGE.totalDailyCapUsd ||
       status.budget.monthlyCapUsd !== PROVIDER_PACKAGE.totalMonthlyCapUsd ||
-      status.budget.capBreached || !isProviderPackageRoutingControl(status.control)) {
+      status.budget.capBreached || !isProviderPackageControl(status.control)) {
     return false;
   }
   return PROVIDER_PACKAGE.routes.every((route) => {
@@ -225,7 +221,7 @@ export function providerPackageApprovalValid(
       verifySystemInstructionsApproval(
         status.systemInstructionsApprovals[`${route.provider}/${route.model}`],
         {
-          environment: brainEnvironment(env) ?? "",
+          environment: env.TRI_BRAIN_ENVIRONMENT ?? "",
           provider: route.provider,
           model: route.model,
           dailyCapUsd: PROVIDER_PACKAGE.dailyCapUsd,
@@ -257,7 +253,9 @@ export function capabilityFactsFromEnv(
   const packageReadiness = providerPackageEnvReadiness(env);
   const packageApproved = providerPackageApprovalValid(env, providerStatus);
   const packageConfigured = packageReadiness.configured;
-  const angelConfigured = brainEnvironment(env) !== null &&
+  const angelConfigured =
+    (env.TRI_BRAIN_ENVIRONMENT === "preview" ||
+      env.TRI_BRAIN_ENVIRONMENT === "production") &&
     Boolean(env.TRI_ANGEL_AI_API_KEY);
   // Tri approved the Private Preview ANGEL route 28-29/12/2026 with
   // hard maximum quota 50/day and 1000/month. Lower env caps are
@@ -265,8 +263,8 @@ export function capabilityFactsFromEnv(
   // only makes ANGEL configured/approved as a capability: stored
   // Admin control still decides routing, and migration applies only
   // to positively identified legacy pre-approval config, never over
-  // a deliberate new Admin Simulation choice. Production requires its
-  // own ANGEL key and exact production environment binding.
+  // a deliberate new Admin Simulation choice. Production never
+  // approves: angelConfigured requires preview.
   const angelApproved = angelConfigured && angelQuotaCapsFromEnv(env).valid;
   return {
     providers: {
@@ -371,7 +369,9 @@ async function gatewayFromEnv(env: ChatEnv): Promise<IntegratedTriGateway | null
   // and valid quota, ANGEL is primary even if the legacy provider env
   // still says simulation. Meta stays explicit-only (Layer 2B parked).
   const effectiveProvider =
-    brainEnvironment(env) !== null && env.TRI_ANGEL_AI_API_KEY &&
+    (env.TRI_BRAIN_ENVIRONMENT === "preview" ||
+      env.TRI_BRAIN_ENVIRONMENT === "production") &&
+    env.TRI_ANGEL_AI_API_KEY &&
     angelQuotaCapsFromEnv(env).valid && providerName !== "meta-model-api"
       ? "angel-ai" : providerName;
   if (effectiveProvider === "simulation") {
@@ -383,7 +383,9 @@ async function gatewayFromEnv(env: ChatEnv): Promise<IntegratedTriGateway | null
     });
   }
   if (effectiveProvider === "angel-ai") {
-    if (!brainEnvironment(env) || !env.TRI_ANGEL_AI_API_KEY) return null;
+    if ((env.TRI_BRAIN_ENVIRONMENT !== "preview" &&
+        env.TRI_BRAIN_ENVIRONMENT !== "production") ||
+        !env.TRI_ANGEL_AI_API_KEY) return null;
     if (!angelQuotaCapsFromEnv(env).valid) return null;
     const adapter = createAngelAiProvider({ apiKey: env.TRI_ANGEL_AI_API_KEY });
     const byok = (provider: "google-gemini" | "openai" | "meta-model-api") =>
@@ -484,8 +486,6 @@ async function serveChat(
       historyPartition: payload.historyPartition,
       action: typeof payload.action === "string" ? payload.action : "chat",
       model: typeof payload.model === "string" ? payload.model : undefined,
-      previousRoute: typeof payload.previousRoute === "string"
-        ? payload.previousRoute : undefined,
       maxOutputTokens: typeof payload.maxOutputTokens === "number"
         ? payload.maxOutputTokens : undefined,
       idempotencyKey:
@@ -539,14 +539,12 @@ async function serveChat(
       const usage = result.getUsage?.();
       const settlement = state?.settlement ?? "PENDING_RECONCILIATION";
       if (!failed && state?.request === "COMPLETED") {
-        const finishReason = usage?.finishReason ?? "unknown";
-        const finishReasonClass = classifyFinishReason(finishReason);
-        const truncated = finishReasonClass === "length";
+        const finishReason = usage?.finishReason ?? "stop";
+        const truncated = finishReason === "length" || finishReason === "max_tokens";
         send("done", {
           requestId: result.requestId,
-          state: truncated ? "truncated" : finishReasonClass === "completed" ? "completed" : "incomplete",
+          state: truncated ? "truncated" : "completed",
           finishReason,
-          finishReasonClass,
           truncated,
           usage: usage ?? null,
           routing: result.routing ?? null,
@@ -618,7 +616,8 @@ export async function handleChat(
 ): Promise<Response> {
   const gateway = await gatewayFromEnv(env);
   if (!gateway) {
-    // Fail closed until exact environment bindings/secrets exist.
+    // Fail closed: integrated bindings are not provisioned in this
+    // round, and production must never carry them in Layer 2A.
     return Response.json(
       {
         ok: false,

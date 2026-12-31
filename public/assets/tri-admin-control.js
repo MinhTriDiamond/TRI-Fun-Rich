@@ -7,6 +7,7 @@
   var host = location.hostname.toLowerCase();
   var isPreview =
     /^[a-z0-9-]+\.tri-fun-rich\.pages\.dev$/.test(host) ||
+    host === "tri.fun.rich" || host === "tri-fun-rich.pages.dev" ||
     host === "localhost" || host === "127.0.0.1";
   if (!isPreview) return;
 
@@ -332,17 +333,15 @@
     function providerTestCost(model, usage) {
       var prices = {
         "gemini-3.5-flash-lite": [0.30, 0.03, 2.50, 0],
-        "gpt-6-luna": [0.10, 0.01, 0.50, 0.25],
+        "gpt-6-luna": [0.10, 0.01, 0.50, 0.125],
         "muse-ember-1.1": [0.07, 0.002, 0.35, 0]
       }[model];
-      if (!prices || !usage || usage.usageVerification === "unverified" ||
-          usage.settlement === "PENDING_RECONCILIATION" ||
-          Number(usage.unclassifiedBillableTokens || 0) > 0) return null;
+      if (!prices || !usage) return null;
       var input = Number(usage.inputTokens || 0);
       var cached = Number(usage.cachedInputTokens || 0);
       var cacheWrite = Number(usage.cacheWriteTokens || 0);
       var output = Number(usage.outputTokens || 0);
-      return ((input - cached - cacheWrite) * prices[0] + cached * prices[1] +
+      return ((input - cached) * prices[0] + cached * prices[1] +
         output * prices[2] + cacheWrite * prices[3]) / 1000000;
     }
     async function testOneProvider(route, historyPartition) {

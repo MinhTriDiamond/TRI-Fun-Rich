@@ -95,7 +95,7 @@ assert.ok(chat.includes("loadConversations()"));
 // Bounded context through the existing server contract.
 assert.ok(chat.includes("MAX_CONTEXT_CHARS = 3500"));
 assert.ok(chat.includes("MAX_CONTEXT_MESSAGES = 12"));
-assert.ok(chat.includes("body: JSON.stringify({ message: user.text, context: context, historyPartition: historyPartition, model: modelOverride || selectedModel, previousRoute: previousRoute })"));
+assert.ok(chat.includes("body: JSON.stringify({ message: user.text, context: context, historyPartition: historyPartition, model: modelOverride || selectedModel })"));
 
 // Safe rendering: DOM text nodes, no raw model HTML except fixed typing dots.
 assert.ok(chat.includes("document.createTextNode"));
@@ -228,11 +228,11 @@ function sseOutcome(events: any[]) {
   for (const [name, data] of events) core.applySseEvent(state, name, typeof data === "string" ? data : JSON.stringify(data));
   return core.finishSse(state);
 }
-assert.equal(sseOutcome([["meta",{requestId:"r1"}],["delta",{text:"hi"}],["done",{requestId:"r1",state:"completed",finishReason:"stop"}],["settlement",{requestId:"r1",settlement:"SETTLED"}]]).status, "completed");
+assert.equal(sseOutcome([["meta",{requestId:"r1"}],["delta",{text:"hi"}],["done",{requestId:"r1",state:"completed"}],["settlement",{requestId:"r1",settlement:"SETTLED"}]]).status, "completed");
 assert.equal(sseOutcome([["meta",{requestId:"r1"}],["done",{requestId:"wrong",state:"completed"}]]).status, "interrupted");
 assert.equal(sseOutcome([["meta",{requestId:"r1"}],["settlement",{requestId:"r1",settlement:"SETTLED"}]]).status, "interrupted");
 assert.equal(sseOutcome([["meta",{requestId:"r1"}],["done","{bad"]]).status, "interrupted");
-const doneNoSettlement = sseOutcome([["meta",{requestId:"r1"}],["done",{requestId:"r1",state:"completed",finishReason:"stop"}]]);
+const doneNoSettlement = sseOutcome([["meta",{requestId:"r1"}],["done",{requestId:"r1",state:"completed"}]]);
 assert.equal(doneNoSettlement.status, "completed");
 assert.equal(doneNoSettlement.settlementMissing, true);
 assert.equal(sseOutcome([["meta",{requestId:"r1"}],["delta",{text:"partial"}]]).status, "interrupted");
@@ -297,40 +297,31 @@ await quotaCore.markAngelQuota("q3", "released-before-upstream");
 assert.equal((await quotaCore.angelQuotaStatus(1, 2, Date.UTC(2026,11,30))).dailyUsed, 0);
 assert.ok(await quotaCore.reserveAngelQuota({ id: "q4", userId: "u1", dailyCap: 2, monthlyCap: 3, provider: "angel-ai", environment: "preview", scope: "chat" }, Date.UTC(2026,11,30)));
 assert.equal(await quotaCore.markAngelQuota("q4", "consumed"), false);
-assert.equal(await quotaCore.markAngelQuota("q4", "upstream-started"), false);
-assert.ok(await quotaCore.reserve("q4", "u1", 0, Date.UTC(2026,11,30), "angel-ai", "angel-ai"));
-assert.equal((await quotaCore.authorizeProviderStart({ requestId: "q4", userId: "u1", provider: "angel-ai", model: "angel-ai", estimateUsd: 0, requireAdminControl: false })).authorized, true);
-await quotaCore.releaseExecution("q4");
+assert.equal(await quotaCore.markAngelQuota("q4", "upstream-started"), true);
 assert.equal(await quotaCore.markAngelQuota("q4", "released-before-upstream"), false);
 assert.equal(await quotaCore.markAngelQuota("q4", "consumed"), true);
-assert.equal(await quotaCore.reserveAngelQuota({ id: "q5", userId: "u1", dailyCap: 2, monthlyCap: 3, provider: "angel-ai", environment: "staging", scope: "chat" }, Date.UTC(2026,11,30)), null);
-assert.ok(await quotaCore.reserveAngelQuota({ id: "q5-production", userId: "u1", dailyCap: 2, monthlyCap: 3, provider: "angel-ai", environment: "production", scope: "chat" }, Date.UTC(2026,11,30)));
+assert.ok(await quotaCore.reserveAngelQuota({ id: "q5", userId: "u1", dailyCap: 2, monthlyCap: 3, provider: "angel-ai", environment: "production", scope: "chat" }, Date.UTC(2026,11,30)));
+assert.equal(await quotaCore.reserveAngelQuota({ id: "q6", userId: "u1", dailyCap: 2, monthlyCap: 3, provider: "angel-ai", environment: "staging", scope: "chat" }, Date.UTC(2026,11,30)), null);
 // Emergency Stop race: STOP after reserve, before upstream-started.
 // Atomic mark must deny, release only reserved slot, and audit.
 assert.ok(await quotaCore.reserveAngelQuota({ id: "q-stop", userId: "u1", dailyCap: 5, monthlyCap: 10 }, Date.UTC(2026,11,30)));
-assert.ok(await quotaCore.reserve("q-stop", "u1", 0, Date.UTC(2026,11,30), "angel-ai", "angel-ai"));
 await quotaCore.setEmergencyStop(true, "operator-stop");
-assert.equal((await quotaCore.authorizeProviderStart({ requestId: "q-stop", userId: "u1", provider: "angel-ai", model: "angel-ai", estimateUsd: 0, requireAdminControl: false })).authorized, false);
-assert.equal((await quotaCore.snapshot()).angelQuota!.reservations["q-stop"].state, "reserved");
-await quotaCore.markAngelQuota("q-stop", "released-before-upstream");
-await quotaCore.release("q-stop");
+assert.equal(await quotaCore.markAngelQuota("q-stop", "upstream-started"), false);
+assert.equal((await quotaCore.snapshot()).angelQuota!.reservations["q-stop"].state, "released-before-upstream");
+assert.ok((await quotaCore.snapshot()).audit.some((e: any) => e.requestId === "q-stop" && e.reason === "emergency-stop-before-upstream"));
 // RESUMING is also locked at upstream authorization.
 const resumingState: any = await quotaCore.snapshot();
 resumingState.emergency = { stopped: true, reason: "operator-stop", state: "RESUMING", resumeGeneration: 9, resumeTransactionId: "resume-9-test" };
 resumingState.angelQuota.reservations["q-resuming"] = { id: "q-resuming", userId: "u1", dayKey: "2026-11-30", monthKey: "2026-11", state: "reserved", dailyCap: 5, monthlyCap: 10, provider: "angel-ai", environment: "preview", scope: "chat" };
 quotaStorage.data.set("tri-brain-layer2a-state-v1", resumingState);
-resumingState.reservations["q-resuming"] = { id: "q-resuming", userId: "u1", estimateUsd: 0, actualUsd: null, state: "held", dayKey: "2026-11-30", monthKey: "2026-11", overCap: false, provider: "angel-ai", model: "angel-ai" };
-quotaStorage.data.set("tri-brain-layer2a-state-v1", resumingState);
-assert.equal((await quotaCore.authorizeProviderStart({ requestId: "q-resuming", userId: "u1", provider: "angel-ai", model: "angel-ai", estimateUsd: 0, requireAdminControl: false })).authorized, false);
-assert.equal((await quotaCore.snapshot()).angelQuota!.reservations["q-resuming"].state, "reserved");
+assert.equal(await quotaCore.markAngelQuota("q-resuming", "upstream-started"), false);
+assert.equal((await quotaCore.snapshot()).angelQuota!.reservations["q-resuming"].state, "released-before-upstream");
 // Uncertain after upstream-started can never be released/refunded.
 const uncertainState: any = await quotaCore.snapshot();
 uncertainState.emergency = { stopped: false, reason: "", state: "RUNNING", resumeGeneration: 10, resumeTransactionId: null };
 quotaStorage.data.set("tri-brain-layer2a-state-v1", uncertainState);
 assert.ok(await quotaCore.reserveAngelQuota({ id: "q-uncertain", userId: "u1", dailyCap: 5, monthlyCap: 10 }, Date.UTC(2026,11,30)));
-assert.ok(await quotaCore.reserve("q-uncertain", "u1", 0, Date.UTC(2026,11,30), "angel-ai", "angel-ai"));
-assert.equal((await quotaCore.authorizeProviderStart({ requestId: "q-uncertain", userId: "u1", provider: "angel-ai", model: "angel-ai", estimateUsd: 0, requireAdminControl: false })).authorized, true);
-await quotaCore.releaseExecution("q-uncertain");
+assert.equal(await quotaCore.markAngelQuota("q-uncertain", "upstream-started"), true);
 assert.equal(await quotaCore.markAngelQuota("q-uncertain", "uncertain"), true);
 assert.equal(await quotaCore.markAngelQuota("q-uncertain", "released-before-upstream"), false);
 
@@ -592,10 +583,10 @@ assert.equal(migrateAngelPreviewControl(deliberateSimulation, angelFacts), null)
 const raceStorage = { data: new Map(), async get(k: string) { return this.data.get(k); }, async put(k: string, v: any) { this.data.set(k, structuredClone(v)); } };
 const raceCore = new TriBrainDurableStateCore(raceStorage as any);
 const raceAuthority: any = Object.create(raceCore);
-const raceAuthorize = raceCore.authorizeProviderStart.bind(raceCore);
-raceAuthority.authorizeProviderStart = async (input: any) => {
-  await raceCore.setEmergencyStop(true, "operator-stop");
-  return raceAuthorize(input);
+const raceMark = raceCore.markAngelQuota.bind(raceCore);
+raceAuthority.markAngelQuota = async (id: string, next: any) => {
+  if (next === "upstream-started") await raceCore.setEmergencyStop(true, "operator-stop");
+  return raceMark(id, next);
 };
 let raceCheckpoint: any = null;
 const fetchesBeforeRace = angelFetches;
@@ -624,7 +615,7 @@ try {
   );
   if (raceResult.stream) for await (const _chunk of raceResult.stream) {}
 } catch (err: any) { raceError = String(err?.message ?? err); }
-assert.equal(raceError, "provider-start-not-authorized");
+assert.equal(raceError, "emergency-stop-before-provider");
 assert.equal(angelFetches, fetchesBeforeRace);
 assert.equal((await raceCore.angelQuotaStatus(50, 1000)).dailyUsed, 0);
 assert.ok((await raceCore.snapshot()).audit.some((e: any) => e.reason === "emergency-stop-before-upstream"));
@@ -739,7 +730,7 @@ const metadataMessage: any = { settlement: "SETTLED", settlementStatus: "SETTLED
   usageLabel: "estimated", usageKind: "estimated", responseSource: "angel-ai" };
 core.clearUnverifiedResponseMetadata(metadataMessage);
 assert.deepEqual(metadataMessage, { settlement: "", settlementStatus: "",
-  usageLabel: "", usageKind: "", responseSource: "", billingReconciliation: "", finishReason: "", routing: null });
+  usageLabel: "", usageKind: "", responseSource: "", finishReason: "", routing: null });
 assert.ok(chat.includes("core().clearUnverifiedResponseMetadata(assistant)"));
 
 // Angel GPT final data integrity 63244fa A/B/C behavior tests.
@@ -923,8 +914,8 @@ assert.ok(!adminControl.includes("window.confirm"),
 console.log("tri-chat-uiux: ok");
 
 assert.ok(chat.includes("__triChatInitialized"), "chat script initialization guard");
-assert.ok(index.includes("tri-chat.js?v=20261230-gateab1"), "chat asset cache version");
-assert.ok(index.includes("tri-chat-core.js?v=20261230-gateab1"), "chat core asset cache version");
+assert.ok(index.includes("tri-chat.js?v=20261230-router-fix1"), "chat asset cache version");
+assert.ok(index.includes("tri-chat-core.js?v=20261230-router-fix1"), "chat core asset cache version");
 
 
 // Truncated provider output is not completed: finishReason persists,
@@ -940,7 +931,7 @@ core.applySseEvent(truncatedState, "settlement", JSON.stringify({
   requestId: "req-truncated", settlement: "SETTLED", usage: { finishReason: "length" },
 }));
 assert.deepEqual(core.finishSse(truncatedState), {
-  status: "truncated", finishReason: "length", finishReasonClass: "length", truncated: true,
+  status: "truncated", finishReason: "length", truncated: true,
   settlement: "SETTLED", settlementMissing: false,
 });
 const truncatedConversation = core.migrateConversation({ id: "ct", messages: [

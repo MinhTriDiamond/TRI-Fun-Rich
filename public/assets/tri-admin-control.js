@@ -493,7 +493,8 @@
     async function activateAngelAi(sourceInput) {
       if (!await confirmModal({
         title: "Bật ANGEL AI cho TRI? - Activate ANGEL AI?",
-        body: "ANGEL AI sẽ là nguồn chính trên Private Preview, Simulation sẽ tắt. " +
+        body: "ANGEL AI sẽ là nguồn chính của TRI, Simulation sẽ tắt. " +
+          "Gemini, OpenAI và Muse đang bật sẽ giữ vai trò nguồn chuyên biệt. " +
           "Hạn mức TRI 50 lượt/ngày và 1.000 lượt/tháng. " +
           "Emergency Stop không tự thay đổi.",
         okLabel: "OK - Bật ANGEL AI",
@@ -502,12 +503,29 @@
         refreshDraftState();
         return;
       }
+      var paidSpecialistProviders = new Set([
+        "google-gemini", "openai", "meta-model-api",
+      ]);
+      var paidSpecialistModels = new Set([
+        "google-gemini/gemini-3.5-flash-lite",
+        "openai/gpt-6-luna",
+        "meta-model-api/muse-ember-1.1",
+      ]);
+      var keepPaidPackage = Boolean(state.providerPackage &&
+        state.providerPackage.activated);
       root.querySelectorAll("input[data-kind]").forEach(function (input) {
         input.checked = input.dataset.key === "angel-ai" ||
-          input.dataset.key === "angel-ai/angel-ai";
+          input.dataset.key === "angel-ai/angel-ai" ||
+          (keepPaidPackage && !input.disabled &&
+            (paidSpecialistProviders.has(input.dataset.key) ||
+              paidSpecialistModels.has(input.dataset.key)));
       });
       root.querySelectorAll("select[data-role]").forEach(function (select) {
-        select.value = select.dataset.role === "angel-ai/angel-ai" ? "primary" : "off";
+        select.value = select.dataset.role === "angel-ai/angel-ai"
+          ? "primary"
+          : keepPaidPackage && !select.disabled &&
+              paidSpecialistModels.has(select.dataset.role)
+            ? "specialist" : "off";
       });
       refreshDraftState();
       save("ANGEL AI đã bật làm nguồn chính. Tri quay lại trò chuyện và gửi lời chào nhé.");

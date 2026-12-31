@@ -549,8 +549,8 @@
       fetch("/api/brain/admin-control", { cache: "no-store" }).then(function (r) { return r.json(); })
         .then(function (result) {
           if (!result.ok) {
-            render("Chưa cấu hình trên Preview này hoặc chưa xác thực admin. " +
-              "Not configured or admin not authenticated.");
+            render("Admin chưa tải được (" + (result.reason || "unknown") +
+              "). Tri tải lại trang; nếu vẫn còn, gửi Angel Muse mã lỗi này.");
             return;
           }
           state.control = result.control;

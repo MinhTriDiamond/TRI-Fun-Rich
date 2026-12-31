@@ -103,17 +103,80 @@ export async function onRequest(context: {
         if (!response.ok) throw new Error("checkpoint-store-unavailable");
       },
     } : undefined;
-  const checkpointReady = async () => {
-    if (!checkpointStore || !env.TRI_AUDIT_CHECKPOINT_SECRET) return false;
+  const checkpointRecovery = async () => {
+    if (!checkpointStore) {
+      return { ok: false, reason: "audit-checkpoint-store-missing" };
+    }
+    if (!env.TRI_AUDIT_CHECKPOINT_SECRET?.trim()) {
+      return { ok: false, reason: "audit-checkpoint-secret-missing" };
+    }
     try {
       await recoverAuditCheckpoint(
         authority, checkpointStore, env.TRI_AUDIT_CHECKPOINT_SECRET,
         { allowSecretRotation:
             env.TRI_AUDIT_CHECKPOINT_ROTATION_APPROVED === "true" },
       );
-      return true;
+      return { ok: true, reason: "audit-checkpoint-ready" };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      return {
+        ok: false,
+        reason: /^audit-checkpoint-[a-z-]+$/.test(message)
+          ? message : "audit-checkpoint-unavailable",
+      };
+    }
+  };
+  const checkpointDiagnostics = async () => {
+    const base = {
+      secretPresent: Boolean(env.TRI_AUDIT_CHECKPOINT_SECRET?.trim()),
+      storeBound: Boolean(checkpointStore),
+      rotationApproved:
+        env.TRI_AUDIT_CHECKPOINT_ROTATION_APPROVED === "true",
+      angelKeyPresent: Boolean(env.TRI_ANGEL_AI_API_KEY?.trim()),
+      gatewayTokenPresent: Boolean(env.TRI_AI_GATEWAY_AUTH_TOKEN?.trim()),
+    };
+    if (!base.storeBound) {
+      return { ...base, ready: false, reason: "audit-checkpoint-store-missing" };
+    }
+    if (!base.secretPresent) {
+      return { ...base, ready: false, reason: "audit-checkpoint-secret-missing" };
+    }
+    try {
+      const [existing, current] = await Promise.all([
+        checkpointStore!.get(),
+        authority.auditCheckpoint(env.TRI_AUDIT_CHECKPOINT_SECRET!),
+      ]);
+      if (!existing) {
+        return {
+          ...base,
+          ready: current.seq === 0 || base.rotationApproved,
+          reason: current.seq === 0
+            ? "audit-checkpoint-bootstrap-ready"
+            : base.rotationApproved
+              ? "audit-checkpoint-missing-recovery-approved"
+              : "audit-checkpoint-missing",
+          checkpointSeq: null,
+          auditSeq: current.seq,
+        };
+      }
+      const prefixValid = existing.seq <= current.seq &&
+        await authority.verifyAuditPrefix(
+          existing, env.TRI_AUDIT_CHECKPOINT_SECRET!);
+      const hashPrefixValid = !prefixValid && existing.seq <= current.seq &&
+        await authority.verifyAuditPrefixHash(existing);
+      return {
+        ...base,
+        ready: prefixValid || (hashPrefixValid && base.rotationApproved),
+        reason: prefixValid
+          ? "audit-checkpoint-ready"
+          : hashPrefixValid && base.rotationApproved
+            ? "audit-checkpoint-rotation-approved"
+            : "audit-checkpoint-invalid",
+        checkpointSeq: existing.seq,
+        auditSeq: current.seq,
+      };
     } catch {
-      return false;
+      return { ...base, ready: false, reason: "audit-checkpoint-unavailable" };
     }
   };
   const writeCheckpoint = async () => {
@@ -141,6 +204,7 @@ export async function onRequest(context: {
     const activated = layer2bApprovalValid(env, layer2bStatus);
     const packageReadiness = providerPackageEnvReadiness(env);
     const packageActivated = providerPackageApprovalValid(env, providerStatus);
+    const checkpoint = await checkpointDiagnostics();
     return Response.json({
       ok: true,
       control,
@@ -153,6 +217,7 @@ export async function onRequest(context: {
         quota: angelQuota,
         quotaStatus: "tri-durable-cap-provider-unverified",
       },
+      checkpoint,
       providerPackage: {
         activated: packageActivated,
         ready: packageReadiness.ready && !packageActivated &&
@@ -228,9 +293,10 @@ export async function onRequest(context: {
     return Response.json(result, { status: result.ok ? 200 : 403 });
   }
 
-  if (!(await checkpointReady())) {
+  const checkpoint = await checkpointRecovery();
+  if (!checkpoint.ok) {
     return Response.json(
-      { ok: false, reason: "audit-checkpoint-unavailable" },
+      { ok: false, reason: checkpoint.reason },
       { status: 503 },
     );
   }
@@ -298,15 +364,35 @@ export async function onRequest(context: {
         { status: 409 },
       );
     }
-    const result = await authority.activateProviderPackage({
-      approvedBySubject: principal.userId,
-      approvedByEmail: principal.email,
-      environment,
-      approvalNonce: crypto.randomUUID().replaceAll("-", "").slice(0, 24),
-      facts,
-    });
+    let result;
+    try {
+      result = await authority.activateProviderPackage({
+        approvedBySubject: principal.userId,
+        approvedByEmail: principal.email,
+        environment,
+        approvalNonce: crypto.randomUUID().replaceAll("-", "").slice(0, 24),
+        facts,
+      });
+    } catch {
+      return Response.json(
+        { ok: false, reason: "provider-package-durable-unavailable" },
+        { status: 503 },
+      );
+    }
     if (!result.ok) return Response.json(result, { status: 409 });
-    if (!result.alreadyActivated) await writeCheckpoint();
+    try {
+      // Always write, including alreadyActivated retries, so a prior
+      // lost checkpoint response can heal on the next owner click.
+      await writeCheckpoint();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      return Response.json({
+        ...result,
+        ok: false,
+        reason: /^audit-checkpoint-[a-z-]+$/.test(message)
+          ? message : "audit-checkpoint-write-failed-after-activation",
+      }, { status: 503 });
+    }
     const [status, updatedProviderStatus] = await Promise.all([
       authority.layer2bStatus(),
       authority.providerPackageStatus(),

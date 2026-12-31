@@ -7,7 +7,7 @@ import {
   maxReservedCostUsd,
   type DurableStorage,
 } from "../src/brain/layer2a.ts";
-import { IntegratedTriGateway } from "../src/brain/integration.ts";
+import { IntegratedTriGateway, recoverAuditCheckpoint } from "../src/brain/integration.ts";
 import {
   createAngelAiProvider,
   createCloudflareByokProvider,
@@ -376,3 +376,52 @@ assert.equal(providerPackageEnvReadiness({
   assert.equal(muse?.role, "primary");
 }
 console.log("brain-p0-integration production binding tests passed");
+
+// Exact production bootstrap sequence: Admin GET with ANGEL capability
+// migrates control v2 and appends audit before a checkpoint exists;
+// later ANGEL capability is absent at runtime, but approved checkpoint
+// recovery plus three-source activation must still succeed with Muse
+// primary temporary and exact caps/no fallback.
+{
+  const storage = new SimulationStorage();
+  const authority = new TriBrainDurableStateCore(storage, {
+    dailyCapUsd: 1.5, monthlyCapUsd: 30,
+  });
+  const angelFacts = capabilityFactsFromEnv(productionEnv, null, null);
+  const migrated = await authority.getControl(angelFacts);
+  assert.equal(migrated.version, 2);
+  assert.equal(migrated.approvalId, "tri-angel-preview-approved-2026-12-29");
+  let checkpoint: any = null;
+  const checkpointStore = {
+    async get() { return checkpoint; },
+    async put(value: any) { checkpoint = value; },
+  };
+  await assert.rejects(
+    () => recoverAuditCheckpoint(authority, checkpointStore, "checkpoint-secret"),
+    /audit-checkpoint-missing/,
+  );
+  await recoverAuditCheckpoint(authority, checkpointStore, "checkpoint-secret", {
+    allowSecretRotation: true,
+  });
+  assert.equal(checkpoint.seq, 1);
+  const noAngelFacts = capabilityFactsFromEnv(
+    { ...productionEnv, TRI_ANGEL_AI_API_KEY: "" }, null, null);
+  const activated = await authority.activateProviderPackage({
+    approvedBySubject: principal.userId, approvedByEmail: principal.email,
+    environment: "production", approvalNonce: "production-bootstrap1",
+    facts: noAngelFacts,
+  });
+  assert.equal(activated.ok, true, activated.reason);
+  assert.equal(activated.control.version, 3);
+  assert.equal(activated.control.fallbackEnabled, false);
+  assert.equal(activated.budget.dailyCapUsd, 1.5);
+  assert.equal(activated.budget.monthlyCapUsd, 30);
+  assert.equal(activated.control.models.find(
+    (m: any) => m.provider === "meta-model-api" && m.model === "muse-ember-1.1")?.role,
+  "primary");
+  for (const provider of ["google-gemini", "openai"]) {
+    assert.equal(activated.providerBudgets[provider].dailyCapUsd, 0.5);
+    assert.equal(activated.providerBudgets[provider].monthlyCapUsd, 10);
+  }
+}
+console.log("brain-p0-integration production checkpoint bootstrap tests passed");

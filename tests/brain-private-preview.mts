@@ -287,6 +287,11 @@ assert.equal(verifySystemInstructionsApproval(approval, {
     () => recoverAuditCheckpoint(authority, missing.store, "checkpoint-secret"),
     /audit-checkpoint-missing/,
   );
+  await recoverAuditCheckpoint(authority, missing.store, "checkpoint-secret", {
+    allowSecretRotation: true,
+  });
+  assert.equal(missing.value.seq, 1,
+    "explicit recovery approval bootstraps a missing checkpoint only after full chain verification");
 
   await authority.appendAudit({
     requestId: "recovery-2", userId: principal.userId, action: "chat",

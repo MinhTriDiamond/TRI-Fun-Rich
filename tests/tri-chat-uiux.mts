@@ -916,7 +916,10 @@ for (const marker of ["Bản nháp: bật, chưa lưu", "Đã lưu: đang tắt"
   "Kiểm thử riêng Gemini - Test Gemini only",
   "Kiểm thử riêng OpenAI - Test OpenAI only",
   "Kiểm thử riêng Muse - Test Muse only",
-  "testSingleProvider(route)", "Không gọi hai nguồn còn lại"]) assert.ok(adminControl.includes(marker), marker);
+  "testSingleProvider(route)", "Không gọi hai nguồn còn lại",
+  "Kích hoạt ba nguồn chưa thành công: ", "resultReason(result)",
+  "load(message)", "Checkpoint chưa sẵn sàng:",
+  "admin-api-http-", "Muse Ember 1.1 là nguồn chính tạm thời"]) assert.ok(adminControl.includes(marker), marker);
 assert.ok(!adminControl.includes("window.confirm"),
   "Admin activation must not use native confirm");
 

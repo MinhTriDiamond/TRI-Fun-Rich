@@ -208,7 +208,18 @@ export async function recoverAuditCheckpoint(
     authority.auditCheckpoint(secret),
   ]);
   if (!existing) {
-    if (current.seq !== 0) throw new Error("audit-checkpoint-missing");
+    if (current.seq !== 0) {
+      // Production bootstrap recovery: the first Admin GET can migrate
+      // control and append audit seq 1 before any checkpoint exists.
+      // Only the explicit server-side rotation/recovery approval may
+      // bootstrap that missing checkpoint, and only after the full
+      // audit hash chain verifies. Without approval this remains
+      // fail closed; a broken chain is never blessed.
+      if (!options.allowSecretRotation ||
+          !(await authority.verifyAudit(undefined, secret))) {
+        throw new Error("audit-checkpoint-missing");
+      }
+    }
     await writeAuditCheckpoint(authority, store, secret);
     return;
   }

@@ -15,7 +15,7 @@
     var root = document.getElementById("triAdminControl");
     if (!root) return;
     root.hidden = false;
-    var state = { control: null, emergency: null, budget: null, layer2b: null, angelAi: null, providerPackage: null, providerTestResults: [] };
+    var state = { control: null, emergency: null, budget: null, layer2b: null, angelAi: null, providerPackage: null, checkpoint: null, providerTestResults: [] };
 
     function esc(v) {
       return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
@@ -159,9 +159,12 @@
             '<p><button type="button" id="triActivateProviderPackage" style="font-size:1.05rem;font-weight:700;padding:0.8rem 1.1rem;border-radius:999px"' +
             (state.providerPackage.ready ? "" : " disabled") +
             '>Kích hoạt ba nguồn - Activate three sources</button></p>' : "") +
+          (state.checkpoint && !state.checkpoint.ready ?
+            "<p><strong>Checkpoint chưa sẵn sàng:</strong> " +
+            esc(state.checkpoint.reason || "audit-checkpoint-unavailable") + "</p>" : "") +
           "<p>" +
           (state.providerPackage.activated ?
-            "Đã kích hoạt ba nguồn chuyên biệt. ANGEL AI vẫn là nguồn chính; không fallback tự động, không retry tự động." :
+            angelActive ? "Đã kích hoạt ba nguồn chuyên biệt. ANGEL AI vẫn là nguồn chính; không fallback tự động, không retry tự động." : "Đã kích hoạt ba nguồn. Muse Ember 1.1 là nguồn chính tạm thời, Gemini và OpenAI là nguồn chuyên biệt; không fallback tự động, không retry tự động." :
             state.providerPackage.ready ?
               "Sẵn sàng kích hoạt một chạm. Mỗi nguồn tối đa 0,50 USD/ngày và 10 USD/tháng trong TRI Brain." :
               "Chưa sẵn sàng: " + esc((state.providerPackage.blockers || []).join(", ") || "kiểm tra gateway token và khai báo phía máy chủ") + ".") +
@@ -298,7 +301,21 @@
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
-      }).then(function (r) { return r.json(); });
+      }).then(async function (r) {
+        var result = await r.json().catch(function () { return null; });
+        if (!result || typeof result !== "object") {
+          return { ok: false, reason: "admin-api-http-" + r.status };
+        }
+        if (!r.ok && result.ok !== false) result.ok = false;
+        result.httpStatus = r.status;
+        return result;
+      });
+    }
+    function resultReason(result) {
+      var blockers = result && Array.isArray(result.blockers) && result.blockers.length ?
+        " (" + result.blockers.join(", ") + ")" : "";
+      return ((result && result.reason) || "unknown") + blockers +
+        (result && result.httpStatus ? " · HTTP " + result.httpStatus : "");
     }
     function createApproval(scope, configVersion, config) {
       var approvalId = scope + "-v" + configVersion + "-" + Date.now().toString(36);
@@ -322,15 +339,20 @@
         .then(function (result) {
           if (result.ok) {
             state.control = result.control;
-            state.budget = result.budget;
+            state.budget = result.budget || state.budget;
             state.providerPackage = result.providerPackage;
-            render("Ba nguồn đã kích hoạt. Tri bấm kiểm thử ba nguồn để chạy mỗi nguồn một lượt tối thiểu nhé.");
+            render("Ba nguồn đã kích hoạt. Tri bấm kiểm thử riêng Muse để kiểm tra một lượt tối thiểu nhé.");
           } else {
-            render("Kích hoạt ba nguồn bị từ chối: " + (result.reason || "không rõ"));
-            load();
+            if (result.control) state.control = result.control;
+            if (result.budget) state.budget = result.budget;
+            var message = "Kích hoạt ba nguồn chưa thành công: " + resultReason(result);
+            render(message);
+            load(message);
           }
         }).catch(function () {
-          render("Không kết nối được API admin Preview.");
+          var message = "Kích hoạt ba nguồn chưa thành công: không kết nối được API admin production.";
+          render(message);
+          load(message);
         });
     }
     function providerTestCost(model, usage) {
@@ -461,7 +483,7 @@
             state.layer2b = result.layer2b;
             render("Layer 2B đã kích hoạt. Tri gửi lời chào đầu tiên trong khung chat nhé.");
           } else {
-            render("Kích hoạt Layer 2B bị từ chối: " + (result.reason || "không rõ"));
+            render("Kích hoạt Layer 2B bị từ chối: " + resultReason(result));
             load();
           }
         }).catch(function () {
@@ -504,7 +526,7 @@
             render(successMessage ||
               "Đã lưu phiên bản mới, phê duyệt gắn danh tính, có audit và rollback.");
           } else {
-            render("Bị từ chối: " + (result.reason || "không rõ") +
+            render("Bị từ chối: " + resultReason(result) +
               " - Rejected, cấu hình cũ giữ nguyên.");
           }
         }).catch(function () { render("Không kết nối được API admin Preview."); });
@@ -521,7 +543,7 @@
             state.control = result.control;
             render("Đã quay lui cấu hình, phiên bản mới có audit.");
           } else {
-            render("Quay lui bị từ chối: " + (result.reason || ""));
+            render("Quay lui bị từ chối: " + resultReason(result));
           }
         }).catch(function () { render("Không kết nối được API admin Preview."); });
     }
@@ -548,7 +570,7 @@
         render(result.ok ? "Emergency Stop đã cập nhật." : "Emergency Stop bị từ chối.");
       }).catch(function () { render("Emergency Stop không thay đổi."); load(); });
     }
-    function load() {
+    function load(preserveMessage) {
       fetch("/api/brain/admin-control", { cache: "no-store" }).then(function (r) { return r.json(); })
         .then(function (result) {
           if (!result.ok) {
@@ -562,7 +584,8 @@
           state.layer2b = result.layer2b;
           state.angelAi = result.angelAi;
           state.providerPackage = result.providerPackage;
-          render();
+          state.checkpoint = result.checkpoint || null;
+          render(preserveMessage || "");
         })
         .catch(function () {
           render("Không tải được trạng thái admin Preview.");
